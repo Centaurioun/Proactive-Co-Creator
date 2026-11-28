@@ -94,6 +94,11 @@ interface InspectorTabContentProps {
   onCreateNewProject: (name: string, initialPrompt: string) => void;
   onDeleteProject: (projectId: string) => void;
   onRestoreRevision: (revisionId: string) => void;
+  allowedSectionIds?: ReadonlySet<string>;
+  allowedEntityIds?: ReadonlySet<string>;
+  allowedRelationships?: Relationship[];
+  onOpenFullMindMap?: () => void;
+  onOpenFullTimeline?: () => void;
 }
 
 const InspectorTabContent: React.FC<InspectorTabContentProps> = (props) => {
@@ -105,7 +110,7 @@ const InspectorTabContent: React.FC<InspectorTabContentProps> = (props) => {
       return (
         <EntityRelationshipInspectorPanel
           objectEntities={objectEntities}
-          relationships={snapshot.relationships}
+          relationships={props.allowedRelationships ?? snapshot.relationships}
           selectedEntity={props.selectedEntity}
           selectedRelationship={props.selectedRelationship}
           isLoading={props.isLoading}
@@ -174,6 +179,8 @@ const InspectorTabContent: React.FC<InspectorTabContentProps> = (props) => {
             props.onSelectTab('inspector');
           }}
           onNavigateConsistencyTarget={props.onNavigateConsistencyTarget}
+          allowedEntityIds={props.allowedEntityIds}
+          onOpenFullMindMap={props.onOpenFullMindMap}
         />
       );
     case 'timeline':
@@ -183,6 +190,8 @@ const InspectorTabContent: React.FC<InspectorTabContentProps> = (props) => {
           timelineView={props.timelineView}
           onChangeTimelineView={props.onChangeTimelineView}
           onJumpToSection={props.onJumpToSection}
+          allowedSectionIds={props.allowedSectionIds}
+          onOpenFullTimeline={props.onOpenFullTimeline}
         />
       );
     case 'history':

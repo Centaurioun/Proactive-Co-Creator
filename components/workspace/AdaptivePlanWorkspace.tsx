@@ -8,12 +8,21 @@ import type { Entity, Relationship } from '../../shared/types';
 
 export type PlanMobileTab = 'decisions' | 'graph' | 'inspector' | 'output';
 export type PlanInspectorDestination = 'story-bible' | 'timeline' | 'mind-map' | 'opportunities';
+export type WorldVisualizationTab =
+  | 'story-map'
+  | 'mind-map'
+  | 'causality'
+  | 'timeline'
+  | 'epistemic'
+  | 'threads';
 
 export interface AdaptivePlanWorkspaceProps {
   projectName: string;
   pendingDecisionCount: number;
   mobileTab: PlanMobileTab;
   onMobileTabChange: (tab: PlanMobileTab) => void;
+  worldView: WorldVisualizationTab;
+  onWorldViewChange: (view: WorldVisualizationTab) => void;
   entities: Entity[];
   relationships: Relationship[];
   selectedEntityId: string | null;
@@ -23,6 +32,7 @@ export interface AdaptivePlanWorkspaceProps {
   onOpenInspectorTab: (tab: PlanInspectorDestination) => void;
   outputExpanded: boolean;
   onToggleOutput: () => void;
+  scrubberBar?: React.ReactNode;
   decisionInbox: React.ReactNode;
   graphCanvas: React.ReactNode;
   contextualInspector: React.ReactNode;
@@ -53,13 +63,24 @@ function reviewLabel(status?: string, epistemicKind?: string): string {
 }
 
 const tabButtonClass =
-  'inline-flex min-h-9 items-center rounded-lg border border-pcc-line bg-pcc-surface px-2.5 text-xs font-semibold text-pcc-ink shadow-sm hover:border-blue-300 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:border-blue-700 dark:hover:text-blue-300';
+  'inline-flex min-h-8 items-center rounded-lg border border-pcc-line bg-pcc-surface px-2.5 text-xs font-semibold text-pcc-ink shadow-sm hover:border-blue-300 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:border-blue-700 dark:hover:text-blue-300';
+
+const WORLD_TABS: Array<{ id: WorldVisualizationTab; label: string; shortLabel: string }> = [
+  { id: 'story-map', label: 'Story Map (V2)', shortLabel: 'Map' },
+  { id: 'mind-map', label: 'Mind Map (V1)', shortLabel: 'Mind Map' },
+  { id: 'causality', label: 'Causality (V3)', shortLabel: 'Causality' },
+  { id: 'timeline', label: 'Dual Timeline (V4)', shortLabel: 'Timeline' },
+  { id: 'epistemic', label: 'Knowledge Matrix (V5)', shortLabel: 'Knowledge' },
+  { id: 'threads', label: 'Threads & Promises (V6)', shortLabel: 'Threads' },
+];
 
 const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
   projectName,
   pendingDecisionCount,
   mobileTab,
   onMobileTabChange,
+  worldView,
+  onWorldViewChange,
   entities,
   relationships,
   selectedEntityId,
@@ -69,6 +90,7 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
   onOpenInspectorTab,
   outputExpanded,
   onToggleOutput,
+  scrubberBar,
   decisionInbox,
   graphCanvas,
   contextualInspector,
@@ -78,13 +100,13 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
   const [showInbox, setShowInbox] = useState(false);
   const [showInspector, setShowInspector] = useState(true);
   const [entityQuery, setEntityQuery] = useState('');
+  const [showAllNavRows, setShowAllNavRows] = useState(false);
 
   const visibleEntities = useMemo(() => {
     const query = entityQuery.trim().toLocaleLowerCase();
     return entities
       .filter((entity) => !entity.excluded && (entity.status ?? 'confirmed') !== 'rejected')
-      .filter((entity) => !query || `${entity.name} ${entity.category ?? ''}`.toLocaleLowerCase().includes(query))
-      .slice(0, 80);
+      .filter((entity) => !query || `${entity.name} ${entity.category ?? ''}`.toLocaleLowerCase().includes(query));
   }, [entities, entityQuery]);
 
   const visibleRelationships = useMemo(() => {
@@ -93,90 +115,93 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
       .filter((relationship) => (relationship.status ?? 'confirmed') !== 'rejected')
       .filter((relationship) =>
         !query || `${relationship.source} ${relationship.label} ${relationship.target}`.toLocaleLowerCase().includes(query)
-      )
-      .slice(0, 80);
+      );
   }, [relationships, entityQuery]);
+
+  const navEntities = showAllNavRows || visibleEntities.length <= 200
+    ? visibleEntities
+    : visibleEntities.slice(0, 200);
+  const navRelationships = showAllNavRows || visibleRelationships.length <= 200
+    ? visibleRelationships
+    : visibleRelationships.slice(0, 200);
 
   const openInspector = (tab: PlanInspectorDestination) => {
     onOpenInspectorTab(tab);
     onMobileTabChange('inspector');
   };
 
-  const decisionsClass = `min-h-0 flex-col overflow-hidden rounded-xl border border-pcc-line bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-canvas ${mobileTab === 'decisions' ? 'flex' : 'hidden'} ${showInbox ? 'xl:flex' : 'xl:hidden'}`;
-  const canvasClass = `min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-pcc-line bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-canvas ${mobileTab === 'graph' || mobileTab === 'output' ? 'flex' : 'hidden'} xl:flex`;
-  const inspectorClass = `min-h-0 flex-col overflow-hidden rounded-xl border border-pcc-line bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-canvas ${mobileTab === 'inspector' ? 'flex' : 'hidden'} ${showInspector ? 'xl:flex' : 'xl:hidden'}`;
+  const decisionsClass = `min-h-0 flex-col overflow-hidden rounded-xl border border-pcc-line bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-canvas ${mobileTab === 'decisions' ? 'flex min-h-[380px] xl:min-h-0' : 'hidden'} ${showInbox ? 'xl:flex' : 'xl:hidden'}`;
+  const canvasClass = `min-h-[420px] xl:min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-pcc-line bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-canvas ${mobileTab === 'graph' || mobileTab === 'output' ? 'flex' : 'hidden'} xl:flex`;
+  const inspectorClass = `min-h-0 flex-col overflow-hidden rounded-xl border border-pcc-line bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-canvas ${mobileTab === 'inspector' ? 'flex min-h-[380px] xl:min-h-0' : 'hidden'} ${showInspector ? 'xl:flex' : 'xl:hidden'}`;
 
   return (
     <section
-      aria-label="Story World and Canon Map workspace"
-      className="flex h-full min-h-0 flex-col gap-2.5 overflow-hidden bg-pcc-canvas p-2.5 text-pcc-ink dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink sm:gap-3 sm:p-3"
+      aria-label="Story World and Narrative Intelligence workspace"
+      className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto xl:h-full xl:overflow-hidden bg-pcc-canvas p-2 text-pcc-ink dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink sm:gap-2.5 sm:p-3"
     >
-      <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pcc-line bg-pcc-surface px-3 py-2.5 shadow-sm dark:border-pcc-dark-line dark:bg-pcc-dark-surface sm:px-4">
-        <div className="min-w-[150px]">
-          <h1 className="font-display text-base font-bold tracking-tight sm:text-lg">
-            World <span className="text-xs font-normal text-pcc-muted dark:text-pcc-dark-muted">· Story Bible, Canon Graph &amp; Relationships</span>
+      <header className="flex flex-col gap-1.5 rounded-xl border border-pcc-line bg-pcc-surface px-2.5 py-2 shadow-sm dark:border-pcc-dark-line dark:bg-pcc-dark-surface sm:px-4 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between xl:gap-2">
+        <div className="flex items-center justify-between gap-2 min-w-[140px]">
+          <h1 className="font-display text-sm font-bold tracking-tight sm:text-lg truncate">
+            World <span className="text-xs font-normal text-pcc-muted dark:text-pcc-dark-muted">· {projectName}</span>
           </h1>
-          <p className="max-w-[60ch] truncate text-xs text-pcc-muted dark:text-pcc-dark-muted" title={projectName}>
-            {projectName} <span aria-hidden="true">/</span> narrative map &amp; entity canon
-          </p>
+          <nav aria-label="World context tools mobile" className="flex items-center gap-1 xl:hidden">
+            <button type="button" className={`${tabButtonClass} px-2`} aria-expanded={showInbox} onClick={() => setShowInbox((value) => !value)}>
+              Inbox <span className="ml-1 font-mono text-[10px] tabular-nums">({pendingDecisionCount})</span>
+            </button>
+          </nav>
         </div>
 
-        <nav aria-label="World context tools" className="flex flex-wrap items-center gap-1.5">
+        <nav aria-label="World visualizations switcher" className="flex items-center gap-1 overflow-x-auto pb-0.5 xl:flex-wrap xl:pb-0" role="tablist">
+          {WORLD_TABS.map((tab) => {
+            const active = worldView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                data-testid={`world-tab-${tab.id}`}
+                onClick={() => {
+                  onWorldViewChange(tab.id);
+                  onMobileTabChange('graph');
+                }}
+                className={`min-h-8 shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'border-pcc-action bg-pcc-action text-white'
+                    : 'border-pcc-line bg-pcc-canvas text-pcc-ink hover:border-pcc-action/50 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink'
+                }`}
+              >
+                <span className="hidden sm:inline">{tab.label}</span>
+                <span className="sm:hidden">{tab.shortLabel}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        <nav aria-label="World context tools" className="hidden xl:flex flex-wrap items-center gap-1.5">
           <button type="button" className={tabButtonClass} aria-expanded={showInbox} onClick={() => setShowInbox((value) => !value)}>
-            Inbox <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-900 dark:bg-amber-950 dark:text-amber-200">{pendingDecisionCount}</span>
+            Inbox <span className="ml-1 font-mono text-[11px] tabular-nums">({pendingDecisionCount})</span>
           </button>
           <button type="button" className={tabButtonClass} aria-expanded={showInspector} onClick={() => setShowInspector((value) => !value)}>
-            Context
+            Inspector
           </button>
           <button type="button" className={tabButtonClass} aria-expanded={outputExpanded} onClick={onToggleOutput}>
-            Read output
+            Output
           </button>
-          <span aria-hidden="true" className="mx-0.5 hidden h-5 border-l border-pcc-line sm:block dark:border-pcc-dark-line" />
-          <button type="button" className={`${tabButtonClass} hidden sm:inline-flex`} onClick={() => openInspector('story-bible')}>Story Bible</button>
-          <button type="button" className={`${tabButtonClass} hidden sm:inline-flex`} onClick={() => openInspector('opportunities')}>Opportunities</button>
-          <details className="relative hidden sm:block">
-            <summary className={`${tabButtonClass} flex cursor-pointer list-none items-center`}>More views</summary>
-            <div className="absolute right-0 z-20 mt-1 grid min-w-56 gap-1 rounded-lg border border-pcc-line bg-pcc-surface p-1.5 shadow-lg dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
-              <button type="button" className={`${tabButtonClass} justify-between text-left`} onClick={() => openInspector('timeline')}>
-                <span>Timeline</span>
-                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                  Preview · Expands WP04
-                </span>
-              </button>
-              <button type="button" className={`${tabButtonClass} justify-between text-left`} onClick={() => openInspector('mind-map')}>
-                <span>Mind map</span>
-                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                  Preview · Expands WP04
-                </span>
-              </button>
-            </div>
-          </details>
+          <button type="button" className={`${tabButtonClass} hidden sm:inline-flex`} onClick={() => openInspector('story-bible')}>
+            Story Bible
+          </button>
+          <button type="button" className={`${tabButtonClass} hidden sm:inline-flex`} onClick={() => openInspector('opportunities')}>
+            Ideas
+          </button>
         </nav>
       </header>
 
-      <div className="hidden flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-pcc-line/80 bg-pcc-surface/70 px-3 py-2 text-[11px] leading-4 text-pcc-muted dark:border-pcc-dark-line dark:bg-pcc-dark-surface/70 dark:text-pcc-dark-muted xl:flex" aria-label="Narrative evidence key">
-        <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Canon</strong> confirmed</span>
-        <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Belief</strong> held by a character</span>
-        <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Inference</strong> interpretation</span>
-        <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Proposed</strong> awaiting a decision</span>
-        <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Questions</strong> stay in the inbox</span>
-        <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Causation</strong> appears only in an explicit relationship</span>
-      </div>
-      <details className="rounded-lg border border-pcc-line/80 bg-pcc-surface/70 px-3 py-2 text-[11px] leading-4 text-pcc-muted dark:border-pcc-dark-line dark:bg-pcc-dark-surface/70 dark:text-pcc-dark-muted xl:hidden">
-        <summary className="cursor-pointer font-semibold text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-ink">Narrative evidence key</summary>
-        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">
-          <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Canon</strong> confirmed</span>
-          <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Belief</strong> held by a character</span>
-          <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Inference</strong> interpretation</span>
-          <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Proposed</strong> awaiting a decision</span>
-          <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Questions</strong> stay in the inbox</span>
-          <span><strong className="text-pcc-ink dark:text-pcc-dark-ink">Causation</strong> appears only in an explicit relationship</span>
-        </div>
-      </details>
+      {scrubberBar && <div className="shrink-0 overflow-hidden rounded-xl border border-pcc-line dark:border-pcc-dark-line">{scrubberBar}</div>}
 
       {graphControls && (
-        <details className="rounded-xl border border-pcc-line bg-pcc-surface px-3 py-2 dark:border-pcc-dark-line dark:bg-pcc-dark-surface xl:hidden">
-          <summary className="cursor-pointer text-sm font-semibold text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-ink">Story idea and generation</summary>
+        <details className="shrink-0 rounded-xl border border-pcc-line bg-pcc-surface px-3 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface xl:hidden">
+          <summary className="cursor-pointer text-xs sm:text-sm font-semibold text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-ink">Story idea and generation</summary>
           <div className="mt-2">{graphControls}</div>
         </details>
       )}
@@ -193,14 +218,14 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
         <aside className={decisionsClass} aria-label="Decision inbox">
           <div className="flex items-center justify-between border-b border-pcc-line px-3 py-2 dark:border-pcc-dark-line">
             <h2 className="text-sm font-semibold">Decision inbox</h2>
-            <span className="text-xs text-pcc-muted dark:text-pcc-dark-muted">{pendingDecisionCount} pending</span>
+            <span className="text-xs tabular-nums text-pcc-muted dark:text-pcc-dark-muted">{pendingDecisionCount} pending</span>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">{decisionInbox}</div>
         </aside>
 
-        <main className={canvasClass} aria-label="Narrative graph and generated output">
-          {graphControls && <div className="hidden shrink-0 xl:block">{graphControls}</div>}
-          <div className={`min-h-0 flex-1 overflow-hidden ${mobileTab === 'graph' ? 'block' : 'hidden'} xl:block`}>{graphCanvas}</div>
+        <main className={canvasClass} aria-label="Narrative visualization and generated output">
+          {graphControls && worldView === 'story-map' && <div className="hidden shrink-0 xl:block">{graphControls}</div>}
+          <div className={`min-h-0 flex-1 overflow-y-auto xl:overflow-hidden ${mobileTab === 'graph' ? 'flex flex-col' : 'hidden'} xl:flex xl:flex-col`}>{graphCanvas}</div>
           <section
             className={`flex-col overflow-hidden border-t border-pcc-line dark:border-pcc-dark-line ${
               mobileTab === 'output'
@@ -211,18 +236,20 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
             }`}
             aria-label="Generated output reader"
           >
-              <div className="flex items-center justify-between px-3 py-2">
-                <h2 className="text-sm font-semibold">Generated output</h2>
-                <button type="button" className="text-xs font-semibold text-blue-700 underline-offset-2 hover:underline dark:text-blue-300" onClick={() => onMobileTabChange('output')}>Open reader</button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">{generatedOutput}</div>
+            <div className="flex items-center justify-between px-3 py-2">
+              <h2 className="text-sm font-semibold">Generated output</h2>
+              <button type="button" className="text-xs font-semibold text-blue-700 underline-offset-2 hover:underline dark:text-blue-300" onClick={() => onMobileTabChange('output')}>Open reader</button>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">{generatedOutput}</div>
           </section>
         </main>
 
         <aside className={inspectorClass} aria-label="Contextual narrative inspector">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <details className="shrink-0 border-b border-pcc-line dark:border-pcc-dark-line">
-              <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 dark:text-pcc-dark-ink">Navigate entities and relationships</summary>
+              <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 dark:text-pcc-dark-ink">
+                Navigate entities ({visibleEntities.length}) and relationships ({visibleRelationships.length})
+              </summary>
               <div className="space-y-2 px-3 pb-3">
                 <label className="sr-only" htmlFor="adaptive-plan-narrative-search">Search narrative map</label>
                 <input
@@ -233,8 +260,8 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
                   placeholder="Find a character or relationship"
                   className="min-h-9 w-full rounded-md border border-pcc-line bg-pcc-surface px-2.5 text-xs text-pcc-ink placeholder:text-pcc-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
                 />
-                <ul className="max-h-36 space-y-0.5 overflow-y-auto" aria-label="Story entities">
-                  {visibleEntities.map((entity) => (
+                <ul className="max-h-40 space-y-0.5 overflow-y-auto" aria-label="Story entities">
+                  {navEntities.map((entity) => (
                     <li key={entity.id ?? entity.name}>
                       <button
                         type="button"
@@ -251,8 +278,8 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
                     </li>
                   ))}
                 </ul>
-                <ul className="max-h-36 space-y-0.5 overflow-y-auto border-t border-pcc-line pt-1 dark:border-pcc-dark-line" aria-label="Story relationships">
-                  {visibleRelationships.map((relationship) => (
+                <ul className="max-h-40 space-y-0.5 overflow-y-auto border-t border-pcc-line pt-1 dark:border-pcc-dark-line" aria-label="Story relationships">
+                  {navRelationships.map((relationship) => (
                     <li key={relationship.id ?? `${relationship.source}:${relationship.label}:${relationship.target}`}>
                       <button
                         type="button"
@@ -270,15 +297,23 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
                       </button>
                     </li>
                   ))}
-                  {visibleRelationships.length === 0 && <li className="px-2 py-1 text-xs text-pcc-muted">No matching relationships.</li>}
+                  {navRelationships.length === 0 && <li className="px-2 py-1 text-xs text-pcc-muted">No matching relationships.</li>}
                 </ul>
+                {!showAllNavRows && (visibleEntities.length > 200 || visibleRelationships.length > 200) && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllNavRows(true)}
+                    className="w-full rounded border border-pcc-line px-2 py-1 text-[11px] font-medium hover:bg-pcc-canvas dark:border-pcc-dark-line dark:hover:bg-pcc-dark-canvas"
+                  >
+                    Show all {visibleEntities.length} entities and {visibleRelationships.length} relationships
+                  </button>
+                )}
               </div>
             </details>
             <div className="min-h-0 flex-1 overflow-y-auto">{contextualInspector}</div>
           </div>
         </aside>
       </div>
-
     </section>
   );
 };

@@ -70,9 +70,9 @@ const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="border-b border-pcc-line bg-pcc-surface px-3 py-2.5 text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink transition-colors duration-150 flex-shrink-0 sm:px-5">
-      <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 items-center gap-3">
+    <header className="border-b border-pcc-line bg-pcc-surface px-3 py-1.5 text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink transition-colors duration-150 flex-shrink-0 sm:px-5 sm:py-2.5">
+      <div className="mx-auto flex w-full max-w-[1600px] flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <a
             href="#workspace"
             className="font-display text-sm font-bold tracking-tight whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus rounded"
@@ -80,24 +80,24 @@ const Header: React.FC<HeaderProps> = ({
             PCC
           </a>
           {project && (
-            <label className="flex min-w-0 items-center gap-2 border-l border-pcc-line pl-3 text-xs dark:border-pcc-dark-line">
+            <label className="flex min-w-0 items-center gap-1.5 border-l border-pcc-line pl-2 text-xs dark:border-pcc-dark-line sm:gap-2 sm:pl-3">
               <span className="sr-only">Current project</span>
               <select
                 aria-label="Current project"
                 value={project.id}
                 onChange={(event) => onSwitchProject?.(event.target.value)}
-                className="min-h-11 max-w-[min(42vw,16rem)] truncate rounded-md border border-pcc-line bg-transparent px-2 py-1.5 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line sm:max-w-64"
+                className="min-h-9 sm:min-h-11 max-w-[min(36vw,13rem)] truncate rounded-md border border-pcc-line bg-transparent px-1.5 py-1 font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line sm:max-w-64 sm:px-2 sm:py-1.5"
               >
                 {projectOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
-              <span className="max-w-[28vw] truncate text-[10px] text-pcc-muted dark:text-pcc-dark-muted sm:max-w-none sm:text-xs" role="status" aria-live="polite" data-save-presentation={savePresentation}>
+              <span className="hidden sm:inline max-w-none text-xs text-pcc-muted dark:text-pcc-dark-muted" role="status" aria-live="polite" data-save-presentation={savePresentation}>
                 {saveLabel[savePresentation]} · r{project.revision}
               </span>
             </label>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex max-w-full flex-wrap items-center justify-end gap-1 sm:gap-1.5">
         {providerStatusPill && onOpenAiSettings && (
           <button
             type="button"
@@ -106,7 +106,7 @@ const Header: React.FC<HeaderProps> = ({
             title={providerStatusPill.detail}
             aria-label={`AI provider: ${providerStatusPill.providerLabel}, ${providerStatusPill.modelLabel}. Open AI settings.`}
             data-provider-status={providerStatusPill.state}
-            className="inline-flex min-h-11 max-w-[14rem] items-center gap-1.5 rounded-md border border-pcc-line bg-pcc-canvas px-2.5 text-xs font-medium text-pcc-ink transition-colors hover:bg-pcc-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-surface"
+            className="inline-flex min-h-9 sm:min-h-11 max-w-[9.5rem] sm:max-w-[14rem] items-center gap-1.5 rounded-md border border-pcc-line bg-pcc-canvas px-2 sm:px-2.5 text-xs font-medium text-pcc-ink transition-colors hover:bg-pcc-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-surface"
           >
             <span
               aria-hidden="true"
@@ -146,7 +146,7 @@ const Header: React.FC<HeaderProps> = ({
             onClick={onOpenCommandPalette}
             aria-haspopup="dialog"
             title="Open Command Palette (Ctrl/Cmd + K)"
-            className="inline-flex min-h-11 items-center gap-1 rounded-md border border-pcc-line bg-pcc-canvas px-2.5 text-xs font-medium text-pcc-ink hover:bg-pcc-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-surface"
+            className="hidden sm:inline-flex min-h-11 items-center gap-1 rounded-md border border-pcc-line bg-pcc-canvas px-2.5 text-xs font-medium text-pcc-ink hover:bg-pcc-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-surface"
           >
             <span>Command</span>
             <kbd className="rounded border border-pcc-line px-1 text-[10px] text-pcc-muted dark:border-pcc-dark-line dark:text-pcc-dark-muted">
@@ -161,7 +161,7 @@ const Header: React.FC<HeaderProps> = ({
             onClick={onToggleDisclosureMode}
             aria-pressed={disclosureMode === 'deep'}
             title="Switch between Calm Studio and Deep Exploration presentation"
-            className={`inline-flex min-h-11 items-center rounded-md border px-2.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
+            className={`hidden md:inline-flex min-h-11 items-center rounded-md border px-2.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
               disclosureMode === 'deep'
                 ? 'border-indigo-500/50 bg-indigo-50 text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200'
                 : 'border-pcc-line bg-pcc-canvas text-pcc-muted hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted'
@@ -174,7 +174,7 @@ const Header: React.FC<HeaderProps> = ({
         {onOpenImport && <button type="button" disabled={importDisabled} onClick={onOpenImport} className="hidden min-h-11 items-center rounded-md px-2.5 text-xs font-medium hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus disabled:opacity-45 sm:inline-flex dark:hover:bg-pcc-dark-canvas">Import</button>}
         <button type="button" onClick={onShowInfo} className="hidden min-h-11 items-center rounded-md px-2.5 text-xs font-medium hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus sm:inline-flex dark:hover:bg-pcc-dark-canvas">About</button>
         {onLoadSampleProject && (
-          <details className="relative">
+          <details className="relative hidden sm:block">
             <summary className="inline-flex min-h-11 cursor-pointer list-none items-center rounded-md px-2.5 text-xs text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas">Sample data</summary>
             <div className="absolute right-0 top-full z-20 mt-1 w-56 rounded-md border border-pcc-line bg-pcc-surface p-2 shadow-lg dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
               <button type="button" onClick={() => { if (window.confirm('Replace the current workspace with the sample story plan?')) onLoadSampleProject(); }} className="min-h-11 w-full rounded px-2 text-left text-xs font-medium text-pcc-ink hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-canvas">Reset Sample Plan…</button>
@@ -185,12 +185,13 @@ const Header: React.FC<HeaderProps> = ({
         <button
           type="button"
           onClick={toggleDarkMode}
-          className="inline-flex min-h-11 items-center rounded-md border border-pcc-line px-2.5 text-xs font-medium hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:hover:bg-pcc-dark-canvas"
+          className="inline-flex min-h-9 sm:min-h-11 items-center rounded-md border border-pcc-line px-2 sm:px-2.5 text-xs font-medium hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:hover:bg-pcc-dark-canvas"
           title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
           aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}
           aria-pressed={isDarkMode}
         >
-          {isDarkMode ? 'Light Theme' : 'Dark Theme'}
+          <span className="sm:hidden">{isDarkMode ? 'Light' : 'Dark'}</span>
+          <span className="hidden sm:inline">{isDarkMode ? 'Light Theme' : 'Dark Theme'}</span>
         </button>
         </div>
       </div>

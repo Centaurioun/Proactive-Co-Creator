@@ -11,6 +11,7 @@ import {
   ContextOperationIntent,
 } from '../../lib/narrative/context/contextAssembler';
 import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
+import type { ReaderScopedProjection } from '../../lib/narrative/readerScope';
 
 interface ContextInspectorModalProps {
   isOpen: boolean;
@@ -19,6 +20,9 @@ interface ContextInspectorModalProps {
   initialOperationIntent?: ContextOperationIntent;
   activeSectionId?: string;
   initialReport?: ContextInspectorReport | null;
+  readerProjection?: ReaderScopedProjection;
+  initialFilterTab?: 'planned' | 'omitted' | 'citations';
+  focusCitationAnchor?: CitationAnchorInput | null;
   onOpenLocksManager?: () => void;
 }
 
@@ -29,6 +33,9 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
   initialOperationIntent = 'writing-assist',
   activeSectionId,
   initialReport,
+  readerProjection,
+  initialFilterTab = 'planned',
+  focusCitationAnchor = null,
   onOpenLocksManager,
 }) => {
   const [operationIntent, setOperationIntent] = useState<ContextOperationIntent>(
@@ -36,16 +43,27 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
   );
   const [scope, setScope] = useState<'scene' | 'changed' | 'full'>('full');
   const [tokenBudget, setTokenBudget] = useState<number>(initialReport?.tokenBudget ?? 6000);
-  const [filterTab, setFilterTab] = useState<'planned' | 'omitted' | 'citations'>('planned');
+  const [filterTab, setFilterTab] = useState<'planned' | 'omitted' | 'citations'>(
+    focusCitationAnchor ? 'citations' : initialFilterTab
+  );
   const [selectedSectionId, setSelectedSectionId] = useState<string>(activeSectionId || '');
 
-  const sections = useMemo(() => manuscriptSections(project), [project]);
+  const sections = useMemo(
+    () => (readerProjection ? readerProjection.permittedSections : manuscriptSections(project)),
+    [project, readerProjection]
+  );
+
+  const maxPresentationOrder =
+    readerProjection?.isReaderScoped && readerProjection.state.readerCutoffOrder !== null
+      ? Math.max(0, readerProjection.state.readerCutoffOrder - 1)
+      : undefined;
 
   const report: ContextInspectorReport = useMemo(() => {
     if (
       initialReport &&
       initialReport.operationIntent === operationIntent &&
-      initialReport.tokenBudget === tokenBudget
+      initialReport.tokenBudget === tokenBudget &&
+      initialReport.maxPresentationOrder === maxPresentationOrder
     ) {
       return initialReport;
     }
@@ -53,24 +71,50 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
       operationIntent,
       activeSectionId: selectedSectionId || activeSectionId || sections[0]?.id,
       scope,
+      maxPresentationOrder,
       tokenBudget,
     });
-  }, [initialReport, project, operationIntent, selectedSectionId, activeSectionId, sections, scope, tokenBudget]);
+  }, [
+    initialReport,
+    project,
+    operationIntent,
+    selectedSectionId,
+    activeSectionId,
+    sections,
+    scope,
+    maxPresentationOrder,
+    tokenBudget,
+  ]);
 
-  // Build Citation Diff Cards (UIC-02) from existing claims and diagnostic issue anchors
+  // Build Citation Diff Cards (UIC-02) from focused citation, claims, and diagnostic issue anchors,
+  // excluding any anchors targeting masked post-cutoff sections when Reader Boundary is active.
   const citationCards: CitationDiffCardModel[] = useMemo(() => {
     const anchors: CitationAnchorInput[] = [];
-    const sectionIdSet = new Set(sections.map((s) => s.id));
+    const allSections = manuscriptSections(project);
+    const allSectionIdSet = new Set(allSections.map((s) => s.id));
+    const permittedSectionSet = readerProjection?.permittedSectionIds;
+
+    if (
+      focusCitationAnchor &&
+      (!permittedSectionSet ||
+        focusCitationAnchor.sourceKind !== 'manuscript' ||
+        permittedSectionSet.has(focusCitationAnchor.targetId))
+    ) {
+      anchors.push(focusCitationAnchor);
+    }
+
     for (const claim of project.narrative?.claims ?? []) {
       for (let i = 0; i < (claim.anchors ?? []).length; i += 1) {
         const a = claim.anchors[i];
         const targetId = a.sourceId;
         if (!targetId) continue;
+        const isManuscript = allSectionIdSet.has(targetId);
+        if (permittedSectionSet && isManuscript && !permittedSectionSet.has(targetId)) continue;
         const parsedRev = Number(a.version);
         anchors.push({
           id: `claim_${claim.id}_${i}`,
           label: `Claim (${claim.targetId}): ${claim.rationale}`,
-          sourceKind: sectionIdSet.has(targetId) ? 'manuscript' : 'immutable-source',
+          sourceKind: isManuscript ? 'manuscript' : 'immutable-source',
           targetId,
           anchoredRevision: Number.isFinite(parsedRev) ? parsedRev : undefined,
           startOffset: a.start,
@@ -79,16 +123,19 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
         });
       }
     }
+
     for (const issue of project.narrative?.issues ?? []) {
       for (let i = 0; i < (issue.anchors ?? []).length; i += 1) {
         const a = issue.anchors[i];
         const targetId = a.sourceId;
         if (!targetId) continue;
+        const isManuscript = allSectionIdSet.has(targetId);
+        if (permittedSectionSet && isManuscript && !permittedSectionSet.has(targetId)) continue;
         const parsedRev = Number(a.version);
         anchors.push({
           id: `issue_${issue.id}_${i}`,
           label: `Issue (${issue.title})`,
-          sourceKind: sectionIdSet.has(targetId) ? 'manuscript' : 'immutable-source',
+          sourceKind: isManuscript ? 'manuscript' : 'immutable-source',
           targetId,
           anchoredRevision: Number.isFinite(parsedRev) ? parsedRev : undefined,
           startOffset: a.start,
@@ -97,8 +144,9 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
         });
       }
     }
+
     return anchors.map((a) => resolveCitationDiffCard(project, a));
-  }, [project, sections]);
+  }, [project, readerProjection, focusCitationAnchor]);
 
   if (!isOpen) return null;
 
@@ -121,8 +169,13 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
               Context Inspector &amp; Visual Scope Curtain (UIC-01 / UIC-02)
             </h2>
             <p className="text-xs text-slate-400">
-              Transparent preflight breakdown of exact planned, sent, and omitted narrative memory spans, creative locks, and citation anchors. Opening this inspector never dispatches an AI request.
+              Transparent preflight breakdown of exact planned, sent, and omitted narrative memory spans, creative locks, and citation diff anchors. Opening this inspector never dispatches an AI request.
             </p>
+            {readerProjection?.isReaderScoped && (
+              <p className="mt-1 text-[11px] font-medium text-amber-300">
+                Reader Boundary Active: sections, entities, and citations after {readerProjection.cutoffSectionTitle ?? `Scene #${readerProjection.state.readerCutoffOrder}`} are omitted under spoiler-boundary rules.
+              </p>
+            )}
           </div>
           <div className="flex items-center gap-2">
             {onOpenLocksManager && (
@@ -149,7 +202,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
         {/* Scope & Operation Controls */}
         <div className="grid gap-3 border-b border-slate-800 bg-slate-950/60 px-6 py-3.5 sm:grid-cols-4 text-xs">
           <div>
-            <label htmlFor="ctx-intent-select" className="block text-[10px] uppercase text-slate-500">
+            <label htmlFor="ctx-intent-select" className="block text-[10px] uppercase text-slate-400">
               Operation Intent
             </label>
             <select
@@ -160,6 +213,8 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
               className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
             >
               <option value="writing-assist">Writing Assistant</option>
+              <option value="story-development">Story Development</option>
+              <option value="story-qa">Story Q&amp;A</option>
               <option value="diagnostics">Consistency Diagnostics</option>
               <option value="narrative-sync">Narrative Sync</option>
               <option value="plan-bridge">Plan ↔ Manuscript Bridge</option>
@@ -168,7 +223,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
           </div>
 
           <div>
-            <label htmlFor="ctx-scope-select" className="block text-[10px] uppercase text-slate-500">
+            <label htmlFor="ctx-scope-select" className="block text-[10px] uppercase text-slate-400">
               Scope Window
             </label>
             <select
@@ -178,14 +233,14 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
               onChange={(e) => setScope(e.target.value as 'scene' | 'changed' | 'full')}
               className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
             >
-              <option value="full">Full Manuscript &amp; Memory</option>
+              <option value="full">Full Permitted Memory</option>
               <option value="scene">Focused Scene Only</option>
               <option value="changed">Changed Sections</option>
             </select>
           </div>
 
           <div>
-            <label htmlFor="ctx-section-select" className="block text-[10px] uppercase text-slate-500">
+            <label htmlFor="ctx-section-select" className="block text-[10px] uppercase text-slate-400">
               Focused Scene
             </label>
             <select
@@ -203,7 +258,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
           </div>
 
           <div>
-            <label htmlFor="ctx-budget-input" className="block text-[10px] uppercase text-slate-500">
+            <label htmlFor="ctx-budget-input" className="block text-[10px] uppercase text-slate-400">
               Token Budget
             </label>
             <input
@@ -214,7 +269,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
               step={500}
               value={tokenBudget}
               onChange={(e) => setTokenBudget(Math.max(500, Number(e.target.value) || 4000))}
-              className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs text-slate-200"
+              className="mt-1 w-full rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-xs tabular-nums text-slate-200"
             />
           </div>
         </div>
@@ -225,30 +280,30 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
           className="grid grid-cols-3 gap-2 border-b border-slate-800 bg-slate-900/90 px-6 py-3 sm:grid-cols-6 text-center text-xs"
         >
           <div className="rounded border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-[10px] uppercase text-slate-500">Requested</div>
-            <div className="font-mono text-sm font-bold text-slate-200">{report.counts.requested}</div>
+            <div className="text-[10px] uppercase text-slate-400">Requested</div>
+            <div className="font-mono text-sm font-bold tabular-nums text-slate-200">{report.counts.requested}</div>
           </div>
           <div className="rounded border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-[10px] uppercase text-slate-500">Eligible</div>
-            <div className="font-mono text-sm font-bold text-sky-300">{report.counts.eligible}</div>
+            <div className="text-[10px] uppercase text-slate-400">Eligible</div>
+            <div className="font-mono text-sm font-bold tabular-nums text-sky-300">{report.counts.eligible}</div>
           </div>
           <div className="rounded border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-[10px] uppercase text-slate-500">Planned</div>
-            <div className="font-mono text-sm font-bold text-emerald-300">{report.counts.planned}</div>
+            <div className="text-[10px] uppercase text-slate-400">Planned</div>
+            <div className="font-mono text-sm font-bold tabular-nums text-emerald-300">{report.counts.planned}</div>
           </div>
           <div className="rounded border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-[10px] uppercase text-slate-500">Omitted</div>
-            <div className="font-mono text-sm font-bold text-amber-300">{report.counts.omitted}</div>
+            <div className="text-[10px] uppercase text-slate-400">Omitted</div>
+            <div className="font-mono text-sm font-bold tabular-nums text-amber-300">{report.counts.omitted}</div>
           </div>
           <div className="rounded border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-[10px] uppercase text-slate-500">Est. Tokens</div>
-            <div className="font-mono text-sm font-bold text-indigo-300">
+            <div className="text-[10px] uppercase text-slate-400">Est. Tokens</div>
+            <div className="font-mono text-sm font-bold tabular-nums text-indigo-300">
               {report.estimatedPlannedTokens} / {report.tokenBudget}
             </div>
           </div>
           <div className="rounded border border-slate-800 bg-slate-950/60 p-2">
-            <div className="text-[10px] uppercase text-slate-500">Active Locks</div>
-            <div className="font-mono text-sm font-bold text-amber-200">{report.activeLocks.length}</div>
+            <div className="text-[10px] uppercase text-slate-400">Active Locks</div>
+            <div className="font-mono text-sm font-bold tabular-nums text-amber-200">{report.activeLocks.length}</div>
           </div>
         </div>
 
@@ -258,7 +313,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
             type="button"
             data-testid="ctx-tab-planned"
             onClick={() => setFilterTab('planned')}
-            className={`rounded-lg px-3 py-1.5 font-semibold ${
+            className={`rounded-lg px-3 py-1.5 font-semibold whitespace-nowrap ${
               filterTab === 'planned'
                 ? 'bg-emerald-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -270,7 +325,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
             type="button"
             data-testid="ctx-tab-omitted"
             onClick={() => setFilterTab('omitted')}
-            className={`rounded-lg px-3 py-1.5 font-semibold ${
+            className={`rounded-lg px-3 py-1.5 font-semibold whitespace-nowrap ${
               filterTab === 'omitted'
                 ? 'bg-amber-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -282,7 +337,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
             type="button"
             data-testid="ctx-tab-citations"
             onClick={() => setFilterTab('citations')}
-            className={`rounded-lg px-3 py-1.5 font-semibold ${
+            className={`rounded-lg px-3 py-1.5 font-semibold whitespace-nowrap ${
               filterTab === 'citations'
                 ? 'bg-indigo-600 text-white'
                 : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -302,15 +357,15 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
                   data-testid="context-planned-item"
                   className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 space-y-1.5"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-emerald-950/80 border border-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold uppercase text-emerald-300">
-                        {item.kind}
-                      </span>
-                      <span className="font-semibold text-white text-xs">{item.label}</span>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 text-slate-300">
+                      <span className="font-semibold text-emerald-300">{item.kind}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-white">{item.label}</span>
+                      <span aria-hidden="true">·</span>
                       <span className="text-[11px] text-slate-400">{item.subtitle}</span>
                     </div>
-                    <span className="font-mono text-[11px] text-slate-400">
+                    <span className="font-mono text-[11px] tabular-nums text-slate-400">
                       ~{item.estimatedTokens} tokens · {item.disposition.toUpperCase()}
                     </span>
                   </div>
@@ -333,20 +388,24 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
                   data-testid="context-omitted-item"
                   className="rounded-xl border border-amber-500/20 bg-slate-950/70 p-3.5 space-y-1.5"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="rounded bg-amber-950/80 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-300">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2 text-slate-300">
+                      <span className="font-semibold text-amber-300">
                         Omitted: {item.omissionReason}
                       </span>
-                      <span className="font-semibold text-white text-xs">{item.label}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-semibold text-white">{item.label}</span>
+                      <span aria-hidden="true">·</span>
                       <span className="text-[11px] text-slate-400">{item.subtitle}</span>
                     </div>
-                    <span className="font-mono text-[11px] text-slate-500">
+                    <span className="font-mono text-[11px] tabular-nums text-slate-400">
                       ~{item.estimatedTokens} tokens saved
                     </span>
                   </div>
                   <p className="text-xs text-slate-400 line-clamp-2 whitespace-pre-wrap">
-                    {item.excerpt}
+                    {item.omissionReason === 'spoiler-boundary'
+                      ? '(Hidden while Reader Boundary is active)'
+                      : item.excerpt}
                   </p>
                 </div>
               ))
@@ -367,12 +426,12 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="font-semibold text-xs text-white">{card.label}</div>
                     <span
-                      className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                      className={`text-[11px] font-semibold uppercase ${
                         card.status === 'verified-exact'
-                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-500/30'
+                          ? 'text-emerald-300'
                           : card.status === 'reanchored-unique'
-                            ? 'bg-sky-950 text-sky-300 border border-sky-500/30'
-                            : 'bg-rose-950 text-rose-300 border border-rose-500/30'
+                            ? 'text-sky-300'
+                            : 'text-rose-300'
                       }`}
                     >
                       {card.status}
@@ -382,7 +441,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
                   <p className="text-[11px] text-slate-400">{card.explanation}</p>
                   <div className="grid gap-2 sm:grid-cols-2 text-xs">
                     <div className="rounded border border-slate-800 bg-slate-900/70 p-2.5">
-                      <div className="text-[10px] uppercase text-slate-500">
+                      <div className="text-[10px] uppercase text-slate-400">
                         Archived Quote ([{card.archivedSpan.startOffset}..{card.archivedSpan.endOffset}])
                       </div>
                       <div className="mt-1 font-serif text-slate-200 whitespace-pre-wrap">
@@ -390,7 +449,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
                       </div>
                     </div>
                     <div className="rounded border border-slate-800 bg-slate-900/70 p-2.5">
-                      <div className="text-[10px] uppercase text-slate-500">
+                      <div className="text-[10px] uppercase text-slate-400">
                         Current Resolution (r{card.currentRevision})
                       </div>
                       <div className="mt-1 font-serif text-slate-200 whitespace-pre-wrap">

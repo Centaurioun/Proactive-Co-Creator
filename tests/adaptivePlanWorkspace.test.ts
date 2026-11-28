@@ -50,6 +50,8 @@ test('adaptive plan keeps decision inbox, graph, inspector and generated output 
       pendingDecisionCount: 2,
       mobileTab: 'graph',
       onMobileTabChange: () => undefined,
+      worldView: 'story-map',
+      onWorldViewChange: () => undefined,
       entities,
       relationships,
       selectedEntityId: 'mara',
@@ -61,8 +63,8 @@ test('adaptive plan keeps decision inbox, graph, inspector and generated output 
       contextualInspector: React.createElement('div', null, 'live-inspector-slot'),
       generatedOutput: React.createElement('div', null, 'live-output-slot'),
       onOpenInspectorTab: () => undefined,
-    outputExpanded: false,
-    onToggleOutput: () => undefined,
+      outputExpanded: false,
+      onToggleOutput: () => undefined,
     })
   );
 
@@ -71,8 +73,8 @@ test('adaptive plan keeps decision inbox, graph, inspector and generated output 
   }
   assert.match(html, /The Salt Atlas/);
   assert.match(html, /Inbox.*2/);
-  assert.match(html, /Causation/);
-  assert.match(html, /Questions<\/strong> stay in the inbox/i);
+  assert.match(html, /Causality/);
+  assert.match(html, /Knowledge Matrix/);
 });
 
 test('narrative navigation exposes canonical status and epistemic distinctions', () => {
@@ -82,6 +84,8 @@ test('narrative navigation exposes canonical status and epistemic distinctions',
       pendingDecisionCount: 1,
       mobileTab: 'inspector',
       onMobileTabChange: () => undefined,
+      worldView: 'story-map',
+      onWorldViewChange: () => undefined,
       entities,
       relationships,
       selectedEntityId: 'mara',
@@ -93,8 +97,8 @@ test('narrative navigation exposes canonical status and epistemic distinctions',
       contextualInspector: React.createElement('div', null, 'Inspector'),
       generatedOutput: React.createElement('div', null, 'Output'),
       onOpenInspectorTab: () => undefined,
-    outputExpanded: false,
-    onToggleOutput: () => undefined,
+      outputExpanded: false,
+      onToggleOutput: () => undefined,
     })
   );
 

@@ -6,7 +6,16 @@
 import React, { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import ManuscriptEditor from './components/manuscript/ManuscriptEditor';
 import type { PendingProposalReview } from './components/workspace/review/proposalReviewContext';
-import AdaptivePlanWorkspace, { type PlanInspectorDestination } from './components/workspace/AdaptivePlanWorkspace';
+import AdaptivePlanWorkspace, {
+  type PlanInspectorDestination,
+  type WorldVisualizationTab,
+} from './components/workspace/AdaptivePlanWorkspace';
+import { MindMapWorkspaceV1 } from './components/world/MindMapWorkspaceV1';
+import { CausalityWorkspaceV3 } from './components/world/CausalityWorkspaceV3';
+import { DualTrackTimelineV4 } from './components/world/DualTrackTimelineV4';
+import { EpistemicMatrixWorkspaceV5 } from './components/world/EpistemicMatrixWorkspaceV5';
+import { ThreadsPromisesWorkspaceV6 } from './components/world/ThreadsPromisesWorkspaceV6';
+import { DualAxisScrubberBar } from './components/world/DualAxisScrubberBar';
 import ChunkErrorBoundary, { createRetryableLazy } from './components/workspace/ChunkErrorBoundary';
 import HistoryPanel from './components/inspector/HistoryPanel';
 import AiSettingsModal from './components/workspace/AiSettingsModal';
@@ -26,15 +35,13 @@ import { NarrativeSearchModal } from './components/workspace/NarrativeSearchModa
 import { ContextInspectorModal } from './components/workspace/ContextInspectorModal';
 import { UnifiedProposalReviewModal } from './components/workspace/UnifiedProposalReviewModal';
 import { CreativeStudioWorkspace } from './components/workspace/CreativeStudioWorkspace';
-import { StoryDevelopmentWorkspace } from './components/workspace/StoryDevelopmentWorkspace';
+import {
+  StoryDevelopmentWorkspace,
+  type PassageFocusAnchor,
+} from './components/workspace/StoryDevelopmentWorkspace';
 import { StoryQaPanel } from './components/workspace/StoryQaPanel';
 import { CommandPaletteModal } from './components/workspace/CommandPaletteModal';
 import type { CreativeLock, UnifiedProposal } from './shared/unifiedProposalTypes';
-import type {
-  CreativeIdeaCard,
-  CreativeSession,
-  ReadingMarginNote,
-} from './shared/creativeSessionTypes';
 import {
   buildUnifiedProposalFromBatchEdit,
   prepareUnifiedProposalAtomicCommit,
@@ -43,6 +50,16 @@ import {
   applyCreativeWorkspaceMetadataToProject,
   createCreativeSession,
 } from './lib/narrative/sessions/creativeSessionEngine';
+import {
+  resolveCitationDiffCard,
+  type CitationAnchorInput,
+} from './lib/narrative/context/citationAnchorResolver';
+import {
+  buildReaderScopedProjection,
+  DEFAULT_READER_PERSPECTIVE_STATE,
+  filterCreativeSessionsForReaderScope,
+  type ReaderPerspectiveState,
+} from './lib/narrative/readerScope';
 import { manuscriptSections, manuscriptText } from './lib/narrative/manuscriptModel';
 import { parseProjectBackup, registryReport, safeFilename } from './lib/narrative/recovery';
 import {
@@ -191,6 +208,16 @@ function App() {
   const [showCommandPalette, setShowCommandPalette] = useState<boolean>(false);
   const [activeStudioSessionId, setActiveStudioSessionId] = useState<string | null>(null);
   const [qaInitialQuestion, setQaInitialQuestion] = useState<string>('');
+  const [worldView, setWorldView] = useState<WorldVisualizationTab>('story-map');
+  const [readerPerspectiveState, setReaderPerspectiveState] = useState<ReaderPerspectiveState>(
+    DEFAULT_READER_PERSPECTIVE_STATE
+  );
+  const [focusedPassageSelection, setFocusedPassageSelection] =
+    useState<PassageFocusAnchor | null>(null);
+  const [companionCitationAnchor, setCompanionCitationAnchor] =
+    useState<CitationAnchorInput | null>(null);
+  const [inspectorCitationFocus, setInspectorCitationFocus] =
+    useState<CitationAnchorInput | null>(null);
   const [resumeBannerDismissed, setResumeBannerDismissed] = useState<boolean>(false);
   const [autoAnalysisCallsUsed, setAutoAnalysisCallsUsed] = useState<number>(0);
   const [autoBackupEnabled, setAutoBackupEnabled] = useState<boolean>(readInitialAutoBackupPref);
@@ -701,7 +728,47 @@ function App() {
   }, [snapshot.relationships, selectedRelationshipId]);
 
   const consistencyIssues = useMemo(() => evaluateProjectConsistency(snapshot), [snapshot]);
-  const relationshipProjection = useMemo(() => projectRelationships(snapshot), [snapshot]);
+  const readerProjection = useMemo(
+    () => buildReaderScopedProjection(activeProject, readerPerspectiveState),
+    [activeProject, readerPerspectiveState]
+  );
+  const relationshipProjection = useMemo(
+    () =>
+      projectRelationships(
+        readerProjection.isReaderScoped || readerProjection.isWorldTimeFiltered
+          ? {
+              ...snapshot,
+              entities: readerProjection.permittedEntities,
+              relationships: readerProjection.permittedRelationships,
+            }
+          : snapshot
+      ),
+    [snapshot, readerProjection]
+  );
+  const studioScopedProject = useMemo<CreativeProject>(() => {
+    if (!readerProjection.isReaderScoped) return activeProject;
+    const scopedSessions = filterCreativeSessionsForReaderScope(
+      activeProject.narrative?.creativeSessions ?? [],
+      readerProjection
+    );
+    return {
+      ...activeProject,
+      snapshot: {
+        ...activeProject.snapshot,
+        entities: readerProjection.permittedEntities,
+        relationships: readerProjection.permittedRelationships,
+      },
+      narrative: activeProject.narrative
+        ? {
+            ...activeProject.narrative,
+            creativeSessions: scopedSessions,
+          }
+        : undefined,
+    };
+  }, [activeProject, readerProjection]);
+  const resetReaderBoundary = useCallback(() => {
+    setReaderPerspectiveState(DEFAULT_READER_PERSPECTIVE_STATE);
+  }, []);
 
   const latestStoryArtifact = useMemo(
     () => activeProject.artifacts.find((a) => a.mode === 'story' && a.storyText),
@@ -868,11 +935,7 @@ function App() {
   });
 
   const handleSaveCreativeData = useCallback(
-    (updates: {
-      creativeSessions?: CreativeSession[];
-      creativeIdeas?: CreativeIdeaCard[];
-      readingMarginNotes?: ReadingMarginNote[];
-    }) => {
+    (updates: Parameters<typeof applyCreativeWorkspaceMetadataToProject>[1]) => {
       const current = activeProjectRef.current;
       const updatedProject = applyCreativeWorkspaceMetadataToProject(current, updates);
       hasLocalEditsSinceMountRef.current = true;
@@ -890,6 +953,18 @@ function App() {
     },
     [canWriteWorkspace, flushProjectDurably, publishCurrentProject]
   );
+
+  const handleInspectCitation = useCallback((anchor: CitationAnchorInput) => {
+    setCompanionCitationAnchor(anchor);
+    setInspectorCitationFocus(anchor);
+    setCompanionState((prev) => ({
+      ...prev,
+      kind: 'citation',
+    }));
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      setShowContextInspector(true);
+    }
+  }, []);
 
   const handleSaveProposalDraft = useCallback(
     (draftProposal: UnifiedProposal) => {
@@ -1136,7 +1211,7 @@ function App() {
       data-disclosure-mode={disclosureMode}
       className={`${
         isDarkMode ? 'dark' : ''
-      } pcc-shell font-sans h-screen flex flex-col text-gray-900 dark:text-gray-100 transition-colors duration-150 overflow-hidden`}
+      } pcc-shell font-sans min-h-screen xl:h-screen flex flex-col text-gray-900 dark:text-gray-100 transition-colors duration-150 overflow-x-hidden xl:overflow-hidden`}
     >
       <Header
         isDarkMode={isDarkMode}
@@ -1239,59 +1314,61 @@ function App() {
       {/* M6 Workspace Navigation: Projects Anchor Left + 5 Intent Workspaces + Utility & Companion Triggers */}
       <nav
         aria-label="Narrative workspace"
-        className="flex flex-wrap items-center gap-1.5 border-b border-pcc-line bg-pcc-surface px-3 py-2 dark:border-pcc-dark-line dark:bg-pcc-dark-surface sm:px-5"
+        className="flex flex-col gap-1 border-b border-pcc-line bg-pcc-surface px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface sm:flex-row sm:flex-wrap sm:items-center sm:gap-1.5 sm:px-5 sm:py-2"
       >
-        <button
-          type="button"
-          data-testid="nav-projects-anchor-btn"
-          aria-current={workspaceMode === 'projects' ? 'page' : undefined}
-          className="min-h-10 rounded-md border border-pcc-line bg-pcc-canvas px-3 text-sm font-medium text-pcc-ink transition-colors hover:bg-pcc-surface aria-[current=page]:border-pcc-action aria-[current=page]:text-pcc-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink"
-          onClick={() => navigateWithFlush(() => setWorkspaceMode('projects'))}
-        >
-          Projects
-        </button>
+        <div className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+          <button
+            type="button"
+            data-testid="nav-projects-anchor-btn"
+            aria-current={workspaceMode === 'projects' ? 'page' : undefined}
+            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md border border-pcc-line bg-pcc-canvas px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-pcc-ink transition-colors hover:bg-pcc-surface aria-[current=page]:border-pcc-action aria-[current=page]:text-pcc-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink"
+            onClick={() => navigateWithFlush(() => setWorkspaceMode('projects'))}
+          >
+            Projects
+          </button>
 
-        <div
-          className="inline-flex flex-wrap rounded-lg border border-pcc-line bg-pcc-canvas p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
-          role="group"
-          aria-label="Workspace mode"
-        >
-          {([
-            ['write', 'Write'],
-            ['world', 'World'],
-            ['studio', 'Creative Studio'],
-            ['develop', 'Story Development'],
-            ['review', 'Review'],
-          ] as const).map(([modeKey, label]) => {
-            const isCurrent =
-              modeKey === 'world' ? isWorldWorkspace : workspaceMode === modeKey;
-            return (
-              <button
-                type="button"
-                key={modeKey}
-                data-testid={`nav-workspace-${modeKey}`}
-                aria-current={isCurrent ? 'page' : undefined}
-                className="min-h-10 rounded-md px-3 text-sm font-medium text-pcc-muted transition-colors hover:text-pcc-ink aria-[current=page]:bg-pcc-surface aria-[current=page]:text-pcc-action aria-[current=page]:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:text-pcc-dark-ink dark:aria-[current=page]:bg-pcc-dark-surface dark:aria-[current=page]:text-pcc-dark-ink"
-                onClick={() => {
-                  if (isCurrent) return;
-                  navigateWithFlush(() => {
-                    setAdoptArtifactId(undefined);
-                    setWorkspaceMode(modeKey);
-                  });
-                }}
-              >
-                {label}
-              </button>
-            );
-          })}
+          <div
+            className="inline-flex shrink-0 flex-nowrap rounded-lg border border-pcc-line bg-pcc-canvas p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+            role="group"
+            aria-label="Workspace mode"
+          >
+            {([
+              ['write', 'Write'],
+              ['world', 'World'],
+              ['studio', 'Creative Studio'],
+              ['develop', 'Story Development'],
+              ['review', 'Review'],
+            ] as const).map(([modeKey, label]) => {
+              const isCurrent =
+                modeKey === 'world' ? isWorldWorkspace : workspaceMode === modeKey;
+              return (
+                <button
+                  type="button"
+                  key={modeKey}
+                  data-testid={`nav-workspace-${modeKey}`}
+                  aria-current={isCurrent ? 'page' : undefined}
+                  className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-pcc-muted transition-colors hover:text-pcc-ink aria-[current=page]:bg-pcc-surface aria-[current=page]:text-pcc-action aria-[current=page]:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:text-pcc-dark-ink dark:aria-[current=page]:bg-pcc-dark-surface dark:aria-[current=page]:text-pcc-dark-ink"
+                  onClick={() => {
+                    if (isCurrent) return;
+                    navigateWithFlush(() => {
+                      setAdoptArtifactId(undefined);
+                      setWorkspaceMode(modeKey);
+                    });
+                  }}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="ml-auto flex flex-wrap items-center gap-1">
+        <div className="flex max-w-full items-center gap-1 overflow-x-auto pb-0.5 sm:ml-auto sm:flex-wrap sm:pb-0">
           <button
             type="button"
             data-testid="toggle-qa-companion-btn"
             aria-pressed={companionState.kind === 'qa'}
-            className={`min-h-10 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
+            className={`min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md border px-2 sm:px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
               companionState.kind === 'qa'
                 ? 'border-emerald-500/50 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200'
                 : 'border-pcc-line bg-pcc-canvas text-pcc-muted hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted'
@@ -1309,7 +1386,7 @@ function App() {
             type="button"
             data-testid="toggle-dual-pane-companion-btn"
             aria-pressed={companionState.kind !== 'none'}
-            className={`min-h-10 rounded-md border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
+            className={`min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md border px-2 sm:px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
               companionState.kind !== 'none'
                 ? 'border-indigo-500/50 bg-indigo-50 text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200'
                 : 'border-pcc-line bg-pcc-canvas text-pcc-muted hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted'
@@ -1326,7 +1403,7 @@ function App() {
           <button
             type="button"
             data-testid="open-narrative-search-btn"
-            className="min-h-10 rounded-md px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
+            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
             onClick={() => {
               if (
                 shouldAllowNonDestructiveOverlay({
@@ -1344,7 +1421,7 @@ function App() {
           <button
             type="button"
             data-testid="open-context-inspector-btn"
-            className="min-h-10 rounded-md px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
+            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
             onClick={() => {
               if (
                 shouldAllowNonDestructiveOverlay({
@@ -1362,7 +1439,7 @@ function App() {
           <button
             type="button"
             data-testid="open-unified-proposal-engine-btn"
-            className="min-h-10 rounded-md px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
+            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
             onClick={() => {
               if (
                 !shouldAllowNonDestructiveOverlay({
@@ -1386,18 +1463,16 @@ function App() {
           {disclosureMode === 'deep' && (
             <button
               type="button"
-              className="min-h-10 rounded-md px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
+              className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
               onClick={openAiSettingsModal}
               aria-haspopup="dialog"
             >
               AI settings
             </button>
           )}
-        </div>
-        <div className="flex flex-wrap justify-end gap-1 sm:hidden">
           <button
             type="button"
-            className="min-h-10 rounded-md bg-pcc-action px-2.5 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus"
+            className="sm:hidden min-h-8 shrink-0 whitespace-nowrap rounded-md bg-pcc-action px-2.5 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus"
             onClick={() => navigateWithFlush(() => setCreateProjectOpen(true))}
           >
             New
@@ -1405,7 +1480,7 @@ function App() {
           <button
             type="button"
             disabled={!hydrationSettled}
-            className="min-h-10 rounded-md px-2.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus disabled:opacity-45"
+            className="sm:hidden min-h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus disabled:opacity-45"
             onClick={() => navigateWithFlush(() => setWorkspaceMode('import'))}
           >
             Import
@@ -1414,8 +1489,8 @@ function App() {
       </nav>
 
       {/* Main Split Workspace + Optional Dual-Pane Companion */}
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex min-h-0 flex-1 overflow-y-auto xl:overflow-hidden">
+      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto xl:overflow-hidden">
       <div
         hidden={workspaceMode !== 'write'}
         className={workspaceMode === 'write' ? 'flex min-h-0 flex-1 flex-col' : undefined}
@@ -1459,32 +1534,48 @@ function App() {
           readingMarginNotes={activeProject.narrative?.readingMarginNotes ?? []}
           onSaveMarginNotes={(notes) => handleSaveCreativeData({ readingMarginNotes: notes })}
           onExplorePassageInStudio={handleExplorePassageInStudio}
-          onOpenStoryDevelopment={(secId) => {
+          onOpenStoryDevelopment={(secId, selection) => {
             if (secId) setFocusedSectionId(secId);
+            setFocusedPassageSelection(selection ?? null);
             navigateWithFlush(() => setWorkspaceMode('develop'));
           }}
-          onAskQaAboutPassage={(query) => {
+          onAskQaAboutPassage={(query, selection) => {
             setQaInitialQuestion(query);
+            setFocusedPassageSelection(selection ?? null);
             setCompanionState((prev) => ({
               ...prev,
               kind: 'qa',
             }));
           }}
+          permittedSectionsForInsights={readerProjection.permittedSections}
+          onSaveWritingMotifs={(motifs) => handleSaveCreativeData({ writingMotifs: motifs })}
         />
       </div>
 
       {workspaceMode === 'studio' && (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {readerProjection.isReaderScoped && (
+            <DualAxisScrubberBar
+              project={activeProject}
+              state={readerPerspectiveState}
+              projection={readerProjection}
+              onChangeState={setReaderPerspectiveState}
+              compact
+            />
+          )}
           <CreativeStudioWorkspace
             key={activeProject.id}
-            project={activeProject}
+            project={studioScopedProject}
             aiConfigured={aiPlanActions.aiConfigured}
             disclosureMode={disclosureMode}
             activeSessionId={activeStudioSessionId}
             onSelectSessionId={setActiveStudioSessionId}
             onSaveCreativeData={handleSaveCreativeData}
             onReviewUnifiedProposal={(proposal) => handleOpenUnifiedProposalReview(proposal, 'diff')}
-            onOpenContextInspector={() => setShowContextInspector(true)}
+            onOpenContextInspector={() => {
+              setInspectorCitationFocus(null);
+              setShowContextInspector(true);
+            }}
             onNavigateToWorldOutput={() => navigateWithFlush(() => setWorkspaceMode('world'))}
             onJumpToSection={(sectionId) => {
               navigateWithFlush(() => {
@@ -1503,10 +1594,21 @@ function App() {
             project={activeProject}
             aiConfigured={aiPlanActions.aiConfigured}
             disclosureMode={disclosureMode}
+            readerProjection={readerProjection}
+            initialSectionId={focusedSectionId}
+            initialPassageSelection={focusedPassageSelection}
+            onSaveDevelopmentSessions={(sessions) =>
+              handleSaveCreativeData({ developmentSessions: sessions })
+            }
+            onResetReaderBoundary={resetReaderBoundary}
             onReviewUnifiedProposal={(proposal) => handleOpenUnifiedProposalReview(proposal, 'diff')}
             onOpenCreativeLocks={() => {
               setUnifiedProposalInitialTab('locks');
               setShowUnifiedProposalModal(true);
+            }}
+            onOpenContextInspector={() => {
+              setInspectorCitationFocus(null);
+              setShowContextInspector(true);
             }}
             onJumpToSection={(sectionId) => {
               navigateWithFlush(() => {
@@ -1575,8 +1677,13 @@ function App() {
                 }
                 setWorkspaceMode('write');
               }}
-              onOpenContextInspector={() => setShowContextInspector(true)}
+              onOpenContextInspector={() => {
+                setInspectorCitationFocus(null);
+                setShowContextInspector(true);
+              }}
               onReviewUnifiedProposal={(proposal) => handleOpenUnifiedProposalReview(proposal, 'diff')}
+              onSaveAnalysisRuns={(runs) => handleSaveCreativeData({ analysisRuns: runs })}
+              onInspectCitation={handleInspectCitation}
             />
           </Suspense>
         </ChunkErrorBoundary>
@@ -1701,8 +1808,18 @@ function App() {
           pendingDecisionCount={pendingDecisionCount}
           mobileTab={mobileTab}
           onMobileTabChange={setMobileTab}
-          entities={snapshot.entities}
-          relationships={snapshot.relationships}
+          worldView={worldView}
+          onWorldViewChange={setWorldView}
+          scrubberBar={
+            <DualAxisScrubberBar
+              project={activeProject}
+              state={readerPerspectiveState}
+              projection={readerProjection}
+              onChangeState={setReaderPerspectiveState}
+            />
+          }
+          entities={readerProjection.permittedEntities}
+          relationships={readerProjection.permittedRelationships}
           selectedEntityId={selectedEntityId}
           selectedRelationshipId={selectedRelationshipId}
           onSelectEntity={(entity) => {
@@ -1756,41 +1873,167 @@ function App() {
           graphCanvas={
             <div className="flex h-full min-h-0 flex-col gap-2.5 p-2.5 sm:p-3">
               <div className="flex min-h-0 flex-1 flex-col">
-                <BeliefGraph
-                  key={activeProject.id}
-                  data={{
-                    prompt: snapshot.originalIdea,
-                    entities: snapshot.entities,
-                    relationships: snapshot.relationships,
-                  }}
-                  isLoading={isGraphLoading}
-                  error={analysisError}
-                  selectedEntity={selectedEntity}
-                  selectedRelationship={selectedRelationship}
-                  onSelectEntity={(entity) => {
-                    setSelectedEntityId(entity ? (entity.id ?? entity.name) : null);
-                    if (entity) {
+                {worldView === 'story-map' && (
+                  <BeliefGraph
+                    key={activeProject.id}
+                    data={{
+                      prompt: snapshot.originalIdea,
+                      entities: readerProjection.permittedEntities,
+                      relationships: readerProjection.permittedRelationships,
+                    }}
+                    isLoading={isGraphLoading}
+                    error={analysisError}
+                    selectedEntity={selectedEntity}
+                    selectedRelationship={selectedRelationship}
+                    onSelectEntity={(entity) => {
+                      setSelectedEntityId(entity ? (entity.id ?? entity.name) : null);
+                      if (entity) {
+                        setSelectedRelationshipId(null);
+                        setRightPanelTab('inspector');
+                      }
+                    }}
+                    onSelectRelationship={(relationship: Relationship | null) => {
+                      setSelectedRelationshipId(relationship?.id ?? null);
+                      if (relationship) {
+                        setSelectedEntityId(null);
+                        setRightPanelTab('inspector');
+                      }
+                    }}
+                    onRelationshipChange={planHandlers.handleUpsertRelationship}
+                    onAttributeChange={planHandlers.handleAttributeChange}
+                    onOpenChecks={() => {
+                      setRightPanelTab('consistency');
+                      setMobileTab('inspector');
+                    }}
+                    currentPrompt={snapshot.originalIdea}
+                    consistencyIssues={consistencyIssues}
+                    relationshipProjection={relationshipProjection}
+                  />
+                )}
+
+                {worldView === 'mind-map' && (
+                  <MindMapWorkspaceV1
+                    project={activeProject}
+                    allowedEntityIds={
+                      readerProjection.isReaderScoped ? readerProjection.permittedEntityIds : undefined
+                    }
+                    readOnly={readerProjection.isReaderScoped}
+                    onSaveMindMapState={(next) => handleSaveCreativeData({ mindMapState: next })}
+                    onSelectEntity={(entity) => {
+                      setSelectedEntityId(entity.id ?? entity.name);
                       setSelectedRelationshipId(null);
                       setRightPanelTab('inspector');
+                      setMobileTab('inspector');
+                    }}
+                    onInspectStoryField={(field) => {
+                      setFocusedStoryBibleField({ field, seq: Date.now() });
+                      setRightPanelTab('story-bible');
+                      setMobileTab('inspector');
+                    }}
+                    onJumpToSection={(sectionId) => {
+                      navigateWithFlush(() => {
+                        setFocusedSectionId(sectionId);
+                        setWorkspaceMode('write');
+                      });
+                    }}
+                    onSendNodeToStudio={(node) => {
+                      const session = createCreativeSession(activeProject, {
+                        title: `Mind Map Branch: ${node.label}`,
+                        mode: 'discover',
+                        scope: {
+                          kind: node.linkedEntityId ? 'entity' : 'project',
+                          entityIds: node.linkedEntityId ? [node.linkedEntityId] : [],
+                          sectionIds: [],
+                        },
+                        goal: `Develop narrative possibilities around "${node.label}"`,
+                      });
+                      const existing = activeProject.narrative?.creativeSessions ?? [];
+                      handleSaveCreativeData({ creativeSessions: [session, ...existing] });
+                      setActiveStudioSessionId(session.id);
+                      navigateWithFlush(() => setWorkspaceMode('studio'));
+                    }}
+                  />
+                )}
+
+                {worldView === 'causality' && (
+                  <CausalityWorkspaceV3
+                    project={activeProject}
+                    allowedSectionIds={
+                      readerProjection.isReaderScoped ? readerProjection.permittedSectionIds : undefined
                     }
-                  }}
-                  onSelectRelationship={(relationship: Relationship | null) => {
-                    setSelectedRelationshipId(relationship?.id ?? null);
-                    if (relationship) {
-                      setSelectedEntityId(null);
-                      setRightPanelTab('inspector');
+                    readOnly={readerProjection.isReaderScoped}
+                    onSaveCausalEdges={(next) => handleSaveCreativeData({ causalEdges: next })}
+                    onJumpToSection={(sectionId) => {
+                      navigateWithFlush(() => {
+                        setFocusedSectionId(sectionId);
+                        setWorkspaceMode('write');
+                      });
+                    }}
+                  />
+                )}
+
+                {worldView === 'timeline' && (
+                  <DualTrackTimelineV4
+                    project={activeProject}
+                    allowedSectionIds={
+                      readerProjection.isReaderScoped ? readerProjection.permittedSectionIds : undefined
                     }
-                  }}
-                  onRelationshipChange={planHandlers.handleUpsertRelationship}
-                  onAttributeChange={planHandlers.handleAttributeChange}
-                  onOpenChecks={() => {
-                    setRightPanelTab('consistency');
-                    setMobileTab('inspector');
-                  }}
-                  currentPrompt={snapshot.originalIdea}
-                  consistencyIssues={consistencyIssues}
-                  relationshipProjection={relationshipProjection}
-                />
+                    readOnly={readerProjection.isReaderScoped}
+                    onSaveChronology={(records, edges) =>
+                      handleSaveCreativeData({
+                        chronologyRecords: records,
+                        ...(edges ? { relativeTemporalEdges: edges } : {}),
+                      })
+                    }
+                    onJumpToSection={(sectionId) => {
+                      navigateWithFlush(() => {
+                        setFocusedSectionId(sectionId);
+                        setWorkspaceMode('write');
+                      });
+                    }}
+                  />
+                )}
+
+                {worldView === 'epistemic' && (
+                  <EpistemicMatrixWorkspaceV5
+                    project={activeProject}
+                    readerCutoffOrder={readerProjection.state.readerCutoffOrder}
+                    readerCutoffCharOffset={readerProjection.state.readerCutoffCharOffset}
+                    allowedEntityIds={
+                      readerProjection.isReaderScoped ? readerProjection.permittedEntityIds : undefined
+                    }
+                    readOnly={readerProjection.isReaderScoped}
+                    onSaveEpistemicAssertions={(next) =>
+                      handleSaveCreativeData({ epistemicAssertions: next })
+                    }
+                    onJumpToSection={(sectionId) => {
+                      navigateWithFlush(() => {
+                        setFocusedSectionId(sectionId);
+                        setWorkspaceMode('write');
+                      });
+                    }}
+                  />
+                )}
+
+                {worldView === 'threads' && (
+                  <ThreadsPromisesWorkspaceV6
+                    project={activeProject}
+                    allowedSectionIds={
+                      readerProjection.isReaderScoped ? readerProjection.permittedSectionIds : undefined
+                    }
+                    allowedEntityIds={
+                      readerProjection.isReaderScoped ? readerProjection.permittedEntityIds : undefined
+                    }
+                    readOnly={readerProjection.isReaderScoped}
+                    onSaveThreads={(next) => handleSaveCreativeData({ narrativeThreads: next })}
+                    onJumpToSection={(sectionId) => {
+                      navigateWithFlush(() => {
+                        setFocusedSectionId(sectionId);
+                        setWorkspaceMode('write');
+                      });
+                    }}
+                  />
+                )}
               </div>
             </div>
           }
@@ -1890,6 +2133,17 @@ function App() {
               onImportProjectJson={handleImportProjectJson}
               onPreviewProjectJson={parseProjectBackup}
               isLoading={isGraphLoading}
+              allowedSectionIds={
+                readerProjection.isReaderScoped ? readerProjection.permittedSectionIds : undefined
+              }
+              allowedEntityIds={
+                readerProjection.isReaderScoped ? readerProjection.permittedEntityIds : undefined
+              }
+              allowedRelationships={
+                readerProjection.isReaderScoped ? readerProjection.permittedRelationships : undefined
+              }
+              onOpenFullMindMap={() => setWorldView('mind-map')}
+              onOpenFullTimeline={() => setWorldView('timeline')}
             />
           }
         />
@@ -1968,6 +2222,7 @@ function App() {
               className="rounded border border-pcc-line bg-pcc-surface px-2 py-1 text-xs font-semibold text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
             >
               <option value="qa">Story Q&amp;A</option>
+              <option value="citation">Citation Diff &amp; Anchor</option>
               <option value="entity">Canon Entity Inspector</option>
               <option value="story-bible">Story Bible Quick View</option>
               <option value="story-map">Scene Map &amp; Index</option>
@@ -2023,24 +2278,117 @@ function App() {
                 project={activeProject}
                 aiConfigured={aiPlanActions.aiConfigured}
                 initialQuestion={qaInitialQuestion}
+                readerProjection={readerProjection}
+                selectedExcerpt={
+                  focusedPassageSelection
+                    ? {
+                        sectionId: focusedPassageSelection.sectionId,
+                        startOffset: focusedPassageSelection.startOffset,
+                        endOffset: focusedPassageSelection.endOffset,
+                        text: focusedPassageSelection.excerpt,
+                      }
+                    : null
+                }
+                onSaveQaHistory={(qaHistory) => handleSaveCreativeData({ qaHistory })}
                 onJumpToSection={(sectionId) => {
                   navigateWithFlush(() => {
                     setFocusedSectionId(sectionId);
                     setWorkspaceMode('write');
                   });
                 }}
+                onInspectCitation={handleInspectCitation}
                 onTurnInsightIntoStudioDraft={handleTurnQaInsightIntoStudio}
+                onResetReaderBoundary={resetReaderBoundary}
                 onClose={() => setCompanionState((prev) => ({ ...prev, kind: 'none' }))}
               />
+            )}
+
+            {companionState.kind === 'citation' && (
+              <div className="space-y-3" data-testid="companion-citation-diff">
+                {(() => {
+                  if (!companionCitationAnchor) {
+                    return (
+                      <div className="rounded-lg border border-pcc-line bg-pcc-canvas p-3 text-[11px] text-pcc-muted dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted">
+                        Click any citation or issue anchor in Story Q&amp;A or Review to inspect exact archived-vs-current UTF-16 diffs here.
+                      </div>
+                    );
+                  }
+                  const card = resolveCitationDiffCard(activeProject, companionCitationAnchor);
+                  return (
+                    <div className="space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                            {card.label}
+                          </div>
+                          <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                            {card.targetTitle} · <span className="font-mono tabular-nums">{card.status}</span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInspectorCitationFocus(companionCitationAnchor);
+                            setShowContextInspector(true);
+                          }}
+                          className="shrink-0 rounded border border-pcc-line px-2 py-1 text-[11px] font-medium hover:bg-pcc-canvas dark:border-pcc-dark-line"
+                        >
+                          Full Inspector
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                        {card.explanation}
+                      </p>
+                      <div className="rounded border border-pcc-line bg-pcc-canvas p-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+                        <div className="text-[10px] font-semibold uppercase text-pcc-muted">
+                          Archived Quote (r{card.anchoredRevision ?? '?'} · {card.archivedSpan.startOffset}..{card.archivedSpan.endOffset})
+                        </div>
+                        <p className="mt-1 whitespace-pre-wrap text-[11px] text-pcc-ink dark:text-pcc-dark-ink">
+                          “{card.archivedSpan.quote}”
+                        </p>
+                      </div>
+                      {card.resolvedSpan && (
+                        <div className="rounded border border-emerald-500/35 bg-emerald-50/60 p-2 dark:border-emerald-700/40 dark:bg-emerald-950/30">
+                          <div className="text-[10px] font-semibold uppercase text-emerald-900 dark:text-emerald-200">
+                            Current Verified Span ({card.resolvedSpan.startOffset}..{card.resolvedSpan.endOffset})
+                          </div>
+                          <p className="mt-1 whitespace-pre-wrap text-[11px] text-pcc-ink dark:text-pcc-dark-ink">
+                            {card.resolvedSpan.contextBefore}
+                            <mark className="rounded bg-emerald-200/70 px-0.5 dark:bg-emerald-800/60">
+                              {card.resolvedSpan.excerpt}
+                            </mark>
+                            {card.resolvedSpan.contextAfter}
+                          </p>
+                        </div>
+                      )}
+                      {card.sourceKind === 'manuscript' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigateWithFlush(() => {
+                              setFocusedSectionId(card.targetId);
+                              setWorkspaceMode('write');
+                            });
+                          }}
+                          className="rounded border border-pcc-action/40 bg-pcc-surface px-2.5 py-1 text-[11px] font-semibold text-pcc-action hover:bg-pcc-canvas dark:bg-pcc-dark-surface"
+                        >
+                          Jump to Section
+                        </button>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
             )}
 
             {companionState.kind === 'entity' && (
               <div className="space-y-3">
                 <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
-                  Canonical Entities ({snapshot.entities.length})
+                  Canonical Entities ({readerProjection.permittedEntities.length})
+                  {readerProjection.isReaderScoped ? ' · Reader Scoped' : ''}
                 </div>
                 <div className="space-y-2">
-                  {snapshot.entities.slice(0, 25).map((entity) => (
+                  {readerProjection.permittedEntities.map((entity) => (
                     <div
                       key={entity.id ?? entity.name}
                       className="pcc-canon-surface rounded-lg border p-2.5 space-y-1"
@@ -2060,9 +2408,9 @@ function App() {
                       )}
                     </div>
                   ))}
-                  {snapshot.entities.length === 0 && (
+                  {readerProjection.permittedEntities.length === 0 && (
                     <p className="text-pcc-muted dark:text-pcc-dark-muted">
-                      No canonical entities yet. Add or analyze in World.
+                      No canonical entities visible in current scope. Add or analyze in World.
                     </p>
                   )}
                 </div>
@@ -2083,15 +2431,23 @@ function App() {
                     Edit in World
                   </button>
                 </div>
+                {readerProjection.withheldStoryBibleNotice && (
+                  <p className="rounded border border-amber-500/40 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-950 dark:bg-amber-950/35 dark:text-amber-200">
+                    {readerProjection.withheldStoryBibleNotice}
+                  </p>
+                )}
                 {Object.entries(snapshot.storyBible).map(([fieldKey, entry]) => {
                   const fieldObj = entry as { value?: string };
+                  const displayVal = readerProjection.isReaderScoped
+                    ? readerProjection.permittedStoryBible[fieldKey] ?? '(Withheld past Reader boundary)'
+                    : fieldObj?.value || '(Unset)';
                   return (
                     <div key={fieldKey} className="pcc-canon-surface rounded-lg border p-2.5">
                       <div className="text-[10px] font-semibold uppercase text-pcc-muted dark:text-pcc-dark-muted">
                         {fieldKey}
                       </div>
                       <div className="mt-0.5 text-pcc-ink dark:text-pcc-dark-ink">
-                        {fieldObj?.value || '(Unset)'}
+                        {displayVal}
                       </div>
                     </div>
                   );
@@ -2102,9 +2458,9 @@ function App() {
             {(companionState.kind === 'story-map' || companionState.kind === 'source') && (
               <div className="space-y-2">
                 <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
-                  Manuscript Scene Index ({manuscriptSections(activeProject).length})
+                  Manuscript Scene Index ({readerProjection.permittedSections.length})
                 </div>
-                {manuscriptSections(activeProject).map((sec) => (
+                {readerProjection.permittedSections.map((sec) => (
                   <button
                     key={sec.id}
                     type="button"
@@ -2130,7 +2486,7 @@ function App() {
             {companionState.kind === 'studio' && (
               <CreativeStudioWorkspace
                 key={`companion-studio:${activeProject.id}`}
-                project={activeProject}
+                project={studioScopedProject}
                 aiConfigured={aiPlanActions.aiConfigured}
                 disclosureMode="calm"
                 activeSessionId={activeStudioSessionId}
@@ -2139,7 +2495,10 @@ function App() {
                 onReviewUnifiedProposal={(proposal) =>
                   handleOpenUnifiedProposalReview(proposal, 'diff')
                 }
-                onOpenContextInspector={() => setShowContextInspector(true)}
+                onOpenContextInspector={() => {
+                  setInspectorCitationFocus(null);
+                  setShowContextInspector(true);
+                }}
                 onNavigateToWorldOutput={() => navigateWithFlush(() => setWorkspaceMode('world'))}
               />
             )}
@@ -2182,6 +2541,7 @@ function App() {
         isOpen={showSearchModal}
         onClose={() => setShowSearchModal(false)}
         project={activeProject}
+        readerProjection={readerProjection}
         onJumpToSection={(sectionId) => {
           setShowSearchModal(false);
           navigateWithFlush(() => {
@@ -2196,10 +2556,13 @@ function App() {
       />
 
       <ContextInspectorModal
+        key={inspectorCitationFocus ? `ctx-${inspectorCitationFocus.id}` : 'ctx-default'}
         isOpen={showContextInspector}
         onClose={() => setShowContextInspector(false)}
         project={activeProject}
         activeSectionId={focusedSectionId ?? manuscriptSections(activeProject)[0]?.id}
+        readerProjection={readerProjection}
+        focusCitationAnchor={inspectorCitationFocus}
         onOpenLocksManager={() => {
           setShowContextInspector(false);
           setUnifiedProposalInitialTab('locks');
@@ -2223,6 +2586,7 @@ function App() {
         isOpen={showCommandPalette}
         onClose={() => setShowCommandPalette(false)}
         project={activeProject}
+        readerProjection={readerProjection}
         onNavigateWorkspace={(modeKey) => {
           navigateWithFlush(() => setWorkspaceMode(modeKey));
         }}
@@ -2250,7 +2614,10 @@ function App() {
           }));
         }}
         onOpenSearch={() => setShowSearchModal(true)}
-        onOpenContextInspector={() => setShowContextInspector(true)}
+        onOpenContextInspector={() => {
+          setInspectorCitationFocus(null);
+          setShowContextInspector(true);
+        }}
         onOpenProposalsLocks={() => {
           setUnifiedProposalInitialTab('diff');
           setShowUnifiedProposalModal(true);

@@ -22,6 +22,8 @@ export interface MindMapPanelProps {
   onChangeFilter: (filter: MindMapStatusFilter) => void;
   onSelectEntityForInspector: (entity: Entity) => void;
   onNavigateConsistencyTarget?: (target: ConsistencyIssueTarget) => void;
+  allowedEntityIds?: ReadonlySet<string>;
+  onOpenFullMindMap?: () => void;
 }
 
 const MIND_MAP_GROUPS: Array<{
@@ -44,6 +46,8 @@ const MindMapPanel: React.FC<MindMapPanelProps> = ({
   onChangeFilter,
   onSelectEntityForInspector,
   onNavigateConsistencyTarget,
+  allowedEntityIds,
+  onOpenFullMindMap,
 }) => {
   const issueCountForEntity = (entityId?: string) =>
     entityId
@@ -61,26 +65,37 @@ const MindMapPanel: React.FC<MindMapPanelProps> = ({
             Groups show topic association only; click any card to inspect or edit it in the Story Bible or Inspector.
           </p>
         </div>
-        <div
-          role="group"
-          aria-label="Filter mind map status"
-          className="flex rounded bg-gray-100 p-0.5 text-[11px] dark:bg-gray-800"
-        >
-          {(['all', 'confirmed', 'pending'] as const).map((statusOpt) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {onOpenFullMindMap && (
             <button
-              key={statusOpt}
               type="button"
-              aria-pressed={filter === statusOpt}
-              onClick={() => onChangeFilter(statusOpt)}
-              className={`rounded px-2 py-0.5 font-semibold capitalize ${
-                filter === statusOpt
-                  ? 'bg-white text-blue-600 shadow-xs dark:bg-gray-900 dark:text-blue-400'
-                  : 'text-gray-600 dark:text-gray-400'
-              }`}
+              onClick={onOpenFullMindMap}
+              className="rounded border border-indigo-400/50 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-200"
             >
-              {statusOpt}
+              Open Spatial Mind Map (V1) →
             </button>
-          ))}
+          )}
+          <div
+            role="group"
+            aria-label="Filter mind map status"
+            className="flex rounded bg-gray-100 p-0.5 text-[11px] dark:bg-gray-800"
+          >
+            {(['all', 'confirmed', 'pending'] as const).map((statusOpt) => (
+              <button
+                key={statusOpt}
+                type="button"
+                aria-pressed={filter === statusOpt}
+                onClick={() => onChangeFilter(statusOpt)}
+                className={`rounded px-2 py-0.5 font-semibold capitalize ${
+                  filter === statusOpt
+                    ? 'bg-white text-blue-600 shadow-xs dark:bg-gray-900 dark:text-blue-400'
+                    : 'text-gray-600 dark:text-gray-400'
+                }`}
+              >
+                {statusOpt}
+              </button>
+            ))}
+          </div>
         </div>
       </header>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -104,6 +119,7 @@ const MindMapPanel: React.FC<MindMapPanelProps> = ({
           const characters = group.entities
             ? entities.filter((entity) => {
                 if (entity.category !== 'character' || entity.excluded) return false;
+                if (allowedEntityIds && entity.id && !allowedEntityIds.has(entity.id)) return false;
                 if (filter === 'confirmed') return (entity.status ?? 'confirmed') === 'confirmed';
                 if (filter === 'pending') return entity.status === 'pending';
                 return true;

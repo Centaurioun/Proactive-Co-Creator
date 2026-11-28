@@ -18,10 +18,13 @@ import {
   StoredChunkVectorRecord,
 } from '../../lib/narrative/memory/vectorRepository';
 
+import type { ReaderScopedProjection } from '../../lib/narrative/readerScope';
+
 interface NarrativeSearchModalProps {
   isOpen: boolean;
   onClose: () => void;
   project: CreativeProject;
+  readerProjection?: ReaderScopedProjection;
   onJumpToSection?: (sectionId: string) => void;
   onOpenAiSettings?: () => void;
 }
@@ -30,6 +33,7 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
   isOpen,
   onClose,
   project,
+  readerProjection,
   onJumpToSection,
   onOpenAiSettings,
 }) => {
@@ -42,6 +46,13 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
   const [semanticStatus, setSemanticStatus] = useState<string | null>(null);
   const [semanticLoading, setSemanticLoading] = useState(false);
   const [peekItem, setPeekItem] = useState<HybridSearchResultItem | null>(null);
+
+  const effectiveMaxPresentationOrder =
+    readerProjection?.isReaderScoped && readerProjection.state.readerCutoffOrder !== null
+      ? Math.max(0, readerProjection.state.readerCutoffOrder - 1)
+      : spoilerBoundary === 'all'
+        ? undefined
+        : spoilerBoundary;
 
   const sortedSections = useMemo(() => manuscriptSections(project), [project]);
 
@@ -59,15 +70,39 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
 
   const searchResponse: HybridSearchResponse | null = useMemo(() => {
     if (!indexSnapshot || !query.trim()) return null;
-    return executeHybridNarrativeSearch(indexSnapshot, {
+    const raw = executeHybridNarrativeSearch(indexSnapshot, {
       query,
       scope,
-      maxPresentationOrder: spoilerBoundary === 'all' ? undefined : spoilerBoundary,
+      maxPresentationOrder: effectiveMaxPresentationOrder,
       queryVectors,
       storedVectors,
       limit: 30,
     });
-  }, [indexSnapshot, query, scope, spoilerBoundary, queryVectors, storedVectors]);
+    if (!readerProjection?.isReaderScoped) return raw;
+    // Also filter entity/relationship items to permitted entities under Reader Perspective
+    const allowedResults = raw.results.filter((item) => {
+      if (item.sourceKind === 'manuscript' && item.sectionId) {
+        return readerProjection.permittedSectionIds.has(item.sectionId);
+      }
+      if (item.sourceKind === 'entity' && item.entityId) {
+        return readerProjection.permittedEntityIds.has(item.entityId);
+      }
+      return true;
+    });
+    return {
+      ...raw,
+      results: allowedResults,
+      spoilerFilteredCount: raw.spoilerFilteredCount + (raw.results.length - allowedResults.length),
+    };
+  }, [
+    indexSnapshot,
+    query,
+    scope,
+    effectiveMaxPresentationOrder,
+    queryVectors,
+    storedVectors,
+    readerProjection,
+  ]);
 
   const handleRunSemanticFusion = async () => {
     const trimmed = query.trim();
@@ -277,22 +312,31 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
               <label htmlFor="spoiler-boundary-select" className="text-slate-400">
                 Reader Boundary:
               </label>
-              <select
-                id="spoiler-boundary-select"
-                data-testid="spoiler-boundary-select"
-                value={spoilerBoundary === 'all' ? 'all' : String(spoilerBoundary)}
-                onChange={(e) =>
-                  setSpoilerBoundary(e.target.value === 'all' ? 'all' : Number(e.target.value))
-                }
-                className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200"
-              >
-                <option value="all">Full Author View (No Spoiler Filter)</option>
-                {sortedSections.map((sec, idx) => (
-                  <option key={sec.id} value={String(idx)}>
-                    Up to Scene #{idx + 1}: {sec.title || `Section ${idx + 1}`}
-                  </option>
-                ))}
-              </select>
+              {readerProjection?.isReaderScoped ? (
+                <span
+                  data-testid="search-global-reader-lock"
+                  className="rounded border border-amber-500/40 bg-amber-950/40 px-2.5 py-1 text-xs font-semibold text-amber-200"
+                >
+                  Locked to Global Reader As-Of: Scene #{readerProjection.state.readerCutoffOrder ?? 1}
+                </span>
+              ) : (
+                <select
+                  id="spoiler-boundary-select"
+                  data-testid="spoiler-boundary-select"
+                  value={spoilerBoundary === 'all' ? 'all' : String(spoilerBoundary)}
+                  onChange={(e) =>
+                    setSpoilerBoundary(e.target.value === 'all' ? 'all' : Number(e.target.value))
+                  }
+                  className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-200"
+                >
+                  <option value="all">Full Author View (No Spoiler Filter)</option>
+                  {sortedSections.map((sec, idx) => (
+                    <option key={sec.id} value={String(idx)}>
+                      Up to Scene #{idx + 1}: {sec.title || `Section ${idx + 1}`}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 

@@ -6,6 +6,18 @@ import {
   creativeSessionSchema,
   readingMarginNoteSchema,
 } from './creativeSessionTypes.ts';
+import {
+  analysisRunCheckpointSchema,
+  epistemicStateAssertionSchema,
+  explicitCausalEdgeSchema,
+  mindMapStateSchema,
+  narrativeThreadRecordSchema,
+  qaHistoryEntrySchema,
+  relativeTemporalEdgeSchema,
+  sceneChronologyRecordSchema,
+  storyDevelopmentSessionSchema,
+  writingMotifRecordSchema,
+} from './narrativeIntelligenceTypes.ts';
 
 const id = z.string().min(1);
 const offset = z.number().int().nonnegative();
@@ -225,4 +237,14 @@ export const narrativeSchema = z.strictObject({
   creativeSessions: z.array(creativeSessionSchema).optional(),
   creativeIdeas: z.array(creativeIdeaCardSchema).optional(),
   readingMarginNotes: z.array(readingMarginNoteSchema).optional(),
+  chronologyRecords: z.array(sceneChronologyRecordSchema).optional(),
+  relativeTemporalEdges: z.array(relativeTemporalEdgeSchema).optional(),
+  causalEdges: z.array(explicitCausalEdgeSchema).optional(),
+  epistemicAssertions: z.array(epistemicStateAssertionSchema).optional(),
+  narrativeThreads: z.array(narrativeThreadRecordSchema).optional(),
+  mindMapState: mindMapStateSchema.optional(),
+  qaHistory: z.array(qaHistoryEntrySchema).optional(),
+  analysisRuns: z.array(analysisRunCheckpointSchema).optional(),
+  developmentSessions: z.array(storyDevelopmentSessionSchema).optional(),
+  writingMotifs: z.array(writingMotifRecordSchema).optional(),
 });

@@ -2,6 +2,10 @@ import React, { useMemo, useState } from 'react';
 import type { CreativeProject } from '../../shared/types';
 import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
 import type { CompanionPaneKind, WorkspaceMode } from '../../lib/workspacePreference';
+import {
+  filterCreativeSessionsForReaderScope,
+  type ReaderScopedProjection,
+} from '../../lib/narrative/readerScope';
 
 export interface CommandPaletteActionItem {
   id: string;
@@ -16,6 +20,7 @@ interface CommandPaletteModalProps {
   isOpen: boolean;
   onClose: () => void;
   project: CreativeProject;
+  readerProjection?: ReaderScopedProjection;
   onNavigateWorkspace: (mode: WorkspaceMode) => void;
   onJumpToSection: (sectionId: string) => void;
   onInspectEntity: (entityId: string) => void;
@@ -30,6 +35,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   isOpen,
   onClose,
   project,
+  readerProjection,
   onNavigateWorkspace,
   onJumpToSection,
   onInspectEntity,
@@ -130,7 +136,10 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       },
     ];
 
-    for (const sec of manuscriptSections(project).slice(0, 20)) {
+    const visibleSections = readerProjection?.isReaderScoped
+      ? manuscriptSections(project).filter((s) => readerProjection.permittedSectionIds.has(s.id))
+      : manuscriptSections(project);
+    for (const sec of visibleSections.slice(0, 20)) {
       list.push({
         id: `sec-${sec.id}`,
         group: 'Scene',
@@ -141,7 +150,13 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       });
     }
 
-    for (const ent of (project.snapshot.entities ?? []).filter((e) => !e.excluded).slice(0, 25)) {
+    const visibleEntities = (project.snapshot.entities ?? []).filter(
+      (e) =>
+        !e.excluded &&
+        (!readerProjection?.isReaderScoped ||
+          (e.id ? readerProjection.permittedEntityIds.has(e.id) : false))
+    );
+    for (const ent of visibleEntities.slice(0, 25)) {
       const entId = ent.id || ent.name;
       list.push({
         id: `ent-${entId}`,
@@ -153,9 +168,13 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
       });
     }
 
-    for (const sess of (project.narrative?.creativeSessions ?? [])
-      .filter((s) => s.status !== 'dismissed')
-      .slice(0, 15)) {
+    const rawSessions = (project.narrative?.creativeSessions ?? []).filter(
+      (s) => s.status !== 'dismissed'
+    );
+    const visibleSessions = readerProjection?.isReaderScoped
+      ? filterCreativeSessionsForReaderScope(rawSessions, readerProjection)
+      : rawSessions;
+    for (const sess of visibleSessions.slice(0, 15)) {
       list.push({
         id: `sess-${sess.id}`,
         group: 'Creative Session',
@@ -169,6 +188,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     return list;
   }, [
     project,
+    readerProjection,
     onNavigateWorkspace,
     onJumpToSection,
     onInspectEntity,

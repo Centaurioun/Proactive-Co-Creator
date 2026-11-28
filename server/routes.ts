@@ -26,21 +26,30 @@ import type {
 import {
   CreativeStudioActionRequestSchema,
   DiagnosticsAnalyzeRequestSchema,
+  DiagnosticsReconcileRequestSchema,
   DiagnosticsSuggestFixesRequestSchema,
   ImportEnhanceRequestSchema,
   OpportunitiesExploreRequestSchema,
+  StoryDevelopRequestSchema,
+  StoryQaAskRequestSchema,
   SyncAnalyzeRequestSchema,
   WritingAssistRequestSchema,
   type CreativeStudioActionRequest,
   type CreativeStudioActionResponse,
   type DiagnosticsAnalyzeRequest,
   type DiagnosticsAnalyzeResponse,
+  type DiagnosticsReconcileRequest,
+  type DiagnosticsReconcileResponse,
   type DiagnosticsSuggestFixesRequest,
   type DiagnosticsSuggestFixesResponse,
   type ImportEnhanceRequest,
   type ImportEnhanceResponse,
   type OpportunitiesExploreRequest,
   type OpportunitiesExploreResponse,
+  type StoryDevelopRequest,
+  type StoryDevelopResponse,
+  type StoryQaAskRequest,
+  type StoryQaAskResponse,
   type SyncAnalyzeRequest,
   type SyncAnalyzeResponse,
   type WritingAssistRequest,
@@ -77,9 +86,12 @@ import { extractNarrativeChunk } from './narrative/extractionService.ts';
 import {
   analyzeNarrativeSync,
   analyzeSemanticDiagnostics,
+  askGroundedStoryQa,
   executeCreativeStudioAction,
+  executeStoryDevelopment,
   exploreCreativeOpportunities,
   proposeImportEnhancements,
+  reconcileDiagnosticSegments,
   runWritingAssistant,
   suggestDiagnosticFixes,
 } from './narrative/narrativeAiService.ts';
@@ -129,6 +141,9 @@ export interface AiServiceHandlers {
   exploreCreativeOpportunities?: (request: OpportunitiesExploreRequest, signal?: AbortSignal) => Promise<OpportunitiesExploreResponse>;
   executeCreativeStudioAction?: (request: CreativeStudioActionRequest, signal?: AbortSignal) => Promise<CreativeStudioActionResponse>;
   proposeImportEnhancements?: (request: ImportEnhanceRequest, signal?: AbortSignal) => Promise<ImportEnhanceResponse>;
+  executeStoryDevelopment?: (request: StoryDevelopRequest, signal?: AbortSignal) => Promise<StoryDevelopResponse>;
+  askGroundedStoryQa?: (request: StoryQaAskRequest, signal?: AbortSignal) => Promise<StoryQaAskResponse>;
+  reconcileDiagnosticSegments?: (request: DiagnosticsReconcileRequest, signal?: AbortSignal) => Promise<DiagnosticsReconcileResponse>;
 }
 
 const defaultHandlers: AiServiceHandlers = {
@@ -147,6 +162,9 @@ const defaultHandlers: AiServiceHandlers = {
   exploreCreativeOpportunities,
   executeCreativeStudioAction,
   proposeImportEnhancements,
+  executeStoryDevelopment,
+  askGroundedStoryQa,
+  reconcileDiagnosticSegments,
 };
 
 export interface ApiRouterOptions {
@@ -254,6 +272,7 @@ const PREFIX_OPERATION_PATHS: ReadonlyArray<readonly [string, AiOperation]> = [
   ['/narrative/sync/', 'sync'],
   ['/narrative/writing/', 'writing'],
   ['/narrative/opportunities/', 'opportunities'],
+  ['/narrative/qa/', 'opportunities'],
   ['/narrative/import/enhance', 'import-enhance'],
 ];
 
@@ -476,6 +495,15 @@ export function createApiRouter(
   );
   registerJsonPostRoute(router, '/narrative/import/enhance', ImportEnhanceRequestSchema, 'Invalid import enhancement request.', (data, signal) =>
     (handlers.proposeImportEnhancements ?? proposeImportEnhancements)(data, signal),
+  );
+  registerJsonPostRoute(router, '/narrative/writing/develop', StoryDevelopRequestSchema, 'Invalid story development request.', (data, signal) =>
+    (handlers.executeStoryDevelopment ?? executeStoryDevelopment)(data, signal),
+  );
+  registerJsonPostRoute(router, '/narrative/qa/ask', StoryQaAskRequestSchema, 'Invalid Story Q&A request.', (data, signal) =>
+    (handlers.askGroundedStoryQa ?? askGroundedStoryQa)(data, signal),
+  );
+  registerJsonPostRoute(router, '/narrative/diagnostics/reconcile', DiagnosticsReconcileRequestSchema, 'Invalid diagnostic reconciliation request.', (data, signal) =>
+    (handlers.reconcileDiagnosticSegments ?? reconcileDiagnosticSegments)(data, signal),
   );
 
   return router;

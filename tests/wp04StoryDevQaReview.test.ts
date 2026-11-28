@@ -1,0 +1,432 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createSampleProject } from '../lib/canonicalModel';
+import { createUndoRedoState } from '../lib/historyEngine';
+import {
+  manuscriptSections,
+  narrativeBase,
+  prepareManuscriptChange,
+} from '../lib/narrative/manuscriptModel';
+import {
+  buildLocalCraftGuidanceVersion,
+  buildUnifiedProposalFromDevelopmentVersion,
+  createDevelopmentSession,
+  createWholeStoryExpansionPlan,
+  DEVELOPMENT_LENS_CATALOG,
+  executeRemoteStoryDevelopment,
+  resolveValidatedDevelopmentHunks,
+} from '../lib/narrative/development/storyDevelopmentEngine';
+import {
+  buildPermittedQaEvidencePacket,
+  executeRemoteStoryQa,
+  runLocalStoryQaLookup,
+  validateQaResponseClaims,
+} from '../lib/narrative/qa/storyQaEngine';
+import {
+  createDiagnosticRunCheckpoint,
+  deriveRunStatus,
+  findNextPendingSegmentIndex,
+  reconcileRunFindingsLocally,
+  updateSegmentCheckpoint,
+} from '../lib/narrative/review/analysisRunEngine';
+import {
+  buildReaderScopedProjection,
+  DEFAULT_READER_PERSPECTIVE_STATE,
+} from '../lib/narrative/readerScope';
+import { computeLocalSceneInsights } from '../components/manuscript/LocalWritingInsightsBar';
+import {
+  applyCreativeWorkspaceMetadataToProject,
+} from '../lib/narrative/sessions/creativeSessionEngine';
+import {
+  DiagnosticsReconcileRequestSchema,
+  StoryDevelopRequestSchema,
+  StoryQaAskRequestSchema,
+} from '../shared/narrativeAiSchemas';
+import { narrativeSchema } from '../shared/narrativeSchemas';
+import type { CreativeProject } from '../shared/types';
+import type { ManuscriptSection } from '../shared/narrativeTypes';
+
+const ROOT = path.resolve(process.cwd());
+
+function withSections(project: CreativeProject, sections: ManuscriptSection[]): CreativeProject {
+  const undo = createUndoRedoState(project.snapshot, project.revisions, project.undoHistory);
+  const res = prepareManuscriptChange(project, undo, narrativeBase(project), sections);
+  return res ? res.project : project;
+}
+
+function makeProseProject(): CreativeProject {
+  const base = createSampleProject();
+  const sections: ManuscriptSection[] = [
+    {
+      id: 'sec-1',
+      kind: 'scene',
+      title: 'Chapter 1: Pier Seven',
+      text: 'Defne stepped onto the slick pier and unfolded the damp harbour chart carefully in silence. The fog rolled inward over the timber pilings.',
+      chronology: 'Day 1 Morning',
+      synopsis: 'Defne examines the chart on Pier Seven.',
+    },
+    {
+      id: 'sec-2',
+      kind: 'scene',
+      title: 'Chapter 2: Manifest Vault',
+      text: '— Bu defteri neden sakladın Arda?\n— Çünkü fırtına başlamadan kimsenin limandan çıkmasını istemedim.\nArda kapıyı kilitledi.',
+      chronology: 'Day 2 Night',
+      synopsis: 'Arda locks the hidden manifest.',
+    },
+  ];
+  const withManuscript = withSections(base, sections);
+
+  return {
+    ...withManuscript,
+    revision: 4,
+    snapshot: {
+      ...withManuscript.snapshot,
+      entities: [
+        {
+          id: 'c-defne',
+          name: 'Defne',
+          category: 'character',
+          description: 'Cartographer seeking lost harbour charts.',
+          attributes: [],
+        },
+        {
+          id: 'c-arda',
+          name: 'Arda',
+          category: 'character',
+          description: 'Harbourmaster hiding the real manifest.',
+          attributes: [],
+        },
+      ],
+    },
+    narrative: {
+      ...(withManuscript.narrative ?? {
+        versions: [],
+        sectionVersions: [],
+        sources: [],
+        claims: [],
+        issues: [],
+        audit: [],
+      }),
+      issues: [
+        {
+          id: 'iss-1',
+          fingerprint: 'fp-iss-1',
+          category: 'continuity',
+          severity: 'medium',
+          certainty: 'likely',
+          title: 'Manifest seal discrepancy',
+          reason: 'Seal count differs between Pier Seven and Vault.',
+          affectedTargetIds: ['c-arda', 'sec-1'],
+          anchors: [
+            {
+              sourceId: 'sec-1',
+              version: 'v1',
+              digest: 'd1',
+              start: 0,
+              end: 40,
+              excerpt: 'Defne stepped onto the slick pier',
+            },
+          ],
+          disposition: 'open',
+          freshness: 'current',
+          source: 'local',
+          history: [],
+        },
+        {
+          id: 'iss-2',
+          fingerprint: 'fp-iss-2',
+          category: 'timeline',
+          severity: 'info',
+          certainty: 'possible',
+          title: 'Night tide alignment',
+          reason: 'Tide table shifts in Chapter 2.',
+          affectedTargetIds: ['c-arda', 'sec-2'],
+          anchors: [
+            {
+              sourceId: 'sec-2',
+              version: 'v1',
+              digest: 'd2',
+              start: 0,
+              end: 36,
+              excerpt: 'Bu defteri neden sakladın Arda?',
+            },
+          ],
+          disposition: 'open',
+          freshness: 'current',
+          source: 'local',
+          history: [],
+        },
+      ],
+    },
+  };
+}
+
+test('C1 Story Development covers all 5 lens families / 18 subactions, plans bounded whole-story segments, and emits verbatim D-15 replacement hunks into E3', () => {
+  assert.equal(DEVELOPMENT_LENS_CATALOG.length, 5);
+  const totalSubactions = DEVELOPMENT_LENS_CATALOG.reduce((acc, f) => acc + f.subActions.length, 0);
+  assert.ok(totalSubactions >= 18);
+
+  const project = makeProseProject();
+  const plan = createWholeStoryExpansionPlan(manuscriptSections(project), 4000);
+  assert.equal(plan.length, 2);
+  assert.ok(plan.every((seg) => seg.targetWordCount >= 400));
+
+  const session = createDevelopmentSession(project, {
+    lensFamily: 'voice-tighten',
+    subAction: 'tighten-prose',
+    scopeKind: 'passage',
+    sectionIds: ['sec-1'],
+    passageSelection: {
+      sectionId: 'sec-1',
+      startOffset: 0,
+      endOffset: 90,
+      excerpt: 'Defne stepped onto the slick pier and unfolded the damp harbour chart carefully in silence.',
+    },
+  });
+
+  // Explicit Local Guidance never writes placeholder prompt prose into proposedProse
+  const localVersion = buildLocalCraftGuidanceVersion(project, session);
+  assert.equal(localVersion.executionKind, 'local-guidance');
+  assert.equal(localVersion.proposedProse, '');
+
+  // If AI returns tightened prose without explicit op array, resolveValidatedDevelopmentHunks creates a replacement hunk (NOT append-section!)
+  const hunks = resolveValidatedDevelopmentHunks(
+    project,
+    session,
+    [],
+    'Defne stepped onto the slick pier and silently unfolded the damp harbour chart.'
+  );
+  assert.equal(hunks.length, 1);
+  assert.equal(hunks[0].kind, 'replace');
+  assert.equal(hunks[0].compatible, true);
+  assert.equal(hunks[0].startOffset, 0);
+
+  const proposal = buildUnifiedProposalFromDevelopmentVersion(project, session, {
+    ...localVersion,
+    executionKind: 'ai',
+    operations: hunks,
+  });
+  assert.ok(proposal);
+  assert.equal(proposal.manuscriptHunks[0].operation, 'replace');
+});
+
+test('D-14 Story Development & Story Q&A fail closed on remote network/provider error without synthesizing mock success', async () => {
+  const project = makeProseProject();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ error: 'Upstream provider timeout (504)' }), {
+      status: 504,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  try {
+    const session = createDevelopmentSession(project, {
+      lensFamily: 'expand-continue',
+      subAction: 'expand-scene',
+      scopeKind: 'scene',
+      sectionIds: ['sec-1'],
+    });
+    await assert.rejects(
+      () => executeRemoteStoryDevelopment({ project, session }),
+      /504|Upstream provider/i
+    );
+
+    const projection = buildReaderScopedProjection(project, DEFAULT_READER_PERSPECTIVE_STATE);
+    const packet = buildPermittedQaEvidencePacket({
+      project,
+      projection,
+      question: 'Why did Arda lock the door?',
+      scopeKind: 'project',
+    });
+    await assert.rejects(
+      () => executeRemoteStoryQa({ project, question: 'Why did Arda lock the door?', packet, projection }),
+      /504|Upstream provider/i
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('C5 Story Q&A enforces Reader-scoped evidence packets and downgrades claims citing unverified/masked source IDs', () => {
+  const project = makeProseProject();
+  const readerAtSec1 = buildReaderScopedProjection(project, {
+    mode: 'reader',
+    readerCutoffSectionId: 'sec-1',
+    readerCutoffOrder: 1,
+    readerCutoffCharOffset: null,
+    worldTimeFilter: 'all',
+  });
+
+  const packet = buildPermittedQaEvidencePacket({
+    project,
+    projection: readerAtSec1,
+    question: 'Does Arda lock the vault manifest?',
+    scopeKind: 'project',
+  });
+  assert.ok(packet.items.some((item) => item.sourceId === 'sec-1'));
+  assert.ok(!packet.items.some((item) => item.sectionId === 'sec-2'), 'Reader packet must exclude sec-2');
+
+  const localEntry = runLocalStoryQaLookup({
+    project,
+    question: 'Does Arda lock the vault manifest?',
+    packet,
+    projection: readerAtSec1,
+  });
+  assert.equal(localEntry.readerCutoffOrder, 1);
+
+  const validated = validateQaResponseClaims(
+    {
+      answerSummary: 'Summary',
+      claims: [
+        {
+          statement: 'Defne unfolded the chart on Pier Seven.',
+          supportingSourceIds: ['sec-1'],
+          epistemicStatus: 'grounded-fact',
+        },
+        {
+          statement: 'Arda locked the manifest vault in sec-2.',
+          supportingSourceIds: ['sec-2'],
+          epistemicStatus: 'grounded-fact',
+        },
+      ],
+      openGaps: [],
+      conflictingAccounts: [],
+      suggestedStudioDirection: '',
+      coverageNote: 'Scanned 1 block',
+    },
+    packet
+  );
+  assert.equal(validated[0].epistemicStatus, 'grounded-fact');
+  assert.equal(validated[1].epistemicStatus, 'unverified');
+  assert.deepEqual(validated[1].unverifiedSourceIds, ['sec-2']);
+});
+
+test('C6 Checkpointed complete-scope analysis handles manual stepping, attemptKey dedup, partial failure, stale revision freeze, and cross-segment reconciliation', () => {
+  const project = makeProseProject();
+  const { run: created } = createDiagnosticRunCheckpoint({
+    project,
+    scope: 'full',
+    executionMode: 'manual-step',
+    providerLabel: 'Local / Mock',
+    maxCallsBudget: 6,
+    maxTokensBudget: 20_000,
+  });
+
+  assert.ok(created.segments.length >= 1);
+  assert.equal(created.status, 'planned');
+  assert.equal(findNextPendingSegmentIndex(created), 0);
+
+  // Simulate partial failure when segment fails
+  const failedRun = updateSegmentCheckpoint(created, 0, project.revision, {
+    status: 'failed',
+    attemptCount: 1,
+    errorMessage: '429 rate limit',
+  });
+  assert.equal(failedRun.status, 'partial-failure');
+  assert.equal(failedRun.segments[0].attemptKey, `${created.id}:seg0:att1`);
+
+  // Completed segment updates cleanly, stale revision freezes the run
+  const completedSeg = updateSegmentCheckpoint(failedRun, 0, project.revision, {
+    status: 'completed',
+    attemptCount: 2,
+    findingIds: ['iss-1', 'iss-2'],
+    findingsCount: 2,
+  });
+  assert.equal(deriveRunStatus(completedSeg, project.revision + 1), 'stale');
+
+  // Reconcile summary when segments split or uncovered remain
+  const rec = reconcileRunFindingsLocally(project, completedSeg);
+  assert.ok(rec.reconciliationSummary.includes('r4'));
+});
+
+test('D-16 LocalWritingInsightsBar counts Turkish dash dialogue, groups stems with caveat, and narrativeSchema persists all WP04 fields', () => {
+  const turkishDialogue = [
+    '— Kapıyı neden kapattın? diye sordu Defne.',
+    '— Rüzgar haritaları uçurmasın diye. Haritalarımız, haritadan ve haritayı saklamak zor.',
+  ].join('\n');
+  const insights = computeLocalSceneInsights(turkishDialogue);
+  assert.ok(
+    insights.dialogueRatioPercent > 50,
+    `Expected Turkish dialogue dash lines detected, got ${insights.dialogueRatioPercent}%`
+  );
+  assert.ok(
+    insights.repeatedPhrases.some((s) => s.count >= 2 && s.phrase.includes('harita')),
+    'Turkish stem grouping should detect harita-* inflections'
+  );
+
+  const base = createSampleProject();
+  const updated = applyCreativeWorkspaceMetadataToProject(base, {
+    writingMotifs: [{ id: 'm1', phrase: 'harita', note: 'Deliberate motif', createdAt: new Date().toISOString() }],
+    developmentSessions: [createDevelopmentSession(base, { lensFamily: 'character-depth', subAction: 'deepen-motivation', scopeKind: 'whole-story', sectionIds: [] })],
+  });
+  const parsed = narrativeSchema.safeParse(updated.narrative);
+  assert.equal(parsed.success, true, 'All WP04 narrative fields must validate cleanly against narrativeSchema');
+});
+
+test('WP04 API request schemas validate StoryDevelopRequest, StoryQaAskRequest, and DiagnosticsReconcileRequest cleanly', () => {
+  const devParse = StoryDevelopRequestSchema.safeParse({
+    projectId: 'p1',
+    baseRevision: 1,
+    lensFamily: 'expand-continue',
+    subAction: 'expand-scene',
+    scopeKind: 'scene',
+    sections: [{ id: 's1', title: 'S1', kind: 'scene', text: 'Opening beat.' }],
+    preservationPolicy: {
+      preservePlotBeats: true,
+      preserveCharacterMotives: true,
+      preserveEnding: true,
+      preserveTimeline: true,
+      preserveRelationships: true,
+      preservePov: true,
+      preserveVoice: true,
+      preserveGenreTone: true,
+      preserveWorldRules: true,
+      allowNewSubplots: false,
+      allowReorderEvents: false,
+      targetLengthRange: 'match',
+      customConstraints: [],
+    },
+    hardLocks: [],
+    customInstruction: '',
+    confirmedEntities: [],
+    confirmedStoryBible: {},
+    language: 'en',
+  });
+  assert.equal(devParse.success, true);
+
+  const qaParse = StoryQaAskRequestSchema.safeParse({
+    projectId: 'p1',
+    baseRevision: 1,
+    question: 'What did Defne hold?',
+    scopeKind: 'project',
+    scopeLabel: 'Full Story',
+    readerBoundary: { active: false, cutoffOrder: null, cutoffCharOffset: null, worldTimeFilter: null },
+    permittedContextBlocks: [{ sourceId: 's1', sourceKind: 'manuscript-section', label: 'S1', excerpt: 'A chart.' }],
+    omittedCount: 0,
+    language: 'tr',
+  });
+  assert.equal(qaParse.success, true);
+
+  const recParse = DiagnosticsReconcileRequestSchema.safeParse({
+    projectId: 'p1',
+    baseRevision: 1,
+    scopeLabel: 'Full Manuscript (2 segments)',
+    segmentSummaries: [
+      {
+        segmentIndex: 0,
+        sectionTitles: ['S1'],
+        findings: [{ title: 'Issue A', category: 'continuity', description: 'Seal mismatch.' }],
+      },
+    ],
+    uncoveredNotes: [],
+  });
+  assert.equal(recParse.success, true);
+
+  // Confirm server route registration exists for all 3 WP04 endpoints
+  const routesFile = fs.readFileSync(path.join(ROOT, 'server/routes.ts'), 'utf8');
+  assert.ok(routesFile.includes('/narrative/writing/develop'));
+  assert.ok(routesFile.includes('/narrative/qa/ask'));
+  assert.ok(routesFile.includes('/narrative/diagnostics/reconcile'));
+});

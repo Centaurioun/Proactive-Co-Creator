@@ -121,7 +121,7 @@ const GraphToolbar: React.FC<GraphToolbarProps> = ({
               : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300'
           }`}
         >
-          {collapseGuestGroup ? 'Expand Guests' : 'Group Guests'}
+          {collapseGuestGroup ? 'Expand Group' : 'Cluster Group'}
         </button>
 
         <button

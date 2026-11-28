@@ -34,21 +34,30 @@ import {
 import {
   CreativeStudioActionRequestSchema,
   DiagnosticsAnalyzeRequestSchema,
+  DiagnosticsReconcileRequestSchema,
   DiagnosticsSuggestFixesRequestSchema,
   ImportEnhanceRequestSchema,
   OpportunitiesExploreRequestSchema,
+  StoryDevelopRequestSchema,
+  StoryQaAskRequestSchema,
   SyncAnalyzeRequestSchema,
   WritingAssistRequestSchema,
   type CreativeStudioActionRequest,
   type CreativeStudioActionResponse,
   type DiagnosticsAnalyzeRequest,
   type DiagnosticsAnalyzeResponse,
+  type DiagnosticsReconcileRequest,
+  type DiagnosticsReconcileResponse,
   type DiagnosticsSuggestFixesRequest,
   type DiagnosticsSuggestFixesResponse,
   type ImportEnhanceRequest,
   type ImportEnhanceResponse,
   type OpportunitiesExploreRequest,
   type OpportunitiesExploreResponse,
+  type StoryDevelopRequest,
+  type StoryDevelopResponse,
+  type StoryQaAskRequest,
+  type StoryQaAskResponse,
   type SyncAnalyzeRequest,
   type SyncAnalyzeResponse,
   type WritingAssistRequest,
@@ -540,3 +549,28 @@ export async function requestImportEnhancements(
   const validated = enforceOperationRequestBounds((v) => ImportEnhanceRequestSchema.safeParse(v), payload);
   return postJson<ImportEnhanceResponse>('/api/narrative/import/enhance', validated, { operation: 'import-enhance', signal });
 }
+
+export async function requestStoryDevelopment(
+  payload: StoryDevelopRequest,
+  signal?: AbortSignal
+): Promise<StoryDevelopResponse> {
+  const validated = enforceOperationRequestBounds((v) => StoryDevelopRequestSchema.safeParse(v), payload);
+  return postJson<StoryDevelopResponse>('/api/narrative/writing/develop', validated, { operation: 'writing', signal });
+}
+
+export async function requestGroundedStoryQa(
+  payload: StoryQaAskRequest,
+  signal?: AbortSignal
+): Promise<StoryQaAskResponse> {
+  const validated = enforceOperationRequestBounds((v) => StoryQaAskRequestSchema.safeParse(v), payload);
+  return postJson<StoryQaAskResponse>('/api/narrative/qa/ask', validated, { operation: 'opportunities', signal });
+}
+
+export async function requestDiagnosticsReconcile(
+  payload: DiagnosticsReconcileRequest,
+  signal?: AbortSignal
+): Promise<DiagnosticsReconcileResponse> {
+  const validated = enforceOperationRequestBounds((v) => DiagnosticsReconcileRequestSchema.safeParse(v), payload);
+  return postJson<DiagnosticsReconcileResponse>('/api/narrative/diagnostics/reconcile', validated, { operation: 'diagnostics', signal });
+}
+

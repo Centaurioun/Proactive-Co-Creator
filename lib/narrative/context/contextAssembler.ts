@@ -12,6 +12,8 @@ import { estimateTokenCount } from '../memory/textNormalization';
 
 export type ContextOperationIntent =
   | 'writing-assist'
+  | 'story-development'
+  | 'story-qa'
   | 'diagnostics'
   | 'narrative-sync'
   | 'plan-bridge'

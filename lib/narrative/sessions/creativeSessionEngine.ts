@@ -1705,6 +1705,16 @@ export function applyCreativeWorkspaceMetadataToProject(
     readingMarginNotes?: ReadingMarginNote[];
     unifiedProposals?: UnifiedProposal[];
     creativeLocks?: CreativeLock[];
+    chronologyRecords?: NonNullable<CreativeProject['narrative']>['chronologyRecords'];
+    relativeTemporalEdges?: NonNullable<CreativeProject['narrative']>['relativeTemporalEdges'];
+    causalEdges?: NonNullable<CreativeProject['narrative']>['causalEdges'];
+    epistemicAssertions?: NonNullable<CreativeProject['narrative']>['epistemicAssertions'];
+    narrativeThreads?: NonNullable<CreativeProject['narrative']>['narrativeThreads'];
+    mindMapState?: NonNullable<CreativeProject['narrative']>['mindMapState'];
+    qaHistory?: NonNullable<CreativeProject['narrative']>['qaHistory'];
+    analysisRuns?: NonNullable<CreativeProject['narrative']>['analysisRuns'];
+    developmentSessions?: NonNullable<CreativeProject['narrative']>['developmentSessions'];
+    writingMotifs?: NonNullable<CreativeProject['narrative']>['writingMotifs'];
   }
 ): CreativeProject {
   const currentNarrative = project.narrative ?? {
@@ -1734,6 +1744,36 @@ export function applyCreativeWorkspaceMetadataToProject(
         : {}),
       ...(updates.creativeLocks !== undefined
         ? { creativeLocks: updates.creativeLocks }
+        : {}),
+      ...(updates.chronologyRecords !== undefined
+        ? { chronologyRecords: updates.chronologyRecords }
+        : {}),
+      ...(updates.relativeTemporalEdges !== undefined
+        ? { relativeTemporalEdges: updates.relativeTemporalEdges }
+        : {}),
+      ...(updates.causalEdges !== undefined
+        ? { causalEdges: updates.causalEdges }
+        : {}),
+      ...(updates.epistemicAssertions !== undefined
+        ? { epistemicAssertions: updates.epistemicAssertions }
+        : {}),
+      ...(updates.narrativeThreads !== undefined
+        ? { narrativeThreads: updates.narrativeThreads }
+        : {}),
+      ...(updates.mindMapState !== undefined
+        ? { mindMapState: updates.mindMapState }
+        : {}),
+      ...(updates.qaHistory !== undefined
+        ? { qaHistory: updates.qaHistory }
+        : {}),
+      ...(updates.analysisRuns !== undefined
+        ? { analysisRuns: updates.analysisRuns }
+        : {}),
+      ...(updates.developmentSessions !== undefined
+        ? { developmentSessions: updates.developmentSessions }
+        : {}),
+      ...(updates.writingMotifs !== undefined
+        ? { writingMotifs: updates.writingMotifs }
         : {}),
     },
   };

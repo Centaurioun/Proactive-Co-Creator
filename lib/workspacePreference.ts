@@ -17,7 +17,8 @@ export type CompanionPaneKind =
   | 'source'
   | 'qa'
   | 'studio'
-  | 'story-map';
+  | 'story-map'
+  | 'citation';
 
 export interface CompanionPaneState {
   kind: CompanionPaneKind;
@@ -139,6 +140,7 @@ export function readBrowserCompanionState(): CompanionPaneState {
       'qa',
       'studio',
       'story-map',
+      'citation',
     ]);
     const kind = validKinds.has(parsed.kind as CompanionPaneKind)
       ? (parsed.kind as CompanionPaneKind)

@@ -9,6 +9,7 @@ import type { ManuscriptSection, NarrativeIssue } from '../../../shared/narrativ
 import type { DiagnosticFixAlternative } from '../../../shared/narrativeAiSchemas';
 import type { ClientBudgetDisclosure } from '../../../lib/narrative/aiBudgetClient';
 import type { ReadinessItem } from '../../../lib/narrative/diagnostics/engine';
+import type { CitationAnchorInput } from '../../../lib/narrative/context/citationAnchorResolver';
 import { workspaceButton } from '../../manuscript/ManuscriptEditor';
 import ProposalReviewPanel from './ProposalReviewPanel';
 import {
@@ -201,6 +202,7 @@ interface IssueRegistryCardProps {
   onIssueDisposition: (issueId: string, disposition: NarrativeIssue['disposition'], reason: string) => void;
   onNavigateTarget?: (target: ConsistencyIssueTarget) => void;
   onNavigateIssueTarget: (targetId: string) => void;
+  onInspectCitation?: (anchor: CitationAnchorInput) => void;
   onReturnToWriting?: (target?: ConsistencyIssueTarget, review?: PendingProposalReview) => void;
   openHistory: () => void;
 }
@@ -226,6 +228,7 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
   onIssueDisposition,
   onNavigateTarget,
   onNavigateIssueTarget,
+  onInspectCitation,
   onReturnToWriting,
   openHistory,
 }) => {
@@ -275,10 +278,10 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
       )}
 
       {issue.anchors.map((anchor, index) => (
-        <blockquote key={index} className="whitespace-pre-wrap break-words border-l-2 pl-3">
+        <blockquote key={index} className="whitespace-pre-wrap break-words border-l-2 border-pcc-line pl-3 dark:border-pcc-dark-line">
           {anchor.excerpt}
           <span className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-gray-600 dark:text-gray-400">
-            <span>Characters {anchor.start}–{anchor.end} · {anchor.sourceId.slice(0, 12)} · {anchor.version}</span>
+            <span className="tabular-nums">Characters {anchor.start}–{anchor.end} · {anchor.sourceId.slice(0, 12)} · {anchor.version}</span>
             {onNavigateTarget && (
               <button
                 type="button"
@@ -286,6 +289,25 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
                 className="font-semibold text-blue-700 underline hover:text-blue-900 dark:text-blue-300"
               >
                 Open excerpt
+              </button>
+            )}
+            {onInspectCitation && (
+              <button
+                type="button"
+                data-testid={`inspect-issue-citation-${issue.id}-${index}`}
+                onClick={() =>
+                  onInspectCitation({
+                    sourceId: anchor.sourceId,
+                    sectionId: anchor.sourceId,
+                    excerpt: anchor.excerpt,
+                    startOffset: anchor.start,
+                    endOffset: anchor.end,
+                    claimLabel: issue.title,
+                  })
+                }
+                className="font-semibold text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300"
+              >
+                Inspect Citation Diff
               </button>
             )}
           </span>
@@ -476,9 +498,11 @@ interface DiagnosticsSectionProps {
   onIssueDisposition: (issueId: string, disposition: NarrativeIssue['disposition'], reason: string) => void;
   onNavigateTarget?: (target: ConsistencyIssueTarget) => void;
   onNavigateIssueTarget: (targetId: string) => void;
+  onInspectCitation?: (anchor: CitationAnchorInput) => void;
   onReturnToWriting?: (target?: ConsistencyIssueTarget, review?: PendingProposalReview) => void;
   openHistory: () => void;
   consistencyIssues?: ConsistencyIssue[];
+  checkpointedRunPanel?: React.ReactNode;
 }
 
 export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
@@ -526,11 +550,21 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
   onIssueDisposition,
   onNavigateTarget,
   onNavigateIssueTarget,
+  onInspectCitation,
   onReturnToWriting,
   openHistory,
+  checkpointedRunPanel,
 }) => {
+  const [categoryFilter, setCategoryFilter] = React.useState<'all' | string>('all');
+  const categories = React.useMemo(
+    () => Array.from(new Set(issues.map((i) => i.category).filter(Boolean))),
+    [issues]
+  );
+
   const filteredIssues = issues.filter(
-    (issue) => dispositionFilter === 'all' || issue.disposition === dispositionFilter
+    (issue) =>
+      (dispositionFilter === 'all' || issue.disposition === dispositionFilter) &&
+      (categoryFilter === 'all' || issue.category === categoryFilter)
   );
 
   return (
@@ -539,7 +573,7 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
         <div>
           <h2 id="diagnostics-heading" className="text-base font-semibold">Narrative Diagnostics &amp; Safe Fixes</h2>
           <p className="text-xs text-gray-600 dark:text-gray-400">
-            Run local structural checks anytime without network calls, or explicitly run scoped AI semantic analysis with preflight budget disclosure.
+            Run local structural checks anytime without network calls, execute bounded checkpointed segments, or run scoped AI semantic analysis.
           </p>
         </div>
         {onRunLocalDiagnostics && (
@@ -568,6 +602,8 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
         </div>
       )}
 
+      {checkpointedRunPanel}
+
       <SemanticAnalysisPanel
         project={project}
         sections={sections}
@@ -593,20 +629,35 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-semibold">Tracked Continuity Issues ({filteredIssues.length} of {issues.length})</h3>
-          <select
-            aria-label="Filter tracked issues by disposition"
-            value={dispositionFilter}
-            onChange={(e) => setDispositionFilter(e.target.value as typeof dispositionFilter)}
-            className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-950"
-          >
-            <option value="all">All dispositions</option>
-            <option value="open">Open</option>
-            <option value="deferred">Deferred</option>
-            <option value="needs-clarification">Needs clarification</option>
-            <option value="intentional">Intentional</option>
-            <option value="resolved">Resolved</option>
-            <option value="dismissed">Dismissed</option>
-          </select>
+          <div className="flex flex-wrap gap-2">
+            {categories.length > 0 && (
+              <select
+                aria-label="Filter tracked issues by category"
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-950"
+              >
+                <option value="all">All categories</option>
+                {categories.map((cat) => (
+                  <option key={cat} value={cat}>{cat}</option>
+                ))}
+              </select>
+            )}
+            <select
+              aria-label="Filter tracked issues by disposition"
+              value={dispositionFilter}
+              onChange={(e) => setDispositionFilter(e.target.value as typeof dispositionFilter)}
+              className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-950"
+            >
+              <option value="all">All dispositions</option>
+              <option value="open">Open</option>
+              <option value="deferred">Deferred</option>
+              <option value="needs-clarification">Needs clarification</option>
+              <option value="intentional">Intentional</option>
+              <option value="resolved">Resolved</option>
+              <option value="dismissed">Dismissed</option>
+            </select>
+          </div>
         </div>
 
         {fixError && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{fixError}</p>}
@@ -638,6 +689,7 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
               onIssueDisposition={onIssueDisposition}
               onNavigateTarget={onNavigateTarget}
               onNavigateIssueTarget={onNavigateIssueTarget}
+              onInspectCitation={onInspectCitation}
               onReturnToWriting={onReturnToWriting}
               openHistory={openHistory}
             />

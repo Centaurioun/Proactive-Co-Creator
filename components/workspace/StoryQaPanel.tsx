@@ -1,26 +1,40 @@
 import React, { useMemo, useState } from 'react';
 import type { CreativeProject } from '../../shared/types';
-import { getOrBuildNarrativeMemoryIndexSync } from '../../lib/narrative/memory/indexRepository';
+import type { QaEvidencePacketItem, QaHistoryEntry } from '../../shared/narrativeTypes';
+import type { CitationAnchorInput } from '../../lib/narrative/context/citationAnchorResolver';
 import {
-  executeHybridNarrativeSearch,
-  type HybridSearchResultItem,
-} from '../../lib/narrative/memory/hybridSearch';
-import { computeDeterministicDigest } from '../../lib/narrative/memory/textNormalization';
-import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
-import { createCreativeSession } from '../../lib/narrative/sessions/creativeSessionEngine';
-import { executeGroundedCreativeAction } from '../../lib/narrative/sessions/creativeActionService';
+  buildPermittedQaEvidencePacket,
+  executeRemoteStoryQa,
+  runLocalStoryQaLookup,
+} from '../../lib/narrative/qa/storyQaEngine';
+import {
+  DEFAULT_READER_PERSPECTIVE_STATE,
+  buildReaderScopedProjection,
+  filterQaHistoryForReaderScope,
+  type ReaderScopedProjection,
+} from '../../lib/narrative/readerScope';
 
 interface StoryQaPanelProps {
   project: CreativeProject;
   aiConfigured?: boolean;
   initialQuestion?: string;
+  readerProjection?: ReaderScopedProjection;
+  selectedExcerpt?: {
+    sectionId: string;
+    startOffset: number;
+    endOffset: number;
+    text: string;
+  } | null;
+  onSaveQaHistory?: (entries: QaHistoryEntry[]) => void;
   onJumpToSection?: (sectionId: string) => void;
+  onInspectCitation?: (anchor: CitationAnchorInput) => void;
   onTurnInsightIntoStudioDraft?: (payload: {
     question: string;
     answer: string;
     suggestedDirection: string;
     citedSourceIds: string[];
   }) => void;
+  onResetReaderBoundary?: () => void;
   onClose?: () => void;
 }
 
@@ -28,78 +42,131 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
   project,
   aiConfigured = false,
   initialQuestion = '',
+  readerProjection,
+  selectedExcerpt = null,
+  onSaveQaHistory,
   onJumpToSection,
+  onInspectCitation,
   onTurnInsightIntoStudioDraft,
+  onResetReaderBoundary,
   onClose,
 }) => {
-  const [question, setQuestion] = useState(initialQuestion);
-  const [useAiAnswer, setUseAiAnswer] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [qaResult, setQaResult] = useState<{
-    question: string;
-    answer: string;
-    openGaps: string[];
-    suggestedDirection: string;
-    hits: HybridSearchResultItem[];
-    answeredAtRevision: number;
-    sectionDigestsById: Record<string, string>;
-  } | null>(null);
-
-  const sections = useMemo(() => manuscriptSections(project), [project]);
-  const index = useMemo(
-    () => getOrBuildNarrativeMemoryIndexSync(project),
-    [project]
+  const effectiveProjection = useMemo(
+    () =>
+      readerProjection ??
+      buildReaderScopedProjection(project, DEFAULT_READER_PERSPECTIVE_STATE),
+    [project, readerProjection]
   );
 
-  const handleAsk = async (e?: React.FormEvent) => {
+  const [question, setQuestion] = useState(initialQuestion);
+  const [scopeKind, setScopeKind] = useState<'project' | 'scene' | 'entity' | 'selection'>(() =>
+    selectedExcerpt ? 'selection' : 'project'
+  );
+  const [scopeTargetId, setScopeTargetId] = useState<string>('');
+  const [loadingMode, setLoadingMode] = useState<'local' | 'ai' | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [activeEntryId, setActiveEntryId] = useState<string | null>(null);
+
+  const rawHistory = useMemo(
+    () => project.narrative?.qaHistory ?? [],
+    [project.narrative?.qaHistory]
+  );
+
+  const visibleHistory = useMemo(
+    () =>
+      filterQaHistoryForReaderScope(
+        rawHistory,
+        effectiveProjection.state,
+        project.revision ?? 1
+      ),
+    [rawHistory, effectiveProjection.state, project.revision]
+  );
+
+  const activeEntry = useMemo(
+    () => visibleHistory.find((h) => h.id === activeEntryId) ?? visibleHistory[0] ?? null,
+    [visibleHistory, activeEntryId]
+  );
+
+  const persistEntry = (entry: QaHistoryEntry) => {
+    setActiveEntryId(entry.id);
+    if (onSaveQaHistory) {
+      const next = [entry, ...rawHistory.filter((h) => h.id !== entry.id)].slice(0, 30);
+      onSaveQaHistory(next);
+    }
+  };
+
+  const buildPacketForCurrentQuery = (q: string) =>
+    buildPermittedQaEvidencePacket({
+      project,
+      projection: effectiveProjection,
+      question: q,
+      scopeKind,
+      scopeTargetId: scopeTargetId || undefined,
+      selectedExcerpt: selectedExcerpt ?? undefined,
+    });
+
+  const handleRunLocal = (e?: React.FormEvent) => {
     e?.preventDefault();
     const trimmed = question.trim();
     if (!trimmed) return;
-    setLoading(true);
+    setErrorMsg(null);
+    setLoadingMode('local');
     try {
-      const searchRes = executeHybridNarrativeSearch(index, {
-        query: trimmed,
-        scope: 'all',
-        limit: 6,
-      });
-      const hits = searchRes.results;
-
-      const session = createCreativeSession(project, {
-        mode: 'discover',
-        goal: trimmed,
-      });
-
-      const { response } = await executeGroundedCreativeAction(
+      const packet = buildPacketForCurrentQuery(trimmed);
+      const entry = runLocalStoryQaLookup({
         project,
-        session,
-        'story-qa',
-        {
-          customInput: trimmed,
-          useServerAi: useAiAnswer && aiConfigured,
-          memoryIndex: index,
-        }
-      );
-
-      const digests: Record<string, string> = {};
-      for (const sec of sections) {
-        digests[sec.id] = computeDeterministicDigest(sec.text);
-      }
-
-      setQaResult({
         question: trimmed,
-        answer:
-          response.qaResult?.answer ||
-          response.engineSummary,
-        openGaps: response.qaResult?.openGaps ?? [],
-        suggestedDirection:
-          response.qaResult?.suggestedStudioDirection ||
-          `Explore "${trimmed.slice(0, 60)}" in Creative Studio`,
-        hits,
-        answeredAtRevision: project.revision ?? 1,
-        sectionDigestsById: digests,
+        packet,
+        projection: effectiveProjection,
       });
+      persistEntry(entry);
     } finally {
-      setLoading(false);
+      setLoadingMode(null);
+    }
+  };
+
+  const handleRunLiveAi = async () => {
+    const trimmed = question.trim();
+    if (!trimmed) return;
+    setErrorMsg(null);
+    setLoadingMode('ai');
+    try {
+      const packet = buildPacketForCurrentQuery(trimmed);
+      const entry = await executeRemoteStoryQa({
+        project,
+        question: trimmed,
+        packet,
+        projection: effectiveProjection,
+      });
+      persistEntry(entry);
+    } catch (err) {
+      // Strict D-14 fail-closed error surface
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : 'Live AI Story Q&A request failed. Check AI Settings or run Local Canon Search.'
+      );
+    } finally {
+      setLoadingMode(null);
+    }
+  };
+
+  const handleClickInspectCitation = (item: QaEvidencePacketItem, baseRev: number) => {
+    if (onInspectCitation) {
+      onInspectCitation({
+        id: `qa_cit_${item.sourceId}`,
+        label: item.label,
+        sourceKind: item.sectionId ? 'manuscript' : 'immutable-source',
+        targetId: item.sectionId || item.sourceId,
+        anchoredRevision: baseRev,
+        startOffset: item.startOffset ?? 0,
+        endOffset: item.endOffset ?? item.excerpt.length,
+        archivedQuote: item.excerpt,
+      });
+      return;
+    }
+    if (item.sectionId && onJumpToSection) {
+      onJumpToSection(item.sectionId);
     }
   };
 
@@ -111,81 +178,214 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
       <div className="flex items-start justify-between gap-2 border-b border-pcc-line pb-2.5 dark:border-pcc-dark-line">
         <div>
           <h3 className="font-display text-sm font-bold">
-            Story Q&amp;A (Source-Grounded)
+            Story Q&amp;A (Grounded &amp; Scoped)
           </h3>
           <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
-            Ask any continuity, character, or lore question against the E1 Narrative Memory Index.
+            Per-claim verified citations across permitted manuscript, world canon, and chronology.
           </p>
         </div>
         {onClose && (
           <button
             type="button"
             onClick={onClose}
-            className="rounded border border-pcc-line px-2 py-1 text-[11px] hover:bg-pcc-canvas dark:border-pcc-dark-line"
+            className="whitespace-nowrap rounded border border-pcc-line px-2 py-1 text-[11px] hover:bg-pcc-canvas dark:border-pcc-dark-line"
           >
             Close
           </button>
         )}
       </div>
 
-      <form onSubmit={(e) => void handleAsk(e)} className="space-y-2">
+      {/* Reader Boundary Active Disclosure */}
+      {effectiveProjection.isReaderScoped && (
+        <div
+          data-testid="qa-reader-boundary-banner"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-950/15 px-2.5 py-2 text-[11px] text-amber-900 dark:text-amber-200"
+        >
+          <span>
+            Reader Boundary active ({effectiveProjection.cutoffSectionTitle ?? `Scene #${effectiveProjection.state.readerCutoffOrder}`}): later scenes, global spoilers, and wider Q&amp;A history hidden.
+          </span>
+          {onResetReaderBoundary && (
+            <button
+              type="button"
+              onClick={onResetReaderBoundary}
+              className="whitespace-nowrap rounded border border-amber-500/40 bg-pcc-surface px-2 py-0.5 font-semibold"
+            >
+              Reset to Author
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Scope Picker */}
+      <form onSubmit={handleRunLocal} className="space-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <select
+            aria-label="Q&A Scope"
+            data-testid="story-qa-scope-select"
+            value={scopeKind}
+            onChange={(e) => {
+              setScopeKind(e.target.value as typeof scopeKind);
+              setScopeTargetId('');
+            }}
+            className="rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+          >
+            <option value="project">Permitted Project</option>
+            <option value="scene">Specific Scene</option>
+            <option value="entity">Specific Entity</option>
+            <option value="selection" disabled={!selectedExcerpt}>
+              Selected Passage {selectedExcerpt ? '(Active)' : '(Select in Write)'}
+            </option>
+          </select>
+
+          {scopeKind === 'scene' && (
+            <select
+              aria-label="Select Q&A Scene"
+              value={scopeTargetId || effectiveProjection.permittedSections[0]?.id || ''}
+              onChange={(e) => setScopeTargetId(e.target.value)}
+              className="max-w-[165px] truncate rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+            >
+              {effectiveProjection.permittedSections.map((sec, idx) => (
+                <option key={sec.id} value={sec.id}>
+                  #{idx + 1} · {sec.title || sec.id}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {scopeKind === 'entity' && (
+            <select
+              aria-label="Select Q&A Entity"
+              value={scopeTargetId || effectiveProjection.permittedEntities[0]?.id || ''}
+              onChange={(e) => setScopeTargetId(e.target.value)}
+              className="max-w-[165px] truncate rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+            >
+              {effectiveProjection.permittedEntities.map((ent) => (
+                <option key={ent.id ?? ent.name} value={ent.id ?? ent.name}>
+                  {ent.name}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+
         <textarea
           data-testid="story-qa-input"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           rows={2}
-          placeholder="e.g. What was Arya doing before reaching the Observatory, or why is the astrolabe locked?"
+          placeholder="Ask about events, character knowledge, timeline dates, or motives…"
           className="w-full rounded-lg border border-pcc-line bg-pcc-canvas px-2.5 py-2 text-xs text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink"
         />
+
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-pcc-muted">
-            <input
-              type="checkbox"
-              checked={useAiAnswer}
-              disabled={!aiConfigured}
-              onChange={(e) => setUseAiAnswer(e.target.checked)}
-              className="h-3.5 w-3.5 rounded"
-            />
-            Synthesize with AI {aiConfigured ? '' : '(Offline: Local E1 Canon Search active)'}
-          </label>
           <button
             type="submit"
             data-testid="story-qa-submit-btn"
-            disabled={!question.trim() || loading}
-            className="rounded-lg bg-pcc-action px-3 py-1.5 text-xs font-semibold text-white hover:bg-pcc-action-hover disabled:opacity-45"
+            disabled={!question.trim() || loadingMode !== null}
+            className="whitespace-nowrap rounded-lg border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 text-[11px] font-semibold hover:bg-pcc-surface disabled:opacity-45 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
           >
-            {loading ? 'Searching Canon…' : 'Ask Canon'}
+            {loadingMode === 'local' ? 'Searching…' : 'Search Local Canon'}
+          </button>
+
+          <button
+            type="button"
+            data-testid="story-qa-ai-btn"
+            disabled={!question.trim() || !aiConfigured || loadingMode !== null}
+            onClick={() => void handleRunLiveAi()}
+            className="whitespace-nowrap rounded-lg bg-pcc-action px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-pcc-action-hover disabled:opacity-45"
+          >
+            {loadingMode === 'ai' ? 'Asking AI…' : 'Ask Live AI'}
           </button>
         </div>
       </form>
 
-      {qaResult ? (
+      {errorMsg && (
+        <div
+          role="alert"
+          data-testid="story-qa-ai-error"
+          className="rounded-lg border border-rose-500/40 bg-rose-950/15 p-2.5 text-[11px] text-rose-800 dark:text-rose-200"
+        >
+          <div className="font-semibold">Live AI Q&amp;A Failed (D-14)</div>
+          <p className="mt-0.5">{errorMsg}</p>
+        </div>
+      )}
+
+      {/* Active Q&A Entry */}
+      {activeEntry ? (
         <div className="flex-1 space-y-3 overflow-y-auto pr-0.5">
-          {/* Answer */}
           <div
             data-testid="story-qa-answer-box"
-            className="pcc-reference-surface rounded-xl p-3 space-y-2"
+            className="pcc-reference-surface rounded-xl border p-3 space-y-2"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wide text-pcc-evidence-ink dark:text-emerald-300">
-                Grounded Canon Answer (r{qaResult.answeredAtRevision})
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+              <span className="font-semibold text-pcc-evidence-ink dark:text-emerald-300">
+                {activeEntry.providerLabel} · r{activeEntry.baseRevision}
               </span>
-              {qaResult.answeredAtRevision !== project.revision && (
-                <span className="rounded bg-pcc-stale px-1.5 py-0.5 text-[10px] font-semibold text-pcc-stale-ink">
-                  Canon changed (now r{project.revision})
+              {activeEntry.baseRevision !== project.revision && (
+                <span className="font-semibold text-amber-700 dark:text-amber-300">
+                  Canon updated (now r{project.revision})
                 </span>
               )}
             </div>
+
+            <div className="font-semibold">{activeEntry.question}</div>
             <div className="whitespace-pre-wrap text-xs leading-relaxed">
-              {qaResult.answer}
+              {activeEntry.answerSummary}
             </div>
-            {qaResult.openGaps.length > 0 && (
-              <div className="rounded border border-amber-500/30 bg-amber-950/10 p-2 text-[11px]">
-                <div className="font-semibold text-amber-700 dark:text-amber-300">
-                  Open Narrative Gaps:
+            <div className="text-[11px] text-pcc-muted">{activeEntry.coverageNote}</div>
+
+            {/* Per-claim verification */}
+            <div className="space-y-1.5 pt-1">
+              {activeEntry.claims.map((claim, i) => (
+                <div
+                  key={i}
+                  data-testid="qa-verified-claim"
+                  className="rounded-lg border border-pcc-line bg-pcc-surface p-2 space-y-1 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-1 text-[10px] font-semibold uppercase">
+                    <span
+                      className={
+                        claim.epistemicStatus === 'grounded-fact'
+                          ? 'text-emerald-700 dark:text-emerald-300'
+                          : claim.epistemicStatus === 'reported-or-belief'
+                            ? 'text-sky-700 dark:text-sky-300'
+                            : claim.epistemicStatus === 'unverified'
+                              ? 'text-rose-700 dark:text-rose-300'
+                              : 'text-amber-700 dark:text-amber-300'
+                      }
+                    >
+                      {claim.epistemicStatus.replace(/-/g, ' ')}
+                    </span>
+                    <span className="font-mono text-pcc-muted">
+                      {claim.supportingSourceIds.length} verified citation(s)
+                    </span>
+                  </div>
+                  <p className="text-xs">{claim.statement}</p>
+                  {claim.uncertaintyNote && (
+                    <p className="text-[11px] text-pcc-muted">{claim.uncertaintyNote}</p>
+                  )}
                 </div>
-                {qaResult.openGaps.map((g, i) => (
+              ))}
+            </div>
+
+            {activeEntry.openGaps.length > 0 && (
+              <div className="rounded border border-amber-500/30 bg-amber-950/10 p-2 text-[11px]">
+                <div className="font-semibold text-amber-800 dark:text-amber-300">
+                  Open Narrative Gaps &amp; Boundaries:
+                </div>
+                {activeEntry.openGaps.map((g, i) => (
                   <div key={i}>• {g}</div>
+                ))}
+              </div>
+            )}
+
+            {activeEntry.conflictingAccounts.length > 0 && (
+              <div className="rounded border border-rose-500/30 bg-rose-950/10 p-2 text-[11px]">
+                <div className="font-semibold text-rose-800 dark:text-rose-300">
+                  Conflicting Accounts:
+                </div>
+                {activeEntry.conflictingAccounts.map((c, i) => (
+                  <div key={i}>• {c}</div>
                 ))}
               </div>
             )}
@@ -196,15 +396,17 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
                 data-testid="story-qa-turn-into-studio-btn"
                 onClick={() =>
                   onTurnInsightIntoStudioDraft({
-                    question: qaResult.question,
-                    answer: qaResult.answer,
-                    suggestedDirection: qaResult.suggestedDirection,
-                    citedSourceIds: qaResult.hits.map((h) => h.sectionId || h.anchorKey),
+                    question: activeEntry.question,
+                    answer: activeEntry.answerSummary,
+                    suggestedDirection:
+                      activeEntry.suggestedStudioDirection ||
+                      `Explore follow-up for "${activeEntry.question.slice(0, 60)}"`,
+                    citedSourceIds: activeEntry.evidencePacket.map((i) => i.sourceId),
                   })
                 }
                 className="w-full rounded-lg border border-pcc-action/40 bg-pcc-action/10 px-3 py-2 text-left text-xs font-semibold text-pcc-action hover:bg-pcc-action/20 dark:text-blue-200"
               >
-                Turn Insight into Studio Draft →
+                Turn Answer into Studio Draft →
               </button>
             )}
           </div>
@@ -212,55 +414,77 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
           {/* Grounded Citations */}
           <div className="space-y-1.5">
             <div className="text-[11px] font-bold uppercase tracking-wide text-pcc-muted">
-              Passage Citations &amp; Canon Chunks ({qaResult.hits.length})
+              Verified Context Blocks ({activeEntry.evidencePacket.length})
             </div>
-            {qaResult.hits.map((hit) => {
-              const sec = sections.find((s) => s.id === (hit.sectionId || hit.sourceId));
-              const isCitationStale =
-                Boolean(sec) &&
-                qaResult.sectionDigestsById[sec!.id] !== computeDeterministicDigest(sec!.text);
-
-              return (
-                <div
-                  key={hit.anchorKey}
-                  data-testid={`qa-citation-${hit.anchorKey}`}
-                  className="rounded-lg border border-pcc-line bg-pcc-canvas p-2.5 space-y-1 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="font-semibold">
-                      {hit.title}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      {isCitationStale && (
-                        <span className="rounded bg-pcc-stale px-1.5 py-0.5 text-[10px] font-semibold text-pcc-stale-ink">
-                          Source updated
-                        </span>
-                      )}
-                      {sec && onJumpToSection && (
-                        <button
-                          type="button"
-                          onClick={() => onJumpToSection(sec.id)}
-                          className="rounded border border-pcc-line px-1.5 py-0.5 text-[10px] font-medium hover:bg-pcc-surface dark:border-pcc-dark-line"
-                        >
-                          Jump to Scene
-                        </button>
-                      )}
-                    </div>
+            {activeEntry.evidencePacket.map((item) => (
+              <div
+                key={item.sourceId}
+                data-testid={`qa-citation-${item.sourceId}`}
+                className="rounded-lg border border-pcc-line bg-pcc-canvas p-2.5 space-y-1 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="font-semibold">{item.label}</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      data-testid={`qa-inspect-citation-${item.sourceId}`}
+                      onClick={() => handleClickInspectCitation(item, activeEntry.baseRevision)}
+                      className="whitespace-nowrap rounded border border-indigo-500/40 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-300 dark:hover:bg-indigo-950/40"
+                    >
+                      Verify Citation Diff (UIC-02)
+                    </button>
+                    {item.sectionId && onJumpToSection && (
+                      <button
+                        type="button"
+                        onClick={() => onJumpToSection(item.sectionId!)}
+                        className="whitespace-nowrap rounded border border-pcc-line px-1.5 py-0.5 text-[10px] font-medium hover:bg-pcc-surface dark:border-pcc-dark-line"
+                      >
+                        Jump to Scene
+                      </button>
+                    )}
                   </div>
-                  <p className="font-serif text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
-                    “{hit.excerpt.slice(0, 180)}”
-                  </p>
                 </div>
-              );
-            })}
+                <p className="font-serif text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                  “{item.excerpt.slice(0, 180)}”
+                </p>
+              </div>
+            ))}
           </div>
+
+          {/* Saved Q&A History Drawer */}
+          {visibleHistory.length > 1 && (
+            <details className="rounded-lg border border-pcc-line bg-pcc-canvas p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+              <summary className="cursor-pointer font-semibold">
+                Permitted Q&amp;A History ({visibleHistory.length})
+              </summary>
+              <div className="mt-2 space-y-1">
+                {visibleHistory.map((h) => (
+                  <button
+                    key={h.id}
+                    type="button"
+                    onClick={() => setActiveEntryId(h.id)}
+                    className={`w-full rounded px-2 py-1 text-left text-[11px] ${
+                      h.id === activeEntry.id
+                        ? 'bg-pcc-action text-white'
+                        : 'hover:bg-pcc-surface dark:hover:bg-pcc-dark-surface'
+                    }`}
+                  >
+                    <div className="truncate font-semibold">{h.question}</div>
+                    <div className="text-[10px] opacity-80">
+                      {h.mode} · {h.scopeKind} · r{h.baseRevision}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       ) : (
         <div className="rounded-xl border border-pcc-line bg-pcc-canvas p-4 text-center text-[11px] text-pcc-muted dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
           Quick prompts:{' '}
           <button
             type="button"
-            onClick={() => setQuestion('What continuity facts are already established in the opening scene?')}
+            onClick={() => setQuestion('What continuity facts are already established in this scene?')}
             className="underline hover:text-pcc-ink"
           >
             Opening scene facts
@@ -268,10 +492,10 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
           ·{' '}
           <button
             type="button"
-            onClick={() => setQuestion('Which character relationships have unresolved tension?')}
+            onClick={() => setQuestion('What dates or time markers exist so far?')}
             className="underline hover:text-pcc-ink"
           >
-            Unresolved relationships
+            Chronology &amp; dates
           </button>
         </div>
       )}

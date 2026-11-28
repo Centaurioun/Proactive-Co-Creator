@@ -90,8 +90,16 @@ interface Props {
     selectedText: string;
     initialGoal?: string;
   }) => void;
-  onOpenStoryDevelopment?: (sectionId?: string) => void;
-  onAskQaAboutPassage?: (query: string) => void;
+  onOpenStoryDevelopment?: (
+    sectionId?: string,
+    selection?: { sectionId: string; startOffset: number; endOffset: number; excerpt: string }
+  ) => void;
+  onAskQaAboutPassage?: (
+    query: string,
+    selection?: { sectionId: string; startOffset: number; endOffset: number; excerpt: string }
+  ) => void;
+  permittedSectionsForInsights?: ManuscriptSection[];
+  onSaveWritingMotifs?: (motifs: import('../../shared/narrativeTypes').WritingMotifRecord[]) => void;
 }
 
 function deriveManuscriptMetadata(
@@ -141,6 +149,8 @@ export default function ManuscriptEditor({
   onExplorePassageInStudio,
   onOpenStoryDevelopment,
   onAskQaAboutPassage,
+  permittedSectionsForInsights,
+  onSaveWritingMotifs,
 }: Props) {
   const [selectedId, setSelectedId] = useState(focusedSectionId ?? '');
   const [prevFocusedSectionId, setPrevFocusedSectionId] = useState(focusedSectionId);
@@ -441,7 +451,20 @@ export default function ManuscriptEditor({
                     <button
                       type="button"
                       data-testid="manuscript-open-story-dev-btn"
-                      onClick={() => onOpenStoryDevelopment(selected.id)}
+                      onClick={() => {
+                        const hasSel = selectionRange.end > selectionRange.start;
+                        onOpenStoryDevelopment(
+                          selected.id,
+                          hasSel
+                            ? {
+                                sectionId: selected.id,
+                                startOffset: selectionRange.start,
+                                endOffset: selectionRange.end,
+                                excerpt: selected.text.slice(selectionRange.start, selectionRange.end),
+                              }
+                            : undefined
+                        );
+                      }}
                       className="rounded-md border border-pcc-line bg-pcc-surface px-2.5 py-1 text-xs font-medium text-pcc-ink hover:bg-pcc-canvas dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
                     >
                       Story Development
@@ -452,11 +475,21 @@ export default function ManuscriptEditor({
                       type="button"
                       data-testid="manuscript-ask-qa-btn"
                       onClick={() => {
-                        const snippet =
-                          selectionRange.end > selectionRange.start
-                            ? selected.text.slice(selectionRange.start, selectionRange.end).slice(0, 140)
-                            : selected.title || 'current scene';
-                        onAskQaAboutPassage(`What established canon relates to: ${snippet}?`);
+                        const hasSel = selectionRange.end > selectionRange.start;
+                        const snippet = hasSel
+                          ? selected.text.slice(selectionRange.start, selectionRange.end).slice(0, 140)
+                          : selected.title || 'current scene';
+                        onAskQaAboutPassage(
+                          `What established canon relates to: ${snippet}?`,
+                          hasSel
+                            ? {
+                                sectionId: selected.id,
+                                startOffset: selectionRange.start,
+                                endOffset: selectionRange.end,
+                                excerpt: selected.text.slice(selectionRange.start, selectionRange.end),
+                              }
+                            : undefined
+                        );
                       }}
                       className="rounded-md border border-pcc-line bg-pcc-surface px-2.5 py-1 text-xs font-medium text-pcc-ink hover:bg-pcc-canvas dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
                     >
@@ -534,7 +567,13 @@ export default function ManuscriptEditor({
             )}
           </fieldset>
           <div className="mt-4">
-            <LocalWritingInsightsBar projectId={project.id} section={selected} />
+            <LocalWritingInsightsBar
+              projectId={project.id}
+              section={selected}
+              permittedSections={permittedSectionsForInsights ?? sections}
+              writingMotifs={project.narrative?.writingMotifs}
+              onSaveWritingMotifs={onSaveWritingMotifs}
+            />
           </div>
           <div className="mt-5" ref={writingAssistPanelRef}>
             {focus && (

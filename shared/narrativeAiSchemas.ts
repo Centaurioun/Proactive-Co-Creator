@@ -497,3 +497,195 @@ export type CreativeStudioActionResponse = z.infer<
   typeof CreativeStudioActionResponseSchema
 >;
 
+// 8. WP04 Contracts: Full Story Development (C1), Grounded Story Q&A (C5), and Diagnostic Reconciliation (C6)
+
+export const StoryDevelopPreservationSchema = z.object({
+  preservePlotBeats: z.boolean().default(true),
+  preserveCharacterMotives: z.boolean().default(true),
+  preserveEnding: z.boolean().default(true),
+  preserveTimeline: z.boolean().default(true),
+  preserveRelationships: z.boolean().default(true),
+  preservePov: z.boolean().default(true),
+  preserveVoice: z.boolean().default(true),
+  preserveGenreTone: z.boolean().default(true),
+  preserveWorldRules: z.boolean().default(true),
+  allowNewSubplots: z.boolean().default(false),
+  allowReorderEvents: z.boolean().default(false),
+  targetLengthRange: z.enum(['tighter', 'match', 'moderate-expansion', 'full-expansion', 'custom']).default('match'),
+  targetWordCount: z.number().int().nonnegative().optional(),
+  customConstraints: z.array(z.string().max(400)).max(15).default([]),
+});
+
+export const StoryDevelopRequestSchema = z.object({
+  projectId: z.string().min(1).max(160),
+  baseRevision: z.number().int().positive(),
+  lensFamily: z.enum([
+    'expand-continue',
+    'character-depth',
+    'scene-dialogue',
+    'pacing-structure',
+    'voice-tighten',
+  ]),
+  subAction: z.string().min(1).max(120),
+  scopeKind: z.enum(['passage', 'scene', 'chapter', 'multi-scene', 'entity', 'whole-story']),
+  sections: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(240),
+        title: z.string().min(1).max(240),
+        kind: z.enum(['chapter', 'scene']),
+        text: z.string().max(10_000),
+      })
+    )
+    .max(10)
+    .default([]),
+  selectedPassage: z
+    .object({
+      sectionId: z.string().min(1).max(240),
+      sectionTitle: z.string().max(240),
+      startOffset: z.number().int().nonnegative(),
+      endOffset: z.number().int().nonnegative(),
+      text: z.string().max(8_000),
+    })
+    .optional(),
+  preservationPolicy: StoryDevelopPreservationSchema,
+  hardLocks: z
+    .array(
+      z.object({
+        targetLabel: z.string().max(240),
+        lockType: z.string().max(80),
+        scopeLabel: z.string().max(240),
+      })
+    )
+    .max(30)
+    .default([]),
+  customInstruction: z.string().max(1_200).default(''),
+  confirmedEntities: z
+    .array(
+      z.object({
+        id: z.string().max(240),
+        name: z.string().max(160),
+        summary: z.string().max(400),
+      })
+    )
+    .max(30)
+    .default([]),
+  confirmedStoryBible: z.record(z.string(), z.string().max(600)).default({}),
+  wholeStorySegmentTitle: z.string().max(240).optional(),
+  language: z.enum(['en', 'tr']).default('en'),
+});
+
+export const StoryDevelopOperationHunkSchema = z.object({
+  id: z.string().min(1).max(120),
+  kind: z.enum(['replace', 'insert', 'delete', 'model']),
+  sectionId: z.string().max(240).optional(),
+  sectionTitle: z.string().max(240).optional(),
+  beforeText: z.string().max(8_000).default(''),
+  afterText: z.string().max(12_000).default(''),
+  rationale: z.string().max(600).default(''),
+  targetEntityName: z.string().max(160).optional(),
+});
+
+export const StoryDevelopResponseSchema = z.object({
+  lensFamily: StoryDevelopRequestSchema.shape.lensFamily,
+  subAction: z.string().min(1).max(120),
+  craftAdvice: z.string().max(4_000).default(''),
+  hypotheses: z.array(z.string().max(500)).max(6).default([]),
+  sceneOutline: z.string().max(4_000).default(''),
+  proposedProse: z.string().max(20_000).default(''),
+  operations: z.array(StoryDevelopOperationHunkSchema).max(8).default([]),
+  assumptions: z.array(z.string().max(400)).max(8).default([]),
+  coverageNote: z.string().max(600).default(''),
+  usage: AiUsageReportSchema.optional(),
+});
+
+export const StoryQaAskRequestSchema = z.object({
+  projectId: z.string().min(1).max(160),
+  baseRevision: z.number().int().positive(),
+  question: z.string().min(1).max(1_500),
+  scopeKind: z.enum(['project', 'scene', 'entity', 'selection']),
+  scopeLabel: z.string().max(240),
+  readerBoundary: z.object({
+    active: z.boolean(),
+    cutoffOrder: z.number().int().nonnegative().nullable(),
+    cutoffCharOffset: z.number().int().nonnegative().nullable(),
+    worldTimeFilter: z.string().nullable(),
+  }),
+  permittedContextBlocks: z
+    .array(
+      z.object({
+        sourceId: z.string().min(1).max(240),
+        sourceKind: z.string().max(80),
+        label: z.string().max(240),
+        excerpt: z.string().max(2_000),
+      })
+    )
+    .max(25),
+  omittedCount: z.number().int().nonnegative().default(0),
+  language: z.enum(['en', 'tr']).default('en'),
+});
+
+export const StoryQaClaimSchema = z.object({
+  statement: z.string().min(1).max(1_200),
+  supportingSourceIds: z.array(z.string().max(240)).max(10).default([]),
+  epistemicStatus: z.enum([
+    'grounded-fact',
+    'reported-or-belief',
+    'inferred',
+    'unverified',
+    'absence-of-evidence',
+  ]),
+  uncertaintyNote: z.string().max(400).optional(),
+});
+
+export const StoryQaAskResponseSchema = z.object({
+  answerSummary: z.string().min(1).max(4_000),
+  claims: z.array(StoryQaClaimSchema).max(10).default([]),
+  openGaps: z.array(z.string().max(500)).max(8).default([]),
+  conflictingAccounts: z.array(z.string().max(500)).max(8).default([]),
+  suggestedStudioDirection: z.string().max(600).default(''),
+  coverageNote: z.string().max(600).default(''),
+  usage: AiUsageReportSchema.optional(),
+});
+
+export const DiagnosticsReconcileRequestSchema = z.object({
+  projectId: z.string().min(1).max(160),
+  baseRevision: z.number().int().positive(),
+  scopeLabel: z.string().max(240),
+  segmentSummaries: z
+    .array(
+      z.object({
+        segmentIndex: z.number().int().nonnegative(),
+        sectionTitles: z.array(z.string().max(200)).max(20),
+        findings: z
+          .array(
+            z.object({
+              title: z.string().max(200),
+              category: z.string().max(80),
+              sectionId: z.string().max(240).optional(),
+              targetId: z.string().max(240).optional(),
+              description: z.string().max(800),
+            })
+          )
+          .max(20),
+      })
+    )
+    .max(20),
+  uncoveredNotes: z.array(z.string().max(400)).max(10).default([]),
+});
+
+export const DiagnosticsReconcileResponseSchema = z.object({
+  reconciliationSummary: z.string().min(1).max(2_000),
+  crossSegmentLinks: z.array(z.string().max(400)).max(12).default([]),
+  deduplicatedPairNotes: z.array(z.string().max(400)).max(12).default([]),
+  usage: AiUsageReportSchema.optional(),
+});
+
+export type StoryDevelopRequest = z.infer<typeof StoryDevelopRequestSchema>;
+export type StoryDevelopResponse = z.infer<typeof StoryDevelopResponseSchema>;
+export type StoryQaAskRequest = z.infer<typeof StoryQaAskRequestSchema>;
+export type StoryQaAskResponse = z.infer<typeof StoryQaAskResponseSchema>;
+export type DiagnosticsReconcileRequest = z.infer<typeof DiagnosticsReconcileRequestSchema>;
+export type DiagnosticsReconcileResponse = z.infer<typeof DiagnosticsReconcileResponseSchema>;
+
+

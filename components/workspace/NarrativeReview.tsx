@@ -5,7 +5,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ConsistencyIssue, ConsistencyIssueTarget, CreativeProject } from '../../shared/types';
-import type { NarrativeIssue, NarrativeRecords } from '../../shared/narrativeTypes';
+import type { AnalysisRunCheckpoint, NarrativeIssue, NarrativeRecords } from '../../shared/narrativeTypes';
+import type { CitationAnchorInput } from '../../lib/narrative/context/citationAnchorResolver';
 import type {
   DiagnosticFixAlternative,
   DiagnosticsAnalyzeRequest,
@@ -49,6 +50,7 @@ import {
   resolveIssueNavigationTarget,
 } from './review/asyncReviewActions';
 import { DiagnosticsSection, type IssueFixEntry } from './review/DiagnosticsSection';
+import { CheckpointedAnalysisPanel } from './review/CheckpointedAnalysisPanel';
 import { SyncReviewSection, type SyncReviewResultState } from './review/SyncReviewSection';
 import { AutoAnalysisSettingsSection } from './review/AutoAnalysisSettingsSection';
 import { EvidenceAuditSection } from './review/EvidenceAuditSection';
@@ -92,6 +94,8 @@ interface Props {
   autoAnalysisCallsUsed?: number;
   onOpenContextInspector?: () => void;
   onReviewUnifiedProposal?: (proposal: UnifiedProposal) => void;
+  onSaveAnalysisRuns?: (runs: AnalysisRunCheckpoint[]) => void;
+  onInspectCitation?: (anchor: CitationAnchorInput) => void;
 }
 
 const DEFAULT_AUTO_PREFS: NonNullable<NarrativeRecords['automationPreferences']> = {
@@ -126,6 +130,8 @@ export default function NarrativeReview({
   autoAnalysisCallsUsed = 0,
   onOpenContextInspector,
   onReviewUnifiedProposal,
+  onSaveAnalysisRuns,
+  onInspectCitation,
 }: Props) {
   const currentProjectRef = useRef(project);
   const mountedRef = useRef(true);
@@ -156,6 +162,7 @@ export default function NarrativeReview({
     };
   }, [project.id]);
 
+  const [reviewTab, setReviewTab] = useState<'diagnostics' | 'sync' | 'automation' | 'audit'>('diagnostics');
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const [dispositionFilter, setDispositionFilter] = useState<'all' | NarrativeIssue['disposition']>('all');
   const [diagScope, setDiagScope] = useState<'full' | 'scene' | 'entity' | 'changed'>('full');
@@ -517,85 +524,130 @@ export default function NarrativeReview({
           </div>
         </header>
 
-        <DiagnosticsSection
-          project={project}
-          sections={sections}
-          readiness={readiness}
-          issues={issues}
-          aiConfigured={aiConfigured}
-          diagScope={diagScope}
-          setDiagScope={setDiagScope}
-          diagTargetId={diagTargetId}
-          setDiagTargetId={setDiagTargetId}
-          diagSegmentIndex={safeDiagSegmentIndex}
-          setDiagSegmentIndex={setDiagSegmentIndex}
-          diagSegmentCount={diagPlan.segments.length}
-          diagCoverageSummary={diagPlan.coverage.summary}
-          diagOmittedCount={diagPlan.coverage.omittedSectionIds.length}
-          diagBusy={diagBusy}
-          diagBudget={diagBudget}
-          diagError={diagError}
-          diagMessage={diagMessage}
-          setDiagMessage={setDiagMessage}
-          onRunLocalDiagnostics={onRunLocalDiagnostics}
-          onResetDiagnosticScope={resetDiagnosticScope}
-          onRunSemanticDiagnostics={runSemanticDiagnostics}
-          onCancelSemanticDiagnostics={cancelSemanticDiagnostics}
-          dispositionFilter={dispositionFilter}
-          setDispositionFilter={setDispositionFilter}
-          fixError={fixError}
-          setFixError={setFixError}
-          fixStatusMessage={fixStatusMessage}
-          setFixStatusMessage={setFixStatusMessage}
-          fixPanelIssueId={fixPanelIssueId}
-          setFixPanelIssueId={setFixPanelIssueId}
-          fixAlternativesByIssue={fixAlternativesByIssue}
-          selectedFixIds={selectedFixIds}
-          setSelectedFixIds={setSelectedFixIds}
-          fixLoadingIds={fixLoadingIds}
-          reasons={reasons}
-          setReasons={setReasons}
-          onOpenFixesForIssue={openFixesForIssue}
-          onRequestAiFixesForIssue={requestAiFixesForIssue}
-          onApplyDiagnosticFix={onApplyDiagnosticFix}
-          isCurrentProjectVersion={(context) => isProposalReviewContextCurrent(currentProjectRef.current, context)}
-          onIssueDisposition={onIssueDisposition}
-          onNavigateTarget={onNavigateTarget}
-          onNavigateIssueTarget={navigateIssueTarget}
-          onReturnToWriting={onReturnToWriting}
-          openHistory={openHistory}
-        />
+        <nav
+          aria-label="Editorial Review sections"
+          role="tablist"
+          className="flex flex-wrap gap-1.5 border-b border-pcc-line pb-2 dark:border-pcc-dark-line"
+        >
+          {(
+            [
+              { id: 'diagnostics', label: `Issues & Complete-Scope Run (${issues.length})` },
+              { id: 'sync', label: 'Manuscript ↔ World Sync' },
+              { id: 'automation', label: 'Auto-Run Policy' },
+              { id: 'audit', label: `Evidence & Audit (${sources.length})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={reviewTab === tab.id}
+              data-testid={`review-tab-${tab.id}`}
+              onClick={() => setReviewTab(tab.id)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                reviewTab === tab.id
+                  ? 'border-pcc-action bg-pcc-action text-white'
+                  : 'border-pcc-line bg-pcc-surface text-pcc-ink hover:border-pcc-action/50 dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
 
-        <SyncReviewSection
-          project={project}
-          sectionCount={sections.length}
-          aiConfigured={aiConfigured}
-          syncFreshness={syncFreshness}
-          syncDirection={syncDirection}
-          setSyncDirection={setSyncDirection}
-          syncSegmentIndex={safeSyncSegmentIndex}
-          setSyncSegmentIndex={setSyncSegmentIndex}
-          syncSegmentCount={syncPlan.segments.length}
-          syncCoverageSummary={syncPlan.coverage.summary}
-          syncBudget={syncBudget}
-          syncBusy={syncBusy}
-          syncError={syncError}
-          setSyncError={setSyncError}
-          syncMessage={syncMessage}
-          setSyncMessage={setSyncMessage}
-          syncResult={syncResult}
-          onRunSyncAnalysis={runSyncAnalysis}
-          onCancelSyncAnalysis={() => {
-            syncControllerRef.current?.abort();
-            syncControllerRef.current = null;
-            setSyncBusy(false);
-            setSyncMessage('Sync analysis cancelled by user.');
-          }}
-          onApplyModelSyncProposal={onApplyModelSyncProposal}
-          onApplyManuscriptSyncPatch={onApplyManuscriptSyncPatch}
-        />
+        {reviewTab === 'diagnostics' && (
+          <DiagnosticsSection
+            project={project}
+            sections={sections}
+            readiness={readiness}
+            issues={issues}
+            aiConfigured={aiConfigured}
+            diagScope={diagScope}
+            setDiagScope={setDiagScope}
+            diagTargetId={diagTargetId}
+            setDiagTargetId={setDiagTargetId}
+            diagSegmentIndex={safeDiagSegmentIndex}
+            setDiagSegmentIndex={setDiagSegmentIndex}
+            diagSegmentCount={diagPlan.segments.length}
+            diagCoverageSummary={diagPlan.coverage.summary}
+            diagOmittedCount={diagPlan.coverage.omittedSectionIds.length}
+            diagBusy={diagBusy}
+            diagBudget={diagBudget}
+            diagError={diagError}
+            diagMessage={diagMessage}
+            setDiagMessage={setDiagMessage}
+            onRunLocalDiagnostics={onRunLocalDiagnostics}
+            onResetDiagnosticScope={resetDiagnosticScope}
+            onRunSemanticDiagnostics={runSemanticDiagnostics}
+            onCancelSemanticDiagnostics={cancelSemanticDiagnostics}
+            dispositionFilter={dispositionFilter}
+            setDispositionFilter={setDispositionFilter}
+            fixError={fixError}
+            setFixError={setFixError}
+            fixStatusMessage={fixStatusMessage}
+            setFixStatusMessage={setFixStatusMessage}
+            fixPanelIssueId={fixPanelIssueId}
+            setFixPanelIssueId={setFixPanelIssueId}
+            fixAlternativesByIssue={fixAlternativesByIssue}
+            selectedFixIds={selectedFixIds}
+            setSelectedFixIds={setSelectedFixIds}
+            fixLoadingIds={fixLoadingIds}
+            reasons={reasons}
+            setReasons={setReasons}
+            onOpenFixesForIssue={openFixesForIssue}
+            onRequestAiFixesForIssue={requestAiFixesForIssue}
+            onApplyDiagnosticFix={onApplyDiagnosticFix}
+            isCurrentProjectVersion={(context) => isProposalReviewContextCurrent(currentProjectRef.current, context)}
+            onIssueDisposition={onIssueDisposition}
+            onNavigateTarget={onNavigateTarget}
+            onNavigateIssueTarget={navigateIssueTarget}
+            onInspectCitation={onInspectCitation}
+            onReturnToWriting={onReturnToWriting}
+            openHistory={openHistory}
+            checkpointedRunPanel={
+              <CheckpointedAnalysisPanel
+                project={project}
+                aiConfigured={aiConfigured}
+                runs={project.narrative?.analysisRuns ?? []}
+                onSaveRuns={onSaveAnalysisRuns}
+                onRunSemanticDiagnostics={onRunSemanticDiagnostics}
+              />
+            }
+          />
+        )}
 
-        {onUpdateAutomationPreferences && (
+        {reviewTab === 'sync' && (
+          <SyncReviewSection
+            project={project}
+            sectionCount={sections.length}
+            aiConfigured={aiConfigured}
+            syncFreshness={syncFreshness}
+            syncDirection={syncDirection}
+            setSyncDirection={setSyncDirection}
+            syncSegmentIndex={safeSyncSegmentIndex}
+            setSyncSegmentIndex={setSyncSegmentIndex}
+            syncSegmentCount={syncPlan.segments.length}
+            syncCoverageSummary={syncPlan.coverage.summary}
+            syncBudget={syncBudget}
+            syncBusy={syncBusy}
+            syncError={syncError}
+            setSyncError={setSyncError}
+            syncMessage={syncMessage}
+            setSyncMessage={setSyncMessage}
+            syncResult={syncResult}
+            onRunSyncAnalysis={runSyncAnalysis}
+            onCancelSyncAnalysis={() => {
+              syncControllerRef.current?.abort();
+              syncControllerRef.current = null;
+              setSyncBusy(false);
+              setSyncMessage('Sync analysis cancelled by user.');
+            }}
+            onApplyModelSyncProposal={onApplyModelSyncProposal}
+            onApplyManuscriptSyncPatch={onApplyManuscriptSyncPatch}
+          />
+        )}
+
+        {reviewTab === 'automation' && onUpdateAutomationPreferences && (
           <AutoAnalysisSettingsSection
             aiConfigured={aiConfigured}
             autoPrefs={autoPrefs}
@@ -604,15 +656,17 @@ export default function NarrativeReview({
           />
         )}
 
-        <EvidenceAuditSection
-          revision={project.revision}
-          sources={sources}
-          proposals={proposals}
-          claims={claims}
-          issuesCount={issues.length}
-          audit={audit}
-          exportReport={exportReport}
-        />
+        {reviewTab === 'audit' && (
+          <EvidenceAuditSection
+            revision={project.revision}
+            sources={sources}
+            proposals={proposals}
+            claims={claims}
+            issuesCount={issues.length}
+            audit={audit}
+            exportReport={exportReport}
+          />
+        )}
       </div>
     </main>
   );

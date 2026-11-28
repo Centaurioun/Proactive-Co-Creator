@@ -88,6 +88,11 @@ interface ContextualInspectorProps {
   onPreviewProjectJson: (rawJson: string) => Promise<CreativeProject>;
   onImportProjectJson: (rawJson: string) => Promise<{ ok: boolean; error?: string }>;
   isLoading: boolean;
+  allowedSectionIds?: ReadonlySet<string>;
+  allowedEntityIds?: ReadonlySet<string>;
+  allowedRelationships?: Relationship[];
+  onOpenFullMindMap?: () => void;
+  onOpenFullTimeline?: () => void;
 }
 
 function isConsistencyFixPreviewStale(
@@ -159,8 +164,14 @@ const ContextualInspector: React.FC<ContextualInspectorProps> = (props) => {
   );
 
   const objectEntities = useMemo(
-    () => snapshot.entities.filter((e) => !isSceneEntityName(e.name) && e.category !== 'scene'),
-    [snapshot.entities]
+    () =>
+      snapshot.entities.filter(
+        (e) =>
+          !isSceneEntityName(e.name) &&
+          e.category !== 'scene' &&
+          (!props.allowedEntityIds || (e.id ? props.allowedEntityIds.has(e.id) : true))
+      ),
+    [snapshot.entities, props.allowedEntityIds]
   );
 
   const tabs: ReadonlyArray<readonly [RightPanelTab, string]> = [
@@ -276,6 +287,11 @@ const ContextualInspector: React.FC<ContextualInspectorProps> = (props) => {
         onCreateNewProject={props.onCreateNewProject}
         onDeleteProject={props.onDeleteProject}
         onRestoreRevision={props.onRestoreRevision}
+        allowedSectionIds={props.allowedSectionIds}
+        allowedEntityIds={props.allowedEntityIds}
+        allowedRelationships={props.allowedRelationships}
+        onOpenFullMindMap={props.onOpenFullMindMap}
+        onOpenFullTimeline={props.onOpenFullTimeline}
       />
     </aside>
   );
