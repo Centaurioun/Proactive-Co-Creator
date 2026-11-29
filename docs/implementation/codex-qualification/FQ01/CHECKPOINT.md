@@ -1,32 +1,48 @@
 # FQ01 Checkpoint
 
-- **Status:** R1 IMPLEMENTATION AND LOCAL QUALIFICATION COMPLETE; NO RELEASE APPROVAL
-- **Baseline:** `d96a80b571746a0116ba7ac6c07a1c67ffd8ffe6`
-- **Working branch:** `codex/fq01-baseline-stabilization`
-- **Runtime matrix:** Node `22.13.0`, `22.23.5`, `24.22.3`, and supplementary `26.12.1`
+- **Status:** FQ01-R2 implemented, verified, and independently accepted with documented limitations; local commit authorized
+- **Pinned source baseline:** `d96a80b571746a0116ba7ac6c07a1c67ffd8ffe6`
+- **Branch:** `codex/fq01-baseline-stabilization`
+- **R2 starting HEAD:** `536e5990461fad84df09401c2e05e38c7ed87279`
+- **R1 runtime matrix:** Node `22.13.0`, `22.23.5`, `24.22.3`, and supplementary `26.12.1`; macOS arm64, 672 tests at each runtime
+- **R2 verification environment:** Node `v26.12.1`, npm `11.20.0`, macOS arm64
 - **Updated:** 2026-11-29
-- **Code commit:** `15527cf`
+- **R2 code commit:** `3d296e1` (`3d296e1729ce09732c298ad5a3e0b65fb4dbeb3d`)
 - **Report:** [REPORT.md](REPORT.md)
-- **CodeScene register:** [../CODESCENE-REMEDIATION.md](../CODESCENE-REMEDIATION.md); reported analysis SHA and several frequency metrics unavailable
+- **Findings:** [FINDINGS.md](FINDINGS.md)
+- **CodeScene register:** [../CODESCENE-REMEDIATION.md](../CODESCENE-REMEDIATION.md)
 
-## Completed
+## R2 changes
 
-- Created the isolated FQ01 worktree at `/Users/yusuf/Repos/Proactive-Co-Creator-FQ01`; the owner checkout remains untouched. The generated, untracked `graft/` directory was preserved and excluded from commits.
-- Repaired the clean-install lockfile failure; preserved all package versions and manifest declarations.
-- Fixed Story Development segment editing, preview contracts, multi-section E3 staging safety, and current-schema type mismatches. Final strict typecheck reports zero diagnostics; compiler gates and strict schemas remain enabled.
-- Added regressions for empty/partial previews, exact E3 section targets, stale revision rejection, hard Creative Locks, failed durable save non-mutation, and successful saved-session reload through fake IndexedDB.
-- Corrected Reader Mode cutoff filtering, reconciliation fields, and strict-schema restore/count mismatches; added the targeted Reader Mode adversarial regression.
-- Updated the browser smoke's M6 selectors and store-specific read-error instrumentation. Final Chromium E2E-A–I run passed, with zero page or console errors and no provider inference request.
-- Clean installs, typecheck, 672/672 tests, lint, and production build passed on Node 22.13.0, Node 22.23.5, Node 24.22.3, and supplementary Node 26.12.1. The npm 11 install-script notice on Node 24/26 is recorded in `REPORT.md`.
-- Documented Story Lab initialization from current source. The final browser run did not create a Story Lab sandbox.
-- Added the Architect-requested CodeScene remediation register, keeping unverified historical metrics and routing candidates explicitly qualified.
+- The proposal builder rejects foreign-project sessions and any session whose `baseRevision` differs from the current project revision. It also checks the persisted first-scope section digest when present; it does not mint a current proposal base for stale draft text.
+- The builder rejects missing or out-of-scope targets, duplicate section targets, duplicate or invalid saved segment indices, and selected segment indices that are missing or repeated. It no longer silently skips unresolved targets in Stage All. The original saved plan remains unmodified.
+- The Story Development UI disables staging for stale/foreign sessions and displays a revalidation message; prose remains readable/editable. Recovery is manual: review the current manuscript, create a fresh session, and manually carry over/copy prose. There is no automatic transfer or rebase.
+- Source digest coverage is limited to the first scoped section and may be absent in legacy sessions; these rely on `baseRevision`. Same-revision changes outside that digest and persisted target reassignment within a broad scope lack per-target provenance. The Project Architect accepted these documented limitations for FQ01 closeout; track for FQ02/FQ03.
+- Multi-section undivided prose remains fail-closed. Per-section split and exact anchor mapping are deferred to FQ03.
+- Report corrections: previous R1 patch inventory was 15 non-documentation paths and five documentation paths; Node 26 is in `engines` but supplementary to explicit CI; the lockfile drops an optional MCP SDK peer subtree with no required source consumer; E2E-F is scoped to canonical `projects` writes, not all IndexedDB writes.
 
-## Remaining limits
+## R2 verification
 
-- Story Development's saved-session reload uses the repository's `FakeIndexedDB` helper; browser UI reload of a Story Development session remains unverified.
-- Story Lab initialization was source-reviewed and documented, but not given a new browser creation journey in R1.
-- Clean install qualification ran on macOS arm64 only; other operating systems remain untested.
-- npm 11's install-script allow-list notice appeared for three packages under Node 24/26; no allow-list exception was approved.
-- Existing large-chunk production build warnings remain.
+- TDD red: before the guard, a saved session at revision N built a new proposal from a project at N+1.
+- `npx tsx --test tests/wp04StoryDevQaReview.test.ts`: 9/9 PASS.
+- `npm run typecheck`: PASS, zero diagnostics.
+- `npm run lint`: PASS.
+- `npm test`: 673/673 PASS, 49 suites.
+- `npm run build`: PASS, with existing large-chunk warnings.
+- `bash scripts/e2e-browser-smoke.sh`: E2E-A–I PASS, zero page/console errors and no blocked provider/inference requests. Run 2026-11-29 17:39:25–17:39:46 UTC.
+- Story Development reload remains synthetic `FakeIndexedDB`; browser UI reload is unverified. Linux/Ubuntu CI remains unverified. R1's full Node matrix was not repeated because R2 changed neither dependencies nor runtime requirements.
 
-The IA-13 404 did not reproduce in focused or full tests. The final suite passed 672/672. No provider call, paid operation, push, merge, deployment, or release approval occurred.
+## R2 change inventory and local state
+
+- Starting patch review: 20 paths, 15 non-documentation and five documentation paths (`+1,535 / -813`).
+- R2 adds work in `components/workspace/StoryDevelopmentWorkspace.tsx`, `lib/narrative/development/storyDevelopmentEngine.ts`, and `tests/wp04StoryDevQaReview.test.ts`, plus FQ01 report/findings/checkpoint documentation only.
+- The existing owner checkout remains untouched. The `graft/` directory remains untracked and untouched.
+- No push, merge, deployment, release, or FQ02 work has occurred.
+
+## Independent review disposition
+
+- The Project Architect directly inspected the R2 source diff and updated documents.
+- Disposition: **ACCEPTED WITH DOCUMENTED LIMITATIONS. R2 authorized for local commit.**
+- Accepted limits: incomplete multi-target/legacy digest coverage; per-target provenance deferred to FQ02/FQ03; manual stale-draft recovery; no automatic draft transfer or rebase.
+- The reviewer confirmed the six-file incremental patch is within the R2 boundary and found no unrelated application, dependency, CI, storage, or provider changes.
+- R2 code commit: `3d296e1729ce09732c298ad5a3e0b65fb4dbeb3d`; documentation closeout is committed separately.

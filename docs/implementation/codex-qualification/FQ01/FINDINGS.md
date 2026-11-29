@@ -18,10 +18,10 @@
 
 ### FQ01-03 — Multi-section expansion could replace only the first section
 
-- **Priority:** P0
+- **Priority:** P1 containment; deferred functionality tracked separately
 - **Reproduction:** A whole-story segment contains one undivided prose block, while the old staging path selected `sectionIds[0]` and replaced only that section with all segment text.
 - **Affected file:** `lib/narrative/development/storyDevelopmentEngine.ts`
-- **Status:** Repaired in the initial FQ01 implementation. A segment can be staged only when it targets exactly one section; multiple independently drafted sections retain exact E3 targets. Tests cover the blocked combined draft and valid one-to-one section mapping.
+- **Status:** Safely contained in FQ01 R1: a segment stages only with one section target and independently drafted sections preserve exact E3 targets. The engine deliberately fails closed for undivided prose spanning multiple sections. Exact editable per-section draft mapping is deferred FQ03; full multi-section expansion support is not complete.
 
 ### FQ01-04 — Strict typecheck failed at baseline
 
@@ -55,7 +55,35 @@
 - **Priority:** P1
 - **Reproduction:** The previous tests covered plan construction and unsafe multi-section staging but did not qualify the current schema's exact target preservation, stale revision blocking, Creative Lock enforcement, failed durable save, or reload of a saved session.
 - **Affected files:** `tests/wp04StoryDevQaReview.test.ts`
-- **Status:** Added exact per-section E3 assertions, stale revision and hard-lock blocks, failed-save canonical non-mutation, and a successful session save followed by fake IndexedDB reload after simulated process restart. A real browser UI save/reload path remains unverified.
+- **Status:** Synthetic durable-storage tests cover exact targets, stale proposal checks, Creative Locks, failed-save non-mutation and simulated session reload. A real browser UI session reload remains unverified. R2 separately closes stale saved-session staging and aggregate target-integrity gaps.
+
+### FQ01-R2-01 — Stale development sessions could acquire a fresh proposal base
+
+- **Priority:** P1
+- **Evidence:** Reproduced by a red regression before correction: a session at revision N could construct a proposal from the project at N+1.
+- **Affected files:** `lib/narrative/development/storyDevelopmentEngine.ts`, `components/workspace/StoryDevelopmentWorkspace.tsx`
+- **Status:** Builder requires matching project identity and base revision and checks the session's available source-section digest. It returns no proposal for stale or foreign sessions, retains the draft, and shows an explicit revalidation message.
+
+### FQ01-R2-02 — Aggregate staging could silently omit invalid targets
+
+- **Priority:** P1
+- **Evidence:** Source-confirmed silent skip for a missing section; covered by regression alongside duplicate section targets, duplicate/invalid segment identities, missing selected identities and out-of-scope targets.
+- **Affected files:** `lib/narrative/development/storyDevelopmentEngine.ts`, `tests/wp04StoryDevQaReview.test.ts`
+- **Status:** All requested aggregate targets must resolve uniquely and remain in session scope; otherwise staging fails closed and retains the saved text.
+
+### FQ01-R2-03 — Per-target source provenance is incomplete
+
+- **Priority:** P2, accepted limitation for FQ01 closeout
+- **Evidence:** The saved session digest is optional and covers only the first scoped section. A same-revision edit outside that anchor or a persisted segment target reassignment within a broad scope is not independently detected. Ordinary canonical project edits are blocked when `baseRevision` changes.
+- **Affected files:** `lib/narrative/development/storyDevelopmentEngine.ts`, `shared/narrativeIntelligenceTypes.ts`
+- **Status:** The Project Architect independently reviewed these cases and accepted them as documented limitations, tracked for FQ02/FQ03. The current UI has no segment-target reassignment control. Staging does not silently refresh revision or draft data. Older sessions without a digest rely on `baseRevision`.
+
+### FQ01-R2-04 — Stale-draft recovery requires author action
+
+- **Priority:** P2, accepted temporary containment
+- **Evidence:** The draft textarea remains readable and editable when staging is blocked; the status message explains the stale-session block.
+- **Affected file:** `components/workspace/StoryDevelopmentWorkspace.tsx`
+- **Status:** Recovery is manual: the author reviews the current manuscript, creates a fresh development session and manually carries over/copies prose for revalidation. No automatic transfer or rebase is implemented. Exact revalidation and per-section target mapping remain deferred.
 
 ## Recorded limitation
 
