@@ -57,6 +57,7 @@ interface SyncReviewSectionProps {
     expectedBaseRevision: number,
     expectedManuscriptVersionId?: string
   ) => Promise<{ ok: boolean; message: string }>;
+  checkpointedRunPanel?: React.ReactNode;
 }
 
 export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
@@ -81,6 +82,7 @@ export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
   onCancelSyncAnalysis,
   onApplyModelSyncProposal,
   onApplyManuscriptSyncPatch,
+  checkpointedRunPanel,
 }) => {
   const syncResultStale = Boolean(
     syncResult && !isProposalReviewContextCurrent(project, syncResult.context)
@@ -168,6 +170,8 @@ export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
       </div>
       {syncError && <AtelierAsyncBanner tone="danger" role="alert" phaseLabel={syncError} />}
       {syncMessage && <AtelierAsyncBanner tone="canon" phaseLabel={syncMessage} />}
+
+      {checkpointedRunPanel}
 
       {syncResult && (
         <div className="space-y-3 pt-2 text-xs">

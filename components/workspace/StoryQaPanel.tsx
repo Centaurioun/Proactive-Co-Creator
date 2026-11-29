@@ -40,6 +40,12 @@ interface StoryQaPanelProps {
     suggestedDirection: string;
     citedSourceIds: string[];
   }) => void;
+  onTurnInsightIntoDevelop?: (payload: {
+    question: string;
+    answer: string;
+    suggestedDirection: string;
+    citedSourceIds: string[];
+  }) => void;
   onResetReaderBoundary?: () => void;
   onClose?: () => void;
 }
@@ -54,6 +60,7 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
   onJumpToSection,
   onInspectCitation,
   onTurnInsightIntoStudioDraft,
+  onTurnInsightIntoDevelop,
   onResetReaderBoundary,
   onClose,
 }) => {
@@ -75,13 +82,19 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
   const qaAbortRef = useRef<AbortController | null>(null);
 
   // Abort any in-flight AI Q&A request and fence state if project revision, Reader boundary, or scope changes
+  const qaFenceKey = `${project.id}-${project.revision}-${effectiveProjection.scopedDigestKey}-${scopeKind}-${scopeTargetId}`;
+  const [prevQaFenceKey, setPrevQaFenceKey] = useState(qaFenceKey);
+  if (prevQaFenceKey !== qaFenceKey) {
+    setPrevQaFenceKey(qaFenceKey);
+    setLoadingMode(null);
+    setErrorMsg(null);
+  }
+
   useEffect(() => {
     if (qaAbortRef.current) {
       qaAbortRef.current.abort();
       qaAbortRef.current = null;
     }
-    setLoadingMode(null);
-    setErrorMsg(null);
   }, [
     project.id,
     project.revision,
@@ -437,25 +450,46 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
               </div>
             )}
 
-            {onTurnInsightIntoStudioDraft && (
-              <button
-                type="button"
-                data-testid="story-qa-turn-into-studio-btn"
-                onClick={() =>
-                  onTurnInsightIntoStudioDraft({
-                    question: activeEntry.question,
-                    answer: activeEntry.answerSummary,
-                    suggestedDirection:
-                      activeEntry.suggestedStudioDirection ||
-                      `Explore follow-up for "${activeEntry.question.slice(0, 60)}"`,
-                    citedSourceIds: activeEntry.evidencePacket.map((i) => i.sourceId),
-                  })
-                }
-                className="w-full rounded-lg border border-pcc-action/45 bg-pcc-action/10 px-3 py-2 text-left text-xs font-semibold text-pcc-action hover:bg-pcc-action/15 dark:border-pcc-dark-action/45 dark:bg-pcc-dark-action/15 dark:text-pcc-dark-action"
-              >
-                Turn Answer into Studio Draft →
-              </button>
-            )}
+            <div className="flex flex-col gap-1.5 sm:flex-row">
+              {onTurnInsightIntoStudioDraft && (
+                <button
+                  type="button"
+                  data-testid="story-qa-turn-into-studio-btn"
+                  onClick={() =>
+                    onTurnInsightIntoStudioDraft({
+                      question: activeEntry.question,
+                      answer: activeEntry.answerSummary,
+                      suggestedDirection:
+                        activeEntry.suggestedStudioDirection ||
+                        `Explore follow-up for "${activeEntry.question.slice(0, 60)}"`,
+                      citedSourceIds: activeEntry.evidencePacket.map((i) => i.sourceId),
+                    })
+                  }
+                  className="flex-1 rounded-lg border border-pcc-action/45 bg-pcc-action/10 px-3 py-2 text-left text-xs font-semibold text-pcc-action hover:bg-pcc-action/15 dark:border-pcc-dark-action/45 dark:bg-pcc-dark-action/15 dark:text-pcc-dark-action"
+                >
+                  Turn into Studio Draft →
+                </button>
+              )}
+              {onTurnInsightIntoDevelop && (
+                <button
+                  type="button"
+                  data-testid="story-qa-turn-into-develop-btn"
+                  onClick={() =>
+                    onTurnInsightIntoDevelop({
+                      question: activeEntry.question,
+                      answer: activeEntry.answerSummary,
+                      suggestedDirection:
+                        activeEntry.suggestedStudioDirection ||
+                        `Develop scene addressing "${activeEntry.question.slice(0, 60)}"`,
+                      citedSourceIds: activeEntry.evidencePacket.map((i) => i.sourceId),
+                    })
+                  }
+                  className="flex-1 rounded-lg border border-pcc-line bg-pcc-surface px-3 py-2 text-left text-xs font-semibold text-pcc-ink hover:bg-pcc-canvas dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-canvas"
+                >
+                  Develop in Manuscript →
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Grounded Citations */}

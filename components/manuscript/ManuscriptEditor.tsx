@@ -98,6 +98,7 @@ interface Props {
     query: string,
     selection?: { sectionId: string; startOffset: number; endOffset: number; excerpt: string }
   ) => void;
+  onOpenReview?: (sectionId?: string) => void;
   permittedSectionsForInsights?: ManuscriptSection[];
   onSaveWritingMotifs?: (motifs: import('../../shared/narrativeTypes').WritingMotifRecord[]) => void;
   prosePreference?: import('../../lib/workspacePreference').ProseTypographyPreference;
@@ -151,6 +152,7 @@ export default function ManuscriptEditor({
   onExplorePassageInStudio,
   onOpenStoryDevelopment,
   onAskQaAboutPassage,
+  onOpenReview,
   permittedSectionsForInsights,
   onSaveWritingMotifs,
   prosePreference,
@@ -521,6 +523,8 @@ export default function ManuscriptEditor({
               onSaveMarginNotes={onSaveMarginNotes}
               onExplorePassageInStudio={onExplorePassageInStudio}
               onAskQaAboutPassage={onAskQaAboutPassage}
+              onOpenStoryDevelopment={onOpenStoryDevelopment}
+              onOpenReview={onOpenReview}
               onTogglePreview={() => {
                 if (shouldBlockActionDuringComposition(composingRef.current || isComposing)) return;
                 scheduleRestore(previewSection);

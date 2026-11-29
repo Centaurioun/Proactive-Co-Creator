@@ -657,6 +657,17 @@ export default function NarrativeReview({
             }}
             onApplyModelSyncProposal={onApplyModelSyncProposal}
             onApplyManuscriptSyncPatch={onApplyManuscriptSyncPatch}
+            checkpointedRunPanel={
+              <CheckpointedAnalysisPanel
+                project={project}
+                aiConfigured={aiConfigured}
+                runs={project.narrative?.analysisRuns ?? []}
+                onSaveRuns={onSaveAnalysisRuns}
+                onRunSemanticDiagnostics={onRunSemanticDiagnostics}
+                onRecordSyncCheckpoint={onRecordSyncCheckpoint}
+                onReviewUnifiedProposal={onReviewUnifiedProposal}
+              />
+            }
           />
         )}
 

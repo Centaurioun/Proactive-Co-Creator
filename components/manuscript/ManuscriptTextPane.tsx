@@ -30,6 +30,11 @@ interface ManuscriptTextPaneProps {
     initialGoal?: string;
   }) => void;
   onAskQaAboutPassage?: (query: string) => void;
+  onOpenStoryDevelopment?: (
+    sectionId?: string,
+    selection?: { sectionId: string; startOffset: number; endOffset: number; excerpt: string }
+  ) => void;
+  onOpenReview?: (sectionId?: string) => void;
   onTogglePreview: () => void;
   onSelectionChange: (start: number, end: number) => void;
   onScrollEditor: (editor: HTMLTextAreaElement) => void;
@@ -54,6 +59,8 @@ const ManuscriptTextPane: React.FC<ManuscriptTextPaneProps> = ({
   onSaveMarginNotes,
   onExplorePassageInStudio,
   onAskQaAboutPassage,
+  onOpenStoryDevelopment,
+  onOpenReview,
   onTogglePreview,
   onSelectionChange,
   onScrollEditor,
@@ -98,6 +105,8 @@ const ManuscriptTextPane: React.FC<ManuscriptTextPaneProps> = ({
               onSaveMarginNotes={(notes) => onSaveMarginNotes?.(notes)}
               onExplorePassageInStudio={onExplorePassageInStudio}
               onAskQaAboutPassage={onAskQaAboutPassage}
+              onOpenStoryDevelopment={onOpenStoryDevelopment}
+              onOpenReview={onOpenReview}
             />
           </div>
         ) : (

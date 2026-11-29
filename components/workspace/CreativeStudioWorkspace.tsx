@@ -241,6 +241,22 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [briefModalOpen, setBriefModalOpen] = useState(false);
 
+  // Concept Preview interactive editing and manuscript adoption state
+  const [editingConceptPreview, setEditingConceptPreview] = useState(false);
+  const [conceptPreviewDraft, setConceptPreviewDraft] = useState<{
+    title: string;
+    summary: string;
+    craftNote: string;
+    unresolvedQuestions: string;
+    targetSectionId: string;
+  }>({
+    title: '',
+    summary: '',
+    craftNote: '',
+    unresolvedQuestions: '',
+    targetSectionId: '',
+  });
+
   useEffect(() => {
     if (!briefModalOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -724,21 +740,109 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
     setStatusNotice('Synthesized live Concept Preview from current session state.');
   };
 
-  const handleTurnConceptIntoProposal = () => {
+  const handleStartEditConcept = () => {
+    if (!currentSession) return;
+    const preview =
+      currentSession.conceptPreview ?? synthesizeConceptPreviewFromSession(currentSession);
+    setConceptPreviewDraft({
+      title: preview.title,
+      summary: preview.summary,
+      craftNote: preview.craftNote ?? '',
+      unresolvedQuestions: preview.unresolvedQuestions.join('\n'),
+      targetSectionId: currentSession.scope.sectionIds[0] ?? sections[0]?.id ?? '',
+    });
+    setEditingConceptPreview(true);
+  };
+
+  const handleSaveConceptDraft = () => {
+    if (!currentSession) return;
+    const base =
+      currentSession.conceptPreview ?? synthesizeConceptPreviewFromSession(currentSession);
+    const updated = {
+      ...base,
+      title: conceptPreviewDraft.title.trim() || base.title,
+      summary: conceptPreviewDraft.summary.trim() || base.summary,
+      craftNote: conceptPreviewDraft.craftNote.trim() || undefined,
+      unresolvedQuestions: conceptPreviewDraft.unresolvedQuestions
+        .split('\n')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      updatedAt: new Date().toISOString(),
+    };
+    updateSessionRecord({
+      ...currentSession,
+      conceptPreview: updated,
+      updatedAt: new Date().toISOString(),
+    });
+    setEditingConceptPreview(false);
+    setStatusNotice('Updated Concept Preview details.');
+  };
+
+  const handleTurnConceptIntoProposal = (targetSectionIdOverride?: string) => {
     if (!currentSession) return;
     const concept =
       currentSession.conceptPreview ?? synthesizeConceptPreviewFromSession(currentSession);
+    const targetSectionId =
+      targetSectionIdOverride ??
+      (conceptPreviewDraft.targetSectionId ||
+        currentSession.scope.sectionIds[0] ||
+        sections[0]?.id);
+    const targetSec = sections.find((s) => s.id === targetSectionId);
+
     const { session: nextSession, card } = createCreativeIdeaCard(project, currentSession, {
       title: concept.title,
       summary: concept.summary,
       rationale: 'Converted from Guided Exploration Concept Preview.',
       possibleConsequences: concept.possibleConnections,
       craftNote: concept.craftNote,
+      patchBlueprint: targetSec
+        ? {
+            targetSectionId: targetSec.id,
+            targetSectionTitle: targetSec.title.trim() || 'Untitled Scene',
+            proposedProse: concept.summary,
+            operationMode: 'append-section',
+          }
+        : undefined,
     });
     const nextIdeas = [card, ...allIdeas];
     updateSessionRecord(nextSession, nextIdeas);
     const proposal = buildUnifiedProposalFromIdeaCard(project, nextSession, card);
     onReviewUnifiedProposal(proposal);
+  };
+
+  const handleAdoptConceptDirectlyIntoManuscript = (targetSecId?: string) => {
+    if (!currentSession) return;
+    const concept =
+      currentSession.conceptPreview ?? synthesizeConceptPreviewFromSession(currentSession);
+    const secId =
+      targetSecId ||
+      conceptPreviewDraft.targetSectionId ||
+      currentSession.scope.sectionIds[0] ||
+      sections[0]?.id;
+    const targetSec = sections.find((s) => s.id === secId);
+
+    const { session: nextSession, card } = createCreativeIdeaCard(project, currentSession, {
+      title: concept.title,
+      summary: concept.summary,
+      rationale: `Adopted from Guided Exploration Concept Preview into manuscript scene "${targetSec?.title || 'Manuscript'}".`,
+      possibleConsequences: concept.possibleConnections,
+      craftNote: concept.craftNote,
+      patchBlueprint: targetSec
+        ? {
+            targetSectionId: targetSec.id,
+            targetSectionTitle: targetSec.title.trim() || 'Untitled Scene',
+            proposedProse: concept.summary,
+            operationMode: 'append-section',
+          }
+        : undefined,
+    });
+    const nextIdeas = [card, ...allIdeas];
+    updateSessionRecord(nextSession, nextIdeas);
+    const proposal = buildUnifiedProposalFromIdeaCard(project, nextSession, card);
+    onReviewUnifiedProposal(proposal);
+    setStatusNotice(
+      `Staged Concept into manuscript proposal for "${targetSec?.title || 'Scene'}". Review and apply in E3.`
+    );
   };
 
   const knownCanonFacts = useMemo(
@@ -1669,31 +1773,197 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                   {currentSession.conceptPreview && (
                     <div
                       data-testid="concept-preview-card"
-                      className="pcc-canon-surface rounded-xl p-4 space-y-2.5 text-xs shadow-xs"
+                      className="pcc-canon-surface rounded-xl p-4 space-y-3 text-xs shadow-xs"
                     >
-                      <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
-                        Synthesized Concept Preview (Non-Canonical)
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
+                          Synthesized Concept Preview (Non-Canonical)
+                        </div>
+                        <button
+                          type="button"
+                          data-testid="edit-concept-preview-btn"
+                          onClick={() => {
+                            if (editingConceptPreview) {
+                              setEditingConceptPreview(false);
+                            } else {
+                              handleStartEditConcept();
+                            }
+                          }}
+                          className="rounded border border-pcc-line px-2 py-0.5 text-[11px] font-semibold text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-line dark:text-pcc-dark-ink"
+                        >
+                          {editingConceptPreview ? 'Close Editor' : 'Edit Concept Details'}
+                        </button>
                       </div>
-                      <h4 className="text-sm font-bold">
-                        {currentSession.conceptPreview.title}
-                      </h4>
-                      <p className="leading-relaxed">
-                        {currentSession.conceptPreview.summary}
-                      </p>
-                      {currentSession.conceptPreview.unresolvedQuestions.length > 0 && (
-                        <div className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
-                          <strong>Open Mysteries:</strong>{' '}
-                          {currentSession.conceptPreview.unresolvedQuestions.join(' | ')}
+
+                      {editingConceptPreview ? (
+                        <div className="space-y-2 rounded-lg border border-pcc-line bg-pcc-canvas p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+                          <label className="block space-y-1">
+                            <span className="font-semibold text-pcc-secondary dark:text-pcc-dark-secondary">Concept Title</span>
+                            <input
+                              type="text"
+                              data-testid="concept-preview-title-input"
+                              value={conceptPreviewDraft.title}
+                              onChange={(e) =>
+                                setConceptPreviewDraft((p) => ({ ...p, title: e.target.value }))
+                              }
+                              className={`${ATELIER_INPUT} w-full text-xs font-semibold`}
+                            />
+                          </label>
+
+                          <label className="block space-y-1">
+                            <span className="font-semibold text-pcc-secondary dark:text-pcc-dark-secondary">Concept Summary / Proposed Prose</span>
+                            <textarea
+                              data-testid="concept-preview-summary-input"
+                              rows={4}
+                              value={conceptPreviewDraft.summary}
+                              onChange={(e) =>
+                                setConceptPreviewDraft((p) => ({ ...p, summary: e.target.value }))
+                              }
+                              className={`${ATELIER_INPUT} w-full text-xs leading-relaxed`}
+                            />
+                          </label>
+
+                          <label className="block space-y-1">
+                            <span className="font-semibold text-pcc-secondary dark:text-pcc-dark-secondary">Craft / Subtext Note</span>
+                            <input
+                              type="text"
+                              data-testid="concept-preview-craft-note-input"
+                              value={conceptPreviewDraft.craftNote}
+                              placeholder="Key dramatic subtext, tension or pacing notes…"
+                              onChange={(e) =>
+                                setConceptPreviewDraft((p) => ({ ...p, craftNote: e.target.value }))
+                              }
+                              className={`${ATELIER_INPUT} w-full text-xs`}
+                            />
+                          </label>
+
+                          <label className="block space-y-1">
+                            <span className="font-semibold text-pcc-secondary dark:text-pcc-dark-secondary">Open Mysteries / Questions (one per line)</span>
+                            <textarea
+                              data-testid="concept-preview-questions-input"
+                              rows={2}
+                              value={conceptPreviewDraft.unresolvedQuestions}
+                              placeholder="Unresolved mysteries or dramatic questions…"
+                              onChange={(e) =>
+                                setConceptPreviewDraft((p) => ({
+                                  ...p,
+                                  unresolvedQuestions: e.target.value,
+                                }))
+                              }
+                              className={`${ATELIER_INPUT} w-full text-xs`}
+                            />
+                          </label>
+
+                          <label className="block space-y-1">
+                            <span className="font-semibold text-pcc-secondary dark:text-pcc-dark-secondary">Target Manuscript Scene for Adoption</span>
+                            <select
+                              data-testid="concept-preview-target-scene-select"
+                              value={conceptPreviewDraft.targetSectionId}
+                              onChange={(e) =>
+                                setConceptPreviewDraft((p) => ({
+                                  ...p,
+                                  targetSectionId: e.target.value,
+                                }))
+                              }
+                              className={`${ATELIER_SELECT} w-full text-xs`}
+                            >
+                              <option value="">Select scene to adopt into…</option>
+                              {sections.map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.title || s.kind}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            <button
+                              type="button"
+                              data-testid="save-concept-preview-btn"
+                              onClick={handleSaveConceptDraft}
+                              className={ATELIER_BTN_PRIMARY}
+                            >
+                              Save Concept Edits
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingConceptPreview(false)}
+                              className={ATELIER_BTN_SECONDARY}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <h4 className="text-sm font-bold text-pcc-ink dark:text-pcc-dark-ink">
+                            {currentSession.conceptPreview.title}
+                          </h4>
+                          <p className="leading-relaxed text-pcc-ink dark:text-pcc-dark-ink">
+                            {currentSession.conceptPreview.summary}
+                          </p>
+                          {currentSession.conceptPreview.craftNote && (
+                            <p className="rounded border border-pcc-line/70 bg-pcc-mat/40 p-2 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
+                              <strong>Craft Note:</strong> {currentSession.conceptPreview.craftNote}
+                            </p>
+                          )}
+                          {currentSession.conceptPreview.unresolvedQuestions.length > 0 && (
+                            <div className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
+                              <strong>Open Mysteries:</strong>{' '}
+                              {currentSession.conceptPreview.unresolvedQuestions.join(' | ')}
+                            </div>
+                          )}
+                          {sections.length > 0 && (
+                            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                              <span>
+                                Target Scene:{' '}
+                                <strong>
+                                  {sections.find(
+                                    (s) =>
+                                      s.id ===
+                                      (conceptPreviewDraft.targetSectionId ||
+                                        currentSession.scope.sectionIds[0] ||
+                                        sections[0]?.id)
+                                  )?.title || 'Manuscript Scene'}
+                                </strong>
+                              </span>
+                              {onJumpToSection && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const secId =
+                                      conceptPreviewDraft.targetSectionId ||
+                                      currentSession.scope.sectionIds[0] ||
+                                      sections[0]?.id;
+                                    if (secId) onJumpToSection(secId);
+                                  }}
+                                  className="underline text-pcc-action hover:opacity-80"
+                                >
+                                  Jump to Scene
+                                </button>
+                              )}
+                            </div>
+                          )}
+                          <div className="flex flex-col gap-1.5 pt-1 sm:flex-row">
+                            <button
+                              type="button"
+                              data-testid="concept-preview-to-e3-btn"
+                              onClick={() => handleTurnConceptIntoProposal()}
+                              className={`${ATELIER_BTN_PRIMARY} flex-1`}
+                            >
+                              Convert Concept &amp; Review in E3 →
+                            </button>
+                            <button
+                              type="button"
+                              data-testid="concept-preview-adopt-manuscript-btn"
+                              onClick={() => handleAdoptConceptDirectlyIntoManuscript()}
+                              className={`${ATELIER_BTN_SECONDARY} flex-1`}
+                            >
+                              Adopt as Manuscript Draft (E3) →
+                            </button>
+                          </div>
                         </div>
                       )}
-                      <button
-                        type="button"
-                        data-testid="concept-preview-to-e3-btn"
-                        onClick={handleTurnConceptIntoProposal}
-                        className={`${ATELIER_BTN_PRIMARY} w-full`}
-                      >
-                        Convert Concept &amp; Review in E3 →
-                      </button>
                     </div>
                   )}
                 </div>

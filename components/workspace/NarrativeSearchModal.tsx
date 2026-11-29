@@ -106,14 +106,20 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
     readerProjection?.isReaderScoped && scope === 'immutable-source' ? 'all' : scope;
 
   // Fence and clear semantic query vectors / abort in-flight embedding requests when boundary or revision changes
+  const semanticFenceKey = `${project.id}-${project.revision}-${readerProjection?.scopedDigestKey ?? ''}-${effectiveMaxPresentationOrder ?? ''}`;
+  const [prevSemanticFenceKey, setPrevSemanticFenceKey] = useState(semanticFenceKey);
+  if (prevSemanticFenceKey !== semanticFenceKey) {
+    setPrevSemanticFenceKey(semanticFenceKey);
+    setQueryVectors([]);
+    setSemanticStatus(null);
+    setSemanticLoading(false);
+  }
+
   useEffect(() => {
     if (semanticAbortRef.current) {
       semanticAbortRef.current.abort();
       semanticAbortRef.current = null;
     }
-    setQueryVectors([]);
-    setSemanticStatus(null);
-    setSemanticLoading(false);
   }, [
     project.id,
     project.revision,

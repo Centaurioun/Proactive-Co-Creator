@@ -56,7 +56,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
     focusCitationAnchor ? 'citations' : initialFilterTab
   );
   const [selectedSectionId, setSelectedSectionId] = useState<string>(activeSectionId || '');
-  const [preferLiveReport, setPreferLiveReport] = useState<boolean>(true);
+  const [preferLiveReport, _setPreferLiveReport] = useState<boolean>(true);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);

@@ -463,30 +463,54 @@ export function prepareFullFidelityRestoreCopy(
         ...lock,
         projectId: remapPid(lock.projectId),
       })),
-      qaHistory: remappedNarrative.qaHistory?.map((entry) => ({
-        ...entry,
-        projectId: remapPid(entry.projectId),
-      })),
-      connectionHypotheses: remappedNarrative.connectionHypotheses?.map((ch) => ({
-        ...ch,
-        projectId: remapPid(ch.projectId),
-      })),
-      storySeeds: remappedNarrative.storySeeds?.map((ss) => ({
-        ...ss,
-        projectId: remapPid(ss.projectId),
-      })),
-      foreshadowingPlans: remappedNarrative.foreshadowingPlans?.map((fp) => ({
-        ...fp,
-        projectId: remapPid(fp.projectId),
-      })),
-      mysteryBoard: remappedNarrative.mysteryBoard?.map((mb) => ({
-        ...mb,
-        projectId: remapPid(mb.projectId),
-      })),
-      tensionAnnotations: remappedNarrative.tensionAnnotations?.map((ta) => ({
-        ...ta,
-        projectId: remapPid(ta.projectId),
-      })),
+      ...(remappedNarrative.qaHistory
+        ? {
+            qaHistory: remappedNarrative.qaHistory.map((entry) => ({
+              ...entry,
+              projectId: remapPid(entry.projectId),
+            })),
+          }
+        : {}),
+      ...(remappedNarrative.connectionHypotheses
+        ? {
+            connectionHypotheses: remappedNarrative.connectionHypotheses.map((ch) => ({
+              ...ch,
+              projectId: remapPid(ch.projectId),
+            })),
+          }
+        : {}),
+      ...(remappedNarrative.storySeeds
+        ? {
+            storySeeds: remappedNarrative.storySeeds.map((ss) => ({
+              ...ss,
+              projectId: remapPid(ss.projectId),
+            })),
+          }
+        : {}),
+      ...(remappedNarrative.foreshadowingPlans
+        ? {
+            foreshadowingPlans: remappedNarrative.foreshadowingPlans.map((fp) => ({
+              ...fp,
+              projectId: remapPid(fp.projectId),
+            })),
+          }
+        : {}),
+      ...(remappedNarrative.mysteryBoard
+        ? {
+            mysteryBoard: remappedNarrative.mysteryBoard.map((mb) => ({
+              ...mb,
+              projectId: remapPid(mb.projectId),
+            })),
+          }
+        : {}),
+      ...(remappedNarrative.tensionAnnotations
+        ? {
+            tensionAnnotations: remappedNarrative.tensionAnnotations.map((ta) => ({
+              ...ta,
+              projectId: remapPid(ta.projectId),
+            })),
+          }
+        : {}),
       ...(remappedNarrative.alternativeLineage
         ? {
             alternativeLineage: {
@@ -495,10 +519,6 @@ export function prepareFullFidelityRestoreCopy(
             },
           }
         : {}),
-      transferReceipts: remappedNarrative.transferReceipts?.map((tr) => ({
-        ...tr,
-        targetProjectId: remapPid(tr.targetProjectId),
-      })),
       audit: [
         ...remappedNarrative.audit,
         {

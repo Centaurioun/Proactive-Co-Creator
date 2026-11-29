@@ -25,6 +25,11 @@ interface SafeMarkdownReaderProps {
     initialGoal?: string;
   }) => void;
   onAskQaAboutPassage?: (query: string) => void;
+  onOpenStoryDevelopment?: (
+    sectionId?: string,
+    selection?: { sectionId: string; startOffset: number; endOffset: number; excerpt: string }
+  ) => void;
+  onOpenReview?: (sectionId?: string) => void;
 }
 
 type MarkdownBlock =
@@ -174,6 +179,8 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
   onSaveMarginNotes,
   onExplorePassageInStudio,
   onAskQaAboutPassage,
+  onOpenStoryDevelopment,
+  onOpenReview,
 }) => {
   const [selectedPassage, setSelectedPassage] = useState<{
     text: string;
@@ -425,6 +432,33 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
                 Ask Q&amp;A
               </button>
             )}
+            {selectedPassage && onOpenStoryDevelopment && (
+              <button
+                type="button"
+                data-testid="margin-develop-btn"
+                onClick={() =>
+                  onOpenStoryDevelopment(section.id, {
+                    sectionId: section.id,
+                    startOffset: selectedPassage.startOffset,
+                    endOffset: selectedPassage.endOffset,
+                    excerpt: selectedPassage.text,
+                  })
+                }
+                className={`${ATELIER_BTN_SECONDARY} px-2 py-1 text-[11px]`}
+              >
+                Develop
+              </button>
+            )}
+            {selectedPassage && onOpenReview && (
+              <button
+                type="button"
+                data-testid="margin-review-btn"
+                onClick={() => onOpenReview(section.id)}
+                className={`${ATELIER_BTN_SECONDARY} px-2 py-1 text-[11px]`}
+              >
+                Review
+              </button>
+            )}
           </div>
         </div>
 
@@ -479,6 +513,31 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
                         className="rounded border border-pcc-line px-2 py-0.5 text-[10px] font-semibold text-pcc-ink hover:bg-pcc-canvas dark:border-pcc-dark-line dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-canvas"
                       >
                         Send to Studio
+                      </button>
+                    )}
+                    {onOpenStoryDevelopment && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenStoryDevelopment(note.sectionId, {
+                            sectionId: note.sectionId,
+                            startOffset: note.startOffset,
+                            endOffset: note.endOffset,
+                            excerpt: note.quotedExcerpt || note.noteText,
+                          })
+                        }
+                        className="rounded border border-pcc-line px-2 py-0.5 text-[10px] text-pcc-ink hover:bg-pcc-canvas dark:border-pcc-dark-line dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-canvas"
+                      >
+                        Develop
+                      </button>
+                    )}
+                    {onOpenReview && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenReview(note.sectionId)}
+                        className="rounded border border-pcc-line px-2 py-0.5 text-[10px] text-pcc-ink hover:bg-pcc-canvas dark:border-pcc-dark-line dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-canvas"
+                      >
+                        Review
                       </button>
                     )}
                     {note.status === 'open' ? (

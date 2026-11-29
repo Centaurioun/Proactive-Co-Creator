@@ -134,7 +134,10 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
   const [connectionCustomDirection, setConnectionCustomDirection] = useState('');
   const [selectedConnectionIdsForCombine, setSelectedConnectionIdsForCombine] = useState<string[]>([]);
   const [showDismissedConnections, setShowDismissedConnections] = useState(false);
-  const savedConnections = project.narrative?.connectionHypotheses ?? [];
+  const savedConnections = useMemo(
+    () => project.narrative?.connectionHypotheses ?? [],
+    [project.narrative?.connectionHypotheses]
+  );
   const visibleConnections = useMemo(
     () =>
       showDismissedConnections
@@ -144,7 +147,10 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
   );
 
   // Story Seeds state
-  const savedSeeds = project.narrative?.storySeeds ?? [];
+  const savedSeeds = useMemo(
+    () => project.narrative?.storySeeds ?? [],
+    [project.narrative?.storySeeds]
+  );
   const [lastSeedCoverage, setLastSeedCoverage] = useState<string | null>(null);
   const [seedCustomFocus, setSeedCustomFocus] = useState('');
   const [showDismissedSeeds, setShowDismissedSeeds] = useState(false);
@@ -167,7 +173,10 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
     sections[Math.max(0, sections.length - 1)]?.id ?? ''
   );
   const [showDismissedForeshadowing, setShowDismissedForeshadowing] = useState(false);
-  const savedForeshadowing = project.narrative?.foreshadowingPlans ?? [];
+  const savedForeshadowing = useMemo(
+    () => project.narrative?.foreshadowingPlans ?? [],
+    [project.narrative?.foreshadowingPlans]
+  );
   const visibleForeshadowing = useMemo(
     () =>
       showDismissedForeshadowing

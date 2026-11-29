@@ -1531,6 +1531,24 @@ function App() {
     [handleSaveCreativeData, navigateWithFlush]
   );
 
+  const handleTurnQaInsightIntoDevelop = useCallback(
+    (payload: {
+      question: string;
+      answer: string;
+      suggestedDirection: string;
+      citedSourceIds: string[];
+    }) => {
+      const current = activeProjectRef.current;
+      const sections = manuscriptSections(current);
+      const citedSection = sections.find((s) => payload.citedSourceIds.includes(s.id));
+      if (citedSection) {
+        setFocusedSectionId(citedSection.id);
+      }
+      navigateWithFlush(() => setWorkspaceMode('develop'));
+    },
+    [navigateWithFlush]
+  );
+
   const rawResumeBreadcrumb = useMemo<WorkspaceResumeBreadcrumb | null>(
     () => readBrowserResumeBreadcrumb(activeProject.id),
     [activeProject.id]
@@ -1937,6 +1955,10 @@ function App() {
             if (secId) setFocusedSectionId(secId);
             setFocusedPassageSelection(selection ?? null);
             navigateWithFlush(() => setWorkspaceMode('develop'));
+          }}
+          onOpenReview={(secId) => {
+            if (secId) setFocusedSectionId(secId);
+            navigateWithFlush(() => setWorkspaceMode('review'));
           }}
           onAskQaAboutPassage={(query, selection) => {
             setQaInitialQuestion(query);
@@ -2750,6 +2772,7 @@ function App() {
                 }}
                 onInspectCitation={handleInspectCitation}
                 onTurnInsightIntoStudioDraft={handleTurnQaInsightIntoStudio}
+                onTurnInsightIntoDevelop={handleTurnQaInsightIntoDevelop}
                 onResetReaderBoundary={resetReaderBoundary}
                 onClose={() => setCompanionState((prev) => ({ ...prev, kind: 'none' }))}
               />

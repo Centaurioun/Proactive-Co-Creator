@@ -388,7 +388,7 @@ export function reconcileRunFindingsLocally(
           ? `character-belief (${first.holderKey})`
           : 'canon-fact';
       crossSegmentLinks.push(
-        `Cross-segment ${kindLabel} divergence on "${first.targetId}" [${first.propertyKey}] across segments #${Array.from(distinctSegs).map((s) => s + 1).join(', #')}: ${summary}.`
+        `Cross-segment claim/attribute divergence on "${first.targetId}" (${kindLabel} [${first.propertyKey}]) across segments #${Array.from(distinctSegs).map((s) => s + 1).join(', #')}: ${summary}.`
       );
     }
   }
