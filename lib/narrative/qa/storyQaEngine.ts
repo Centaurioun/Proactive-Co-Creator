@@ -6,6 +6,10 @@ import type {
 } from '../../../shared/narrativeTypes.ts';
 import type { StoryQaAskRequest, StoryQaAskResponse } from '../../../shared/narrativeAiSchemas.ts';
 import { requestGroundedStoryQa } from '../../../services/apiClient.ts';
+import {
+  assembleOperationContext,
+  transitionContextInspectorReportStage,
+} from '../context/contextAssembler.ts';
 import { computeDeterministicDigest } from '../memory/textNormalization.ts';
 import type { ReaderScopedProjection } from '../readerScope.ts';
 
@@ -100,23 +104,37 @@ export function buildPermittedQaEvidencePacket(params: {
   const candidates: Array<{ item: QaEvidencePacketItem; score: number }> = [];
   let scopeLabel = 'Permitted Manuscript & Canon';
 
-  // 1. Explicit selection scope
-  if (scopeKind === 'selection' && selectedExcerpt && projection.permittedSectionIds.has(selectedExcerpt.sectionId)) {
+  // 1. Explicit selection scope (validated & clamped against permitted section text and mid-scene Reader cutoff)
+  if (
+    scopeKind === 'selection' &&
+    selectedExcerpt &&
+    projection.permittedSectionIds.has(selectedExcerpt.sectionId)
+  ) {
     const sec = projection.permittedSections.find((s) => s.id === selectedExcerpt.sectionId);
-    scopeLabel = `Selection in ${sec?.title || selectedExcerpt.sectionId}`;
-    candidates.push({
-      item: {
-        sourceId: `sel_${selectedExcerpt.sectionId}_${selectedExcerpt.startOffset}`,
-        sourceKind: 'manuscript-section',
-        label: scopeLabel,
-        sectionId: selectedExcerpt.sectionId,
-        startOffset: selectedExcerpt.startOffset,
-        endOffset: selectedExcerpt.endOffset,
-        excerpt: selectedExcerpt.text.slice(0, 1400),
-        sectionDigest: sec ? computeDeterministicDigest(sec.text) : undefined,
-      },
-      score: 100,
-    });
+    if (sec && sec.text.length > 0) {
+      const clampedStart = Math.max(0, Math.min(sec.text.length, selectedExcerpt.startOffset));
+      const clampedEnd = Math.max(clampedStart, Math.min(sec.text.length, selectedExcerpt.endOffset));
+      // Only include if the selection starts strictly before the clamped permitted section boundary
+      if (clampedStart < sec.text.length && clampedEnd > clampedStart) {
+        const verifiedSlice = sec.text.slice(clampedStart, clampedEnd);
+        if (verifiedSlice.trim().length > 0) {
+          scopeLabel = `Selection in ${sec.title || selectedExcerpt.sectionId}`;
+          candidates.push({
+            item: {
+              sourceId: `sel_${selectedExcerpt.sectionId}_${clampedStart}`,
+              sourceKind: 'manuscript-section',
+              label: scopeLabel,
+              sectionId: selectedExcerpt.sectionId,
+              startOffset: clampedStart,
+              endOffset: clampedEnd,
+              excerpt: verifiedSlice.slice(0, 1400),
+              sectionDigest: computeDeterministicDigest(sec.text),
+            },
+            score: 100,
+          });
+        }
+      }
+    }
   }
 
   // 2. Permitted Manuscript Sections (already conservatively cut off by projection!)
@@ -364,6 +382,22 @@ export async function executeRemoteStoryQa(params: {
   signal?: AbortSignal;
 }): Promise<QaHistoryEntry> {
   const { project, question, packet, projection } = params;
+  const dispatchedBlocks = packet.items.slice(0, 25);
+  const dispatchedSectionIds = new Set(
+    dispatchedBlocks.map((b) => b.sectionId).filter((id): id is string => Boolean(id))
+  );
+  const maxPresentationOrder =
+    projection.isReaderScoped && projection.state.readerCutoffOrder !== null
+      ? Math.max(0, projection.state.readerCutoffOrder - 1)
+      : undefined;
+
+  const plannedReport = assembleOperationContext(project, {
+    operationIntent: 'story-qa',
+    queryHint: question,
+    maxPresentationOrder,
+    executionStage: 'planned',
+  });
+
   const payload: StoryQaAskRequest = {
     projectId: project.id,
     baseRevision: Math.max(1, project.revision ?? 1),
@@ -376,18 +410,30 @@ export async function executeRemoteStoryQa(params: {
       cutoffCharOffset: projection.state.readerCutoffCharOffset,
       worldTimeFilter: projection.isWorldTimeFiltered ? projection.state.worldTimeFilter : null,
     },
-    permittedContextBlocks: packet.items.slice(0, 25).map((item) => ({
+    permittedContextBlocks: dispatchedBlocks.map((item) => ({
       sourceId: item.sourceId,
       sourceKind: item.sourceKind,
       label: item.label,
       excerpt: item.excerpt.slice(0, 2000),
     })),
-    omittedCount: packet.omittedCount,
+    omittedCount: packet.omittedCount + Math.max(0, packet.items.length - dispatchedBlocks.length),
     language: params.language ?? 'en',
   };
 
+  const sentReport = transitionContextInspectorReportStage(
+    plannedReport,
+    'sent',
+    undefined,
+    dispatchedSectionIds.size > 0 ? { dispatchedSectionIds } : undefined
+  );
+
   // Never catch & mask remote errors (D-14).
   const response = await requestGroundedStoryQa(payload, params.signal);
+  transitionContextInspectorReportStage(
+    sentReport,
+    'completed',
+    response.usage?.inputTokens
+  );
   const verifiedClaims = validateQaResponseClaims(response, packet);
 
   return {
@@ -414,3 +460,4 @@ export async function executeRemoteStoryQa(params: {
     createdAt: new Date().toISOString(),
   };
 }
+

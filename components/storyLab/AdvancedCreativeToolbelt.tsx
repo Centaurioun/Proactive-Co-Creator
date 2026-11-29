@@ -5,7 +5,6 @@ import {
   Eye,
   GitMerge,
   KeyRound,
-  Layers,
   Link2,
   Plus,
   Search,
@@ -31,14 +30,30 @@ import {
   buildForeshadowingPlan,
   buildMysteryBoardSnapshot,
   buildThemeWeaverAnalysis,
+  combineConnectionHypotheses,
   computeNarrativeTensionMap,
   createMysteryBoardItem,
   discoverLocalConnections,
+  discoverRemoteAiConnections,
+  discoverRemoteAiStorySeeds,
+  generateRemoteAiCharacterPerspective,
+  generateRemoteAiCrossPollinationSeeds,
+  generateRemoteAiForeshadowingPlan,
+  generateRemoteAiMysteryItems,
+  generateRemoteAiThemeWeaverInsights,
   listSelectableStoryElements,
   scanLocalStorySeeds,
   setStorySeedStatus,
   stageForeshadowingPlanAsProposal,
+  stageMysteryBoardItemAsProposal,
+  stageStorySeedAsProposal,
+  updateConnectionHypothesisRecord,
+  updateForeshadowingPlanRecord,
+  updateMysteryBoardItem,
+  updateStorySeedRecord,
+  type CharacterPerspectiveAnalysis,
   type CrossPollinationSeed,
+  type ThemeWeaverInsight,
 } from '../../lib/narrative/creative/advancedCreativeTools';
 import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
 import { guardActionUnderReaderScope, type ReaderPerspectiveState } from '../../lib/narrative/readerScope';
@@ -96,6 +111,8 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
   onOpenStoryLabWithPremise,
 }) => {
   const [activeTab, setActiveTab] = useState<ToolbeltTab>('connections');
+  const [pendingAiTask, setPendingAiTask] = useState<string | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   // D-18 Author-only guard under Reader Mode
   const readerGuard = guardActionUnderReaderScope(
@@ -110,12 +127,34 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
     'causal',
     'temporal',
     'psychological',
+    'scientific',
+    'mystical',
+    'symbolic',
   ]);
+  const [connectionCustomDirection, setConnectionCustomDirection] = useState('');
+  const [selectedConnectionIdsForCombine, setSelectedConnectionIdsForCombine] = useState<string[]>([]);
+  const [showDismissedConnections, setShowDismissedConnections] = useState(false);
   const savedConnections = project.narrative?.connectionHypotheses ?? [];
+  const visibleConnections = useMemo(
+    () =>
+      showDismissedConnections
+        ? savedConnections
+        : savedConnections.filter((c) => c.status !== 'dismissed'),
+    [savedConnections, showDismissedConnections]
+  );
 
   // Story Seeds state
   const savedSeeds = project.narrative?.storySeeds ?? [];
   const [lastSeedCoverage, setLastSeedCoverage] = useState<string | null>(null);
+  const [seedCustomFocus, setSeedCustomFocus] = useState('');
+  const [showDismissedSeeds, setShowDismissedSeeds] = useState(false);
+  const visibleSeeds = useMemo(
+    () =>
+      showDismissedSeeds
+        ? savedSeeds
+        : savedSeeds.filter((s) => s.status !== 'dismissed'),
+    [savedSeeds, showDismissedSeeds]
+  );
 
   // Foreshadowing Architect state
   const sections = useMemo(() => manuscriptSections(project), [project]);
@@ -127,7 +166,15 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
   const [payoffSectionId, setPayoffSectionId] = useState(
     sections[Math.max(0, sections.length - 1)]?.id ?? ''
   );
+  const [showDismissedForeshadowing, setShowDismissedForeshadowing] = useState(false);
   const savedForeshadowing = project.narrative?.foreshadowingPlans ?? [];
+  const visibleForeshadowing = useMemo(
+    () =>
+      showDismissedForeshadowing
+        ? savedForeshadowing
+        : savedForeshadowing.filter((f) => f.status !== 'dismissed'),
+    [savedForeshadowing, showDismissedForeshadowing]
+  );
 
   // Mystery Builder state
   const mysterySnapshot = useMemo(() => buildMysteryBoardSnapshot(project), [project]);
@@ -147,23 +194,44 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
   const [selectedCharId, setSelectedCharId] = useState<string>(
     characterEntities[0]?.id ?? characterEntities[0]?.name ?? ''
   );
-  const perspectiveAnalysis = useMemo(
+  const [selectedCharTargetSectionId, setSelectedCharTargetSectionId] = useState<string>(
+    sections[0]?.id ?? ''
+  );
+  const [aiPerspectiveOverride, setAiPerspectiveOverride] =
+    useState<CharacterPerspectiveAnalysis | null>(null);
+  const localPerspectiveAnalysis = useMemo(
     () => (selectedCharId ? buildCharacterPerspectiveAnalysis(project, selectedCharId) : null),
     [project, selectedCharId]
   );
+  const perspectiveAnalysis =
+    aiPerspectiveOverride && aiPerspectiveOverride.entityId === localPerspectiveAnalysis?.entityId
+      ? aiPerspectiveOverride
+      : localPerspectiveAnalysis;
+
   const [xpolDomain, setXpolDomain] = useState<CrossPollinationSeed['domain']>('psychology');
-  const crossPollinationSeeds = useMemo(
+  const [xpolCustomFocus, setXpolCustomFocus] = useState('');
+  const [aiXpolSeeds, setAiXpolSeeds] = useState<CrossPollinationSeed[]>([]);
+  const localCrossPollinationSeeds = useMemo(
     () =>
       buildCrossPollinationSeeds(
         xpolDomain,
-        project.snapshot.storyBible.centralConflict?.value || project.name
+        xpolCustomFocus.trim() ||
+          project.snapshot.storyBible.centralConflict?.value ||
+          project.name
       ),
-    [xpolDomain, project.snapshot.storyBible.centralConflict?.value, project.name]
+    [xpolDomain, xpolCustomFocus, project.snapshot.storyBible.centralConflict?.value, project.name]
+  );
+  const crossPollinationSeeds = useMemo(
+    () => [...aiXpolSeeds.filter((s) => s.domain === xpolDomain), ...localCrossPollinationSeeds],
+    [aiXpolSeeds, xpolDomain, localCrossPollinationSeeds]
   );
 
   // Tension Map & Theme Weaver
   const tensionRows = useMemo(() => computeNarrativeTensionMap(project), [project]);
-  const themeInsights = useMemo(() => buildThemeWeaverAnalysis(project), [project]);
+  const localThemeInsights = useMemo(() => buildThemeWeaverAnalysis(project), [project]);
+  const [themeCustomFocus, setThemeCustomFocus] = useState('');
+  const [aiThemeInsights, setAiThemeInsights] = useState<ThemeWeaverInsight[] | null>(null);
+  const themeInsights = aiThemeInsights ?? localThemeInsights;
 
   if (!readerGuard.allowed) {
     return (
@@ -193,7 +261,7 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
 
   const toggleElement = (id: string) => {
     setSelectedElementIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id].slice(0, 6)
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id].slice(0, 12)
     );
   };
 
@@ -203,41 +271,133 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
     );
   };
 
-  const handleDiscoverConnections = () => {
+  const handleDiscoverLocalConnections = () => {
     if (selectedElementIds.length < 2) return;
-    const discovered = discoverLocalConnections(project, selectedElementIds, selectedCategories);
+    setAiError(null);
+    const discovered = discoverLocalConnections(
+      project,
+      selectedElementIds,
+      selectedCategories,
+      connectionCustomDirection
+    );
+    // Preserve all author connection hypotheses without silent truncation
     onSaveToolbeltData({
-      connectionHypotheses: [...discovered, ...savedConnections].slice(0, 30),
+      connectionHypotheses: [...discovered, ...savedConnections],
     });
   };
 
-  const handleRunSeedScan = () => {
+  const handleDiscoverRemoteAiConnections = async () => {
+    if (selectedElementIds.length < 2) return;
+    setAiError(null);
+    setPendingAiTask('connections');
+    try {
+      const discovered = await discoverRemoteAiConnections(
+        project,
+        selectedElementIds,
+        selectedCategories,
+        connectionCustomDirection
+      );
+      onSaveToolbeltData({
+        connectionHypotheses: [...discovered, ...savedConnections],
+      });
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : 'Live AI Connection Discovery failed (no local substitute fabricated).'
+      );
+    } finally {
+      setPendingAiTask(null);
+    }
+  };
+
+  const handleCombineSelectedConnections = () => {
+    const combined = combineConnectionHypotheses(savedConnections, selectedConnectionIdsForCombine);
+    if (!combined) return;
+    onSaveToolbeltData({
+      connectionHypotheses: [combined, ...savedConnections],
+    });
+    setSelectedConnectionIdsForCombine([]);
+  };
+
+  const handleRunLocalSeedScan = () => {
+    setAiError(null);
     const res = scanLocalStorySeeds(project);
     setLastSeedCoverage(res.coverageScope);
     const existingKeys = new Set(savedSeeds.map((s) => `${s.sectionId}::${s.detailLabel}`));
     const merged = [
       ...res.seeds.filter((s) => !existingKeys.has(`${s.sectionId}::${s.detailLabel}`)),
       ...savedSeeds,
-    ].slice(0, 40);
+    ];
+    // Preserve all story seeds without silent truncation
     onSaveToolbeltData({ storySeeds: merged });
   };
 
-  const handleCreateForeshadowPlan = () => {
+  const handleRunRemoteAiSeedScan = async () => {
+    setAiError(null);
+    setPendingAiTask('seeds');
+    try {
+      const res = await discoverRemoteAiStorySeeds(project, seedCustomFocus);
+      setLastSeedCoverage(res.coverageScope);
+      onSaveToolbeltData({
+        storySeeds: [...res.seeds, ...savedSeeds],
+      });
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : 'Live AI Story Seeds scan failed (no local substitute fabricated).'
+      );
+    } finally {
+      setPendingAiTask(null);
+    }
+  };
+
+  const handleCreateLocalForeshadowPlan = () => {
     if (!foreshadowAnchor.trim()) return;
+    setAiError(null);
     const plan = buildForeshadowingPlan(project, {
       direction: foreshadowDir,
       anchorLabel: foreshadowAnchor,
       setupSectionId: setupSectionId || undefined,
       payoffSectionId: payoffSectionId || undefined,
     });
+    // Preserve all foreshadowing plans without silent truncation
     onSaveToolbeltData({
-      foreshadowingPlans: [plan, ...savedForeshadowing].slice(0, 25),
+      foreshadowingPlans: [plan, ...savedForeshadowing],
     });
     setForeshadowAnchor('');
   };
 
+  const handleCreateRemoteAiForeshadowPlan = async () => {
+    if (!foreshadowAnchor.trim()) return;
+    setAiError(null);
+    setPendingAiTask('foreshadowing');
+    try {
+      const plan = await generateRemoteAiForeshadowingPlan(project, {
+        direction: foreshadowDir,
+        anchorLabel: foreshadowAnchor,
+        setupSectionId: setupSectionId || undefined,
+        payoffSectionId: payoffSectionId || undefined,
+      });
+      onSaveToolbeltData({
+        foreshadowingPlans: [plan, ...savedForeshadowing],
+      });
+      setForeshadowAnchor('');
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : 'Live AI Foreshadowing Architect failed (no local substitute fabricated).'
+      );
+    } finally {
+      setPendingAiTask(null);
+    }
+  };
+
   const handleAddMysteryItem = () => {
     if (!mysteryLabel.trim()) return;
+    setAiError(null);
     const item = createMysteryBoardItem({
       kind: mysteryKind,
       label: mysteryLabel,
@@ -250,6 +410,90 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
     setMysteryLabel('');
     setMysteryDetail('');
     setMysteryReveal('');
+  };
+
+  const handleGenerateRemoteAiMysteryItems = async () => {
+    setAiError(null);
+    setPendingAiTask('mystery');
+    try {
+      const generated = await generateRemoteAiMysteryItems(
+        project,
+        `${mysteryLabel} ${mysteryDetail}`.trim()
+      );
+      onSaveToolbeltData({
+        mysteryBoard: [...generated, ...mysterySnapshot.items],
+      });
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : 'Live AI Mystery Builder failed (no local substitute fabricated).'
+      );
+    } finally {
+      setPendingAiTask(null);
+    }
+  };
+
+  const handleGenerateRemoteAiCharacterPerspective = async () => {
+    if (!selectedCharId) return;
+    setAiError(null);
+    setPendingAiTask('perspective');
+    try {
+      const result = await generateRemoteAiCharacterPerspective(
+        project,
+        selectedCharId,
+        selectedCharTargetSectionId || undefined
+      );
+      setAiPerspectiveOverride(result);
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : 'Live AI Character Perspective synthesis failed (no local substitute fabricated).'
+      );
+    } finally {
+      setPendingAiTask(null);
+    }
+  };
+
+  const handleGenerateRemoteAiCrossPollination = async () => {
+    setAiError(null);
+    setPendingAiTask('xpol');
+    try {
+      const seeds = await generateRemoteAiCrossPollinationSeeds(
+        project,
+        xpolDomain,
+        xpolCustomFocus.trim() ||
+          project.snapshot.storyBible.centralConflict?.value ||
+          project.name
+      );
+      setAiXpolSeeds((prev) => [...seeds, ...prev]);
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : 'Live AI Cross-Pollination failed (no local substitute fabricated).'
+      );
+    } finally {
+      setPendingAiTask(null);
+    }
+  };
+
+  const handleGenerateRemoteAiThemeWeaver = async () => {
+    setAiError(null);
+    setPendingAiTask('themes');
+    try {
+      const insights = await generateRemoteAiThemeWeaverInsights(project, themeCustomFocus);
+      setAiThemeInsights(insights);
+    } catch (err) {
+      setAiError(
+        err instanceof Error
+          ? err.message
+          : 'Live AI Theme Weaver failed (no local substitute fabricated).'
+      );
+    } finally {
+      setPendingAiTask(null);
+    }
   };
 
   const handleUpdateTensionLevel = (sectionId: string, level: TensionQualitativeLevel) => {
@@ -293,7 +537,10 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setAiError(null);
+                }}
                 aria-pressed={active}
                 className={ATELIER_SEGMENT_TAB(active)}
               >
@@ -305,32 +552,54 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
         </div>
       </nav>
 
+      {aiError && (
+        <div
+          role="alert"
+          data-testid="toolbelt-ai-error-banner"
+          className="rounded-lg border border-pcc-danger-ink/40 bg-pcc-danger/60 p-3 text-xs text-pcc-danger-ink dark:border-pcc-dark-danger-ink/40 dark:bg-pcc-dark-danger/45 dark:text-pcc-dark-danger-ink"
+        >
+          <div className="font-semibold">Live AI Creative Tool Failed (D-14 Fail-Closed)</div>
+          <p className="mt-0.5 text-[11px]">{aiError}</p>
+        </div>
+      )}
+
       {/* TAB 1: Connection Discovery */}
       {activeTab === 'connections' && (
         <div className="space-y-4">
-          <div className="pcc-canon-surface rounded-xl p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="pcc-canon-surface rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
-                  Connection Discovery (Non-Canonical Hypotheses)
+                  Connection Discovery (Non-Canonical Hypotheses across All Selected Categories)
                 </h3>
                 <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
-                  Select 2 or more story elements (characters, objects, scenes, threads) to explore
-                  causal, temporal, psychological, or symbolic bridges.
+                  Select 2 or more story elements (characters, objects, scenes, threads) and any combination of link categories or custom direction.
                 </p>
               </div>
-              <button
-                type="button"
-                disabled={selectedElementIds.length < 2}
-                onClick={handleDiscoverConnections}
-                className={ATELIER_BTN_PRIMARY}
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                Discover Connections ({selectedElementIds.length} selected)
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={selectedElementIds.length < 2 || pendingAiTask !== null}
+                  onClick={handleDiscoverLocalConnections}
+                  className={ATELIER_BTN_SECONDARY}
+                >
+                  Local Structural Bridges ({selectedElementIds.length} el · {selectedCategories.length} cat)
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedElementIds.length < 2 || pendingAiTask !== null}
+                  onClick={() => void handleDiscoverRemoteAiConnections()}
+                  className={ATELIER_BTN_PRIMARY}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {pendingAiTask === 'connections'
+                    ? 'Synthesizing AI Connections…'
+                    : 'Discover with Live AI'}
+                </button>
+              </div>
             </div>
 
-            <div className="mb-3 flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {LINK_CATEGORIES.map((c) => {
                 const active = selectedCategories.includes(c.id);
                 return (
@@ -349,6 +618,17 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
                   </button>
                 );
               })}
+            </div>
+
+            <div>
+              <input
+                type="text"
+                aria-label="Custom connection direction"
+                value={connectionCustomDirection}
+                onChange={(e) => setConnectionCustomDirection(e.target.value)}
+                placeholder="Optional custom direction (e.g., Connect via a childhood debt or shared alibi at 03:17)..."
+                className={ATELIER_INPUT}
+              />
             </div>
 
             <div className="grid max-h-52 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
@@ -379,70 +659,169 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold text-pcc-secondary dark:text-pcc-dark-secondary">
+              Connection Hypotheses ({visibleConnections.length} visible / {savedConnections.length} total)
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {selectedConnectionIdsForCombine.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={handleCombineSelectedConnections}
+                  className={ATELIER_BTN_PRIMARY}
+                >
+                  Combine {selectedConnectionIdsForCombine.length} Selected Hypotheses
+                </button>
+              )}
+              <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px]">
+                <input
+                  type="checkbox"
+                  checked={showDismissedConnections}
+                  onChange={(e) => setShowDismissedConnections(e.target.checked)}
+                />
+                <span>Show Dismissed ({savedConnections.filter((c) => c.status === 'dismissed').length})</span>
+              </label>
+            </div>
+          </div>
+
           <div className="space-y-2.5">
-            {savedConnections.length === 0 ? (
+            {visibleConnections.length === 0 ? (
               <AtelierEmptyState
                 surface="draft"
                 title="No Connection Hypotheses Yet"
-                description="Select at least two elements above and run Connection Discovery to generate labeled hypotheses."
+                description="Select at least two elements above and run Local Structural Bridges or Live AI Connection Discovery."
               />
             ) : (
-              savedConnections.map((hyp) => (
-                <div
-                  key={hyp.id}
-                  className="pcc-draft-surface rounded-xl p-4 shadow-xs"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <AtelierStatusBadge
-                          tone="inference"
-                          label={`Hypothesis · ${hyp.linkCategory}`}
+              visibleConnections.map((hyp) => {
+                const selectedForCombine = selectedConnectionIdsForCombine.includes(hyp.id);
+                return (
+                  <div
+                    key={hyp.id}
+                    className="pcc-draft-surface rounded-xl p-4 shadow-xs space-y-2"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="flex-1 min-w-[220px] space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <label className="inline-flex cursor-pointer items-center gap-1 text-[11px]">
+                            <input
+                              type="checkbox"
+                              checked={selectedForCombine}
+                              onChange={(e) =>
+                                setSelectedConnectionIdsForCombine((prev) =>
+                                  e.target.checked
+                                    ? [...prev, hyp.id]
+                                    : prev.filter((id) => id !== hyp.id)
+                                )
+                              }
+                            />
+                            <span>Combine</span>
+                          </label>
+                          <AtelierStatusBadge
+                            tone="inference"
+                            label={`Hypothesis · ${hyp.linkCategory} · ${hyp.status}`}
+                          />
+                          <span className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                            {hyp.selectedTargetLabels.join(' + ')}
+                          </span>
+                        </div>
+                        <input
+                          type="text"
+                          aria-label={`Edit hypothesis title ${hyp.id}`}
+                          value={hyp.title}
+                          onChange={(e) =>
+                            onSaveToolbeltData({
+                              connectionHypotheses: updateConnectionHypothesisRecord(
+                                savedConnections,
+                                hyp.id,
+                                { title: e.target.value }
+                              ),
+                            })
+                          }
+                          className={`${ATELIER_INPUT} font-semibold text-xs`}
                         />
-                        <span className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
-                          {hyp.selectedTargetLabels.join(' + ')}
-                        </span>
                       </div>
-                      <h4 className="mt-1 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">{hyp.title}</h4>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onStageProposalForReview(buildConnectionHypothesisProposal(project, hyp))
-                        }
-                        className={ATELIER_BTN_PRIMARY}
-                      >
-                        Stage to E3 Review
-                      </button>
-                      {onOpenStoryLabWithPremise && (
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() =>
-                            onOpenStoryLabWithPremise(`What if ${hyp.title}? ${hyp.explanation}`)
-                          }
-                          className={ATELIER_BTN_SECONDARY}
+                          onClick={() => {
+                            onSaveToolbeltData({
+                              connectionHypotheses: updateConnectionHypothesisRecord(
+                                savedConnections,
+                                hyp.id,
+                                { status: 'staged' }
+                              ),
+                            });
+                            onStageProposalForReview(buildConnectionHypothesisProposal(project, hyp));
+                          }}
+                          className={ATELIER_BTN_PRIMARY}
                         >
-                          Test in Story Lab
+                          Stage to E3 Review
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() =>
-                          onSaveToolbeltData({
-                            connectionHypotheses: savedConnections.filter((c) => c.id !== hyp.id),
-                          })
-                        }
-                        aria-label={`Dismiss hypothesis ${hyp.title}`}
-                        className={ATELIER_BTN_QUIET}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                        {onOpenStoryLabWithPremise && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onOpenStoryLabWithPremise(`What if ${hyp.title}? ${hyp.explanation}`)
+                            }
+                            className={ATELIER_BTN_SECONDARY}
+                          >
+                            Test in Story Lab
+                          </button>
+                        )}
+                        {hyp.status === 'dismissed' ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSaveToolbeltData({
+                                connectionHypotheses: updateConnectionHypothesisRecord(
+                                  savedConnections,
+                                  hyp.id,
+                                  { status: 'saved' }
+                                ),
+                              })
+                            }
+                            className={ATELIER_BTN_SECONDARY}
+                          >
+                            Restore
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSaveToolbeltData({
+                                connectionHypotheses: updateConnectionHypothesisRecord(
+                                  savedConnections,
+                                  hyp.id,
+                                  { status: 'dismissed' }
+                                ),
+                              })
+                            }
+                            aria-label={`Archive hypothesis ${hyp.title}`}
+                            className={ATELIER_BTN_QUIET}
+                          >
+                            Dismiss
+                          </button>
+                        )}
+                      </div>
                     </div>
+                    <textarea
+                      rows={2}
+                      aria-label={`Edit hypothesis explanation ${hyp.id}`}
+                      value={hyp.explanation}
+                      onChange={(e) =>
+                        onSaveToolbeltData({
+                          connectionHypotheses: updateConnectionHypothesisRecord(
+                            savedConnections,
+                            hyp.id,
+                            { explanation: e.target.value }
+                          ),
+                        })
+                      }
+                      className={`${ATELIER_INPUT} text-xs`}
+                    />
                   </div>
-                  <p className="mt-2 text-xs leading-relaxed text-pcc-secondary dark:text-pcc-dark-secondary">{hyp.explanation}</p>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
@@ -451,43 +830,80 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
       {/* TAB 2: Story Seeds */}
       {activeTab === 'seeds' && (
         <div className="space-y-4">
-          <div className="pcc-canon-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
-            <div>
-              <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
-                Story Seeds (Underused Details &amp; Untapped Motifs)
-              </h3>
-              <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
-                Deterministic scan of manuscript sections and entities with explicit coverage
-                disclosure.
-              </p>
-              {lastSeedCoverage && (
-                <p className="mt-1 text-[11px] font-medium text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">{lastSeedCoverage}</p>
-              )}
+          <div className="pcc-canon-surface rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                  Story Seeds (Underused Details &amp; Untapped Motifs)
+                </h3>
+                <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
+                  Deterministic scan or grounded Live AI synthesis of single-mention objects, timestamps, and motifs with explicit coverage disclosure.
+                </p>
+                {lastSeedCoverage && (
+                  <p className="mt-1 text-[11px] font-medium text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
+                    {lastSeedCoverage}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={pendingAiTask !== null}
+                  onClick={handleRunLocalSeedScan}
+                  className={ATELIER_BTN_SECONDARY}
+                >
+                  <Search className="h-3.5 w-3.5" /> Local Deterministic Scan
+                </button>
+                <button
+                  type="button"
+                  disabled={pendingAiTask !== null}
+                  onClick={() => void handleRunRemoteAiSeedScan()}
+                  className={ATELIER_BTN_PRIMARY}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {pendingAiTask === 'seeds' ? 'Scanning with AI…' : 'Discover Seeds with Live AI'}
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={handleRunSeedScan}
-              className={ATELIER_BTN_PRIMARY}
-            >
-              <Search className="h-3.5 w-3.5" /> Scan Manuscript for Story Seeds
-            </button>
+            <input
+              type="text"
+              aria-label="Custom Story Seeds focus"
+              value={seedCustomFocus}
+              onChange={(e) => setSeedCustomFocus(e.target.value)}
+              placeholder="Optional AI focus (e.g., Look for physical props or unresolved background remarks in Chapter 1)..."
+              className={ATELIER_INPUT}
+            />
           </div>
 
-          {savedSeeds.length === 0 ? (
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-pcc-secondary">
+              Story Seeds ({visibleSeeds.length} visible / {savedSeeds.length} total)
+            </span>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px]">
+              <input
+                type="checkbox"
+                checked={showDismissedSeeds}
+                onChange={(e) => setShowDismissedSeeds(e.target.checked)}
+              />
+              <span>Show Dismissed ({savedSeeds.filter((s) => s.status === 'dismissed').length})</span>
+            </label>
+          </div>
+
+          {visibleSeeds.length === 0 ? (
             <AtelierEmptyState
               surface="draft"
               title="No Story Seeds Scanned Yet"
-              description="Run the Story Seeds scan to surface single-mention objects, timestamps, or motifs."
+              description="Run the Local Deterministic Scan or Live AI Story Seeds discovery above."
             />
           ) : (
             <div className="grid gap-3 md:grid-cols-2">
-              {savedSeeds.map((seed) => (
+              {visibleSeeds.map((seed) => (
                 <div
                   key={seed.id}
-                  className="pcc-reference-surface rounded-xl p-4 shadow-xs"
+                  className="pcc-reference-surface rounded-xl p-4 shadow-xs space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="flex-1">
                       <AtelierStatusBadge
                         tone={
                           seed.status === 'dismissed'
@@ -498,17 +914,51 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
                         }
                         label={`${seed.sectionTitle} · ${seed.status}`}
                       />
-                      <h4 className="mt-1.5 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
-                        {seed.detailLabel}
-                      </h4>
+                      <input
+                        type="text"
+                        aria-label={`Edit seed label ${seed.id}`}
+                        value={seed.detailLabel}
+                        onChange={(e) =>
+                          onSaveToolbeltData({
+                            storySeeds: updateStorySeedRecord(savedSeeds, seed.id, {
+                              detailLabel: e.target.value,
+                            }),
+                          })
+                        }
+                        className={`${ATELIER_INPUT} mt-1.5 font-semibold text-xs`}
+                      />
                     </div>
                   </div>
-                  <p className="mt-1.5 rounded bg-pcc-mat p-2 font-serif text-xs italic text-pcc-ink dark:bg-pcc-dark-mat dark:text-pcc-dark-ink">
+                  <p className="rounded bg-pcc-mat p-2 font-serif text-xs italic text-pcc-ink dark:bg-pcc-dark-mat dark:text-pcc-dark-ink">
                     “{seed.excerpt}”
                   </p>
-                  <p className="mt-1.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">{seed.reason}</p>
-                  <p className="mt-1 text-[10px] text-pcc-muted dark:text-pcc-dark-muted">{seed.coverageScope}</p>
-                  <div className="mt-3 flex flex-wrap gap-1.5">
+                  <textarea
+                    rows={2}
+                    aria-label={`Edit seed payoff reason ${seed.id}`}
+                    value={seed.reason}
+                    onChange={(e) =>
+                      onSaveToolbeltData({
+                        storySeeds: updateStorySeedRecord(savedSeeds, seed.id, {
+                          reason: e.target.value,
+                        }),
+                      })
+                    }
+                    className={`${ATELIER_INPUT} text-xs`}
+                  />
+                  <p className="text-[10px] text-pcc-muted dark:text-pcc-dark-muted">{seed.coverageScope}</p>
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSaveToolbeltData({
+                          storySeeds: setStorySeedStatus(savedSeeds, seed.id, 'developed'),
+                        });
+                        onStageProposalForReview(stageStorySeedAsProposal(project, seed));
+                      }}
+                      className={ATELIER_BTN_PRIMARY}
+                    >
+                      Stage Callback in E3
+                    </button>
                     {onOpenStoryLabWithPremise && (
                       <button
                         type="button"
@@ -517,7 +967,7 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
                             `Develop the Story Seed "${seed.detailLabel}" from "${seed.sectionTitle}": ${seed.excerpt}`
                           )
                         }
-                        className={ATELIER_BTN_PRIMARY}
+                        className={ATELIER_BTN_SECONDARY}
                       >
                         Explore in Story Lab
                       </button>
@@ -533,17 +983,31 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
                     >
                       Mark Intentional
                     </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSaveToolbeltData({
-                          storySeeds: setStorySeedStatus(savedSeeds, seed.id, 'dismissed'),
-                        })
-                      }
-                      className={ATELIER_BTN_QUIET}
-                    >
-                      Dismiss
-                    </button>
+                    {seed.status === 'dismissed' ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSaveToolbeltData({
+                            storySeeds: setStorySeedStatus(savedSeeds, seed.id, 'open'),
+                          })
+                        }
+                        className={ATELIER_BTN_SECONDARY}
+                      >
+                        Restore
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSaveToolbeltData({
+                            storySeeds: setStorySeedStatus(savedSeeds, seed.id, 'dismissed'),
+                          })
+                        }
+                        className={ATELIER_BTN_QUIET}
+                      >
+                        Dismiss
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -593,15 +1057,8 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
                     : 'Target twist or ending (e.g., Signal originated inside the estate)'
                 }
                 aria-label="Foreshadowing anchor clue or twist"
-                className={`${ATELIER_INPUT} md:col-span-5`}
+                className={`${ATELIER_INPUT} md:col-span-7`}
               />
-              <button
-                type="button"
-                onClick={handleCreateForeshadowPlan}
-                className={`${ATELIER_BTN_PRIMARY} md:col-span-2`}
-              >
-                Build Plan
-              </button>
 
               {sections.length > 0 && (
                 <>
@@ -635,67 +1092,206 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
                   </label>
                 </>
               )}
+
+              <div className="flex flex-wrap items-center gap-2 md:col-span-12">
+                <button
+                  type="button"
+                  disabled={!foreshadowAnchor.trim() || pendingAiTask !== null}
+                  onClick={handleCreateLocalForeshadowPlan}
+                  className={ATELIER_BTN_SECONDARY}
+                >
+                  Build Local Structural Template
+                </button>
+                <button
+                  type="button"
+                  disabled={!foreshadowAnchor.trim() || pendingAiTask !== null}
+                  onClick={() => void handleCreateRemoteAiForeshadowPlan()}
+                  className={ATELIER_BTN_PRIMARY}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {pendingAiTask === 'foreshadowing'
+                    ? 'Engineering Chain with AI…'
+                    : 'Architect with Live AI'}
+                </button>
+              </div>
             </div>
           </div>
 
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-pcc-secondary">
+              Foreshadowing Plans ({visibleForeshadowing.length} visible / {savedForeshadowing.length} total)
+            </span>
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px]">
+              <input
+                type="checkbox"
+                checked={showDismissedForeshadowing}
+                onChange={(e) => setShowDismissedForeshadowing(e.target.checked)}
+              />
+              <span>
+                Show Dismissed ({savedForeshadowing.filter((f) => f.status === 'dismissed').length})
+              </span>
+            </label>
+          </div>
+
           <div className="space-y-3">
-            {savedForeshadowing.map((plan) => (
-              <div key={plan.id} className="pcc-draft-surface rounded-xl p-4">
+            {visibleForeshadowing.map((plan) => (
+              <div key={plan.id} className="pcc-draft-surface rounded-xl p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
+                  <div className="flex-1 min-w-[220px]">
                     <AtelierStatusBadge
                       tone="action"
-                      label={
+                      label={`${
                         plan.direction === 'reverse-from-ending'
                           ? 'Reverse-Engineered'
                           : 'Forward-Planned'
-                      }
+                      } · ${plan.status}`}
                     />
-                    <h4 className="mt-1.5 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
-                      {plan.anchorLabel}
-                    </h4>
+                    <input
+                      type="text"
+                      aria-label={`Edit foreshadowing anchor ${plan.id}`}
+                      value={plan.anchorLabel}
+                      onChange={(e) =>
+                        onSaveToolbeltData({
+                          foreshadowingPlans: updateForeshadowingPlanRecord(
+                            savedForeshadowing,
+                            plan.id,
+                            { anchorLabel: e.target.value }
+                          ),
+                        })
+                      }
+                      className={`${ATELIER_INPUT} mt-1.5 font-semibold text-xs`}
+                    />
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
                     <button
                       type="button"
-                      onClick={() =>
-                        onStageProposalForReview(stageForeshadowingPlanAsProposal(project, plan))
-                      }
+                      onClick={() => {
+                        onSaveToolbeltData({
+                          foreshadowingPlans: updateForeshadowingPlanRecord(
+                            savedForeshadowing,
+                            plan.id,
+                            { status: 'staged' }
+                          ),
+                        });
+                        onStageProposalForReview(stageForeshadowingPlanAsProposal(project, plan));
+                      }}
                       className={ATELIER_BTN_PRIMARY}
                     >
                       Stage to E3 Review
                     </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onSaveToolbeltData({
-                          foreshadowingPlans: savedForeshadowing.filter((f) => f.id !== plan.id),
-                        })
-                      }
-                      aria-label={`Delete foreshadowing plan ${plan.anchorLabel}`}
-                      className={ATELIER_BTN_QUIET}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    {plan.status === 'dismissed' ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSaveToolbeltData({
+                            foreshadowingPlans: updateForeshadowingPlanRecord(
+                              savedForeshadowing,
+                              plan.id,
+                              { status: 'draft' }
+                            ),
+                          })
+                        }
+                        className={ATELIER_BTN_SECONDARY}
+                      >
+                        Restore
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSaveToolbeltData({
+                            foreshadowingPlans: updateForeshadowingPlanRecord(
+                              savedForeshadowing,
+                              plan.id,
+                              { status: 'dismissed' }
+                            ),
+                          })
+                        }
+                        aria-label={`Archive foreshadowing plan ${plan.anchorLabel}`}
+                        className={ATELIER_BTN_QUIET}
+                      >
+                        Dismiss
+                      </button>
+                    )}
                   </div>
                 </div>
-                <ol className="mt-3 space-y-1.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
-                  <li>
-                    <strong className="text-pcc-ink dark:text-pcc-dark-ink">1. Setup:</strong> {plan.setupStep}
-                  </li>
-                  {plan.reminderSteps.map((rem, idx) => (
-                    <li key={idx}>
-                      <strong className="text-pcc-ink dark:text-pcc-dark-ink">2.{idx + 1} Reminder:</strong> {rem}
-                    </li>
-                  ))}
-                  <li>
-                    <strong className="text-pcc-ink dark:text-pcc-dark-ink">3. Misdirection:</strong>{' '}
-                    {plan.misdirectionStep}
-                  </li>
-                  <li>
-                    <strong className="text-pcc-ink dark:text-pcc-dark-ink">4. Payoff:</strong> {plan.payoffStep}
-                  </li>
-                </ol>
+
+                <div className="grid gap-2 md:grid-cols-2 text-xs">
+                  <div>
+                    <label className="font-semibold">1. Setup Step:</label>
+                    <textarea
+                      rows={2}
+                      value={plan.setupStep}
+                      onChange={(e) =>
+                        onSaveToolbeltData({
+                          foreshadowingPlans: updateForeshadowingPlanRecord(
+                            savedForeshadowing,
+                            plan.id,
+                            { setupStep: e.target.value }
+                          ),
+                        })
+                      }
+                      className={`${ATELIER_INPUT} mt-1 text-xs`}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold">2. Reminders (One per line):</label>
+                    <textarea
+                      rows={2}
+                      value={plan.reminderSteps.join('\n')}
+                      onChange={(e) =>
+                        onSaveToolbeltData({
+                          foreshadowingPlans: updateForeshadowingPlanRecord(
+                            savedForeshadowing,
+                            plan.id,
+                            {
+                              reminderSteps: e.target.value
+                                .split('\n')
+                                .map((l) => l.trim())
+                                .filter(Boolean)
+                                .slice(0, 6),
+                            }
+                          ),
+                        })
+                      }
+                      className={`${ATELIER_INPUT} mt-1 text-xs`}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold">3. Misdirection Step:</label>
+                    <textarea
+                      rows={2}
+                      value={plan.misdirectionStep}
+                      onChange={(e) =>
+                        onSaveToolbeltData({
+                          foreshadowingPlans: updateForeshadowingPlanRecord(
+                            savedForeshadowing,
+                            plan.id,
+                            { misdirectionStep: e.target.value }
+                          ),
+                        })
+                      }
+                      className={`${ATELIER_INPUT} mt-1 text-xs`}
+                    />
+                  </div>
+                  <div>
+                    <label className="font-semibold">4. Payoff Step:</label>
+                    <textarea
+                      rows={2}
+                      value={plan.payoffStep}
+                      onChange={(e) =>
+                        onSaveToolbeltData({
+                          foreshadowingPlans: updateForeshadowingPlanRecord(
+                            savedForeshadowing,
+                            plan.id,
+                            { payoffStep: e.target.value }
+                          ),
+                        })
+                      }
+                      className={`${ATELIER_INPUT} mt-1 text-xs`}
+                    />
+                  </div>
+                </div>
               </div>
             ))}
           </div>
@@ -749,9 +1345,22 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
           </div>
 
           <div className="pcc-canon-surface rounded-xl p-4">
-            <h3 className="mb-3 font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
-              Mystery Board (Suspects, Motives, Clues, Red Herrings)
-            </h3>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                Mystery Board (Suspects, Motives, Clues, Red Herrings)
+              </h3>
+              <button
+                type="button"
+                disabled={pendingAiTask !== null}
+                onClick={() => void handleGenerateRemoteAiMysteryItems()}
+                className={ATELIER_BTN_PRIMARY}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                {pendingAiTask === 'mystery'
+                  ? 'Synthesizing Mystery Candidates…'
+                  : 'Generate Mystery Candidates (Live AI)'}
+              </button>
+            </div>
             <div className="grid gap-2 md:grid-cols-12">
               <select
                 value={mysteryKind}
@@ -784,9 +1393,9 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
               <button
                 type="button"
                 onClick={handleAddMysteryItem}
-                className={`${ATELIER_BTN_PRIMARY} md:col-span-2`}
+                className={`${ATELIER_BTN_SECONDARY} md:col-span-2`}
               >
-                <Plus className="h-3.5 w-3.5" /> Add
+                <Plus className="h-3.5 w-3.5" /> Add Item
               </button>
               <input
                 type="text"
@@ -802,30 +1411,75 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
               {mysterySnapshot.items.map((item) => (
                 <div
                   key={item.id}
-                  className="pcc-draft-surface flex items-start justify-between gap-2 rounded-lg p-3"
+                  className="pcc-draft-surface flex flex-col gap-2 rounded-lg p-3"
                 >
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
                       <AtelierStatusBadge tone="neutral" hideGlyph label={item.kind} className="uppercase text-[10px]" />
-                      <span className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">{item.label}</span>
-                      <span className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
-                        Reveal: {item.revealTiming}
-                      </span>
+                      <input
+                        type="text"
+                        aria-label={`Edit mystery label ${item.id}`}
+                        value={item.label}
+                        onChange={(e) =>
+                          onSaveToolbeltData({
+                            mysteryBoard: updateMysteryBoardItem(mysterySnapshot.items, item.id, {
+                              label: e.target.value,
+                            }),
+                          })
+                        }
+                        className="flex-1 rounded border border-pcc-line bg-pcc-surface px-2 py-0.5 text-xs font-semibold dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                      />
+                      <input
+                        type="text"
+                        aria-label={`Edit mystery reveal timing ${item.id}`}
+                        value={item.revealTiming}
+                        onChange={(e) =>
+                          onSaveToolbeltData({
+                            mysteryBoard: updateMysteryBoardItem(mysterySnapshot.items, item.id, {
+                              revealTiming: e.target.value,
+                            }),
+                          })
+                        }
+                        className="w-36 rounded border border-pcc-line bg-pcc-surface px-2 py-0.5 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                      />
                     </div>
-                    {item.detail && <p className="mt-1 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">{item.detail}</p>}
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onStageProposalForReview(stageMysteryBoardItemAsProposal(project, item))
+                        }
+                        className={ATELIER_BTN_PRIMARY}
+                      >
+                        Stage to E3
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onSaveToolbeltData({
+                            mysteryBoard: mysterySnapshot.items.filter((m) => m.id !== item.id),
+                          })
+                        }
+                        aria-label={`Remove mystery item ${item.label}`}
+                        className={ATELIER_BTN_QUIET}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() =>
+                  <input
+                    type="text"
+                    aria-label={`Edit mystery detail ${item.id}`}
+                    value={item.detail}
+                    onChange={(e) =>
                       onSaveToolbeltData({
-                        mysteryBoard: mysterySnapshot.items.filter((m) => m.id !== item.id),
+                        mysteryBoard: updateMysteryBoardItem(mysterySnapshot.items, item.id, {
+                          detail: e.target.value,
+                        }),
                       })
                     }
-                    aria-label={`Remove mystery item ${item.label}`}
-                    className={ATELIER_BTN_QUIET}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                    className={`${ATELIER_INPUT} text-xs`}
+                  />
                 </div>
               ))}
             </div>
@@ -836,8 +1490,8 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
       {/* TAB 5: Character Perspectives (Analytical — NO live roleplay) & Cross-Pollination */}
       {activeTab === 'perspectives' && (
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="pcc-reference-surface rounded-xl p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="pcc-reference-surface rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                   Character Intelligence &amp; Perspective Switcher
@@ -847,18 +1501,48 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
                   fictional live-roleplay chat).
                 </p>
               </div>
-              <select
-                value={selectedCharId}
-                onChange={(e) => setSelectedCharId(e.target.value)}
-                aria-label="Select character for perspective analysis"
-                className={ATELIER_SELECT}
-              >
-                {characterEntities.map((c) => (
-                  <option key={c.id ?? c.name} value={c.id ?? c.name}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  value={selectedCharId}
+                  onChange={(e) => {
+                    setSelectedCharId(e.target.value);
+                    setAiPerspectiveOverride(null);
+                  }}
+                  aria-label="Select character for perspective analysis"
+                  className={ATELIER_SELECT}
+                >
+                  {characterEntities.map((c) => (
+                    <option key={c.id ?? c.name} value={c.id ?? c.name}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                {sections.length > 0 && (
+                  <select
+                    value={selectedCharTargetSectionId}
+                    onChange={(e) => setSelectedCharTargetSectionId(e.target.value)}
+                    aria-label="Target scene for perspective analysis"
+                    className={ATELIER_SELECT}
+                  >
+                    {sections.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title || s.id}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  disabled={!selectedCharId || pendingAiTask !== null}
+                  onClick={() => void handleGenerateRemoteAiCharacterPerspective()}
+                  className={ATELIER_BTN_PRIMARY}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {pendingAiTask === 'perspective'
+                    ? 'Analyzing POV…'
+                    : 'Synthesize Hidden Motive & POV (AI)'}
+                </button>
+              </div>
             </div>
 
             {perspectiveAnalysis ? (
@@ -869,6 +1553,29 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
                     {perspectiveAnalysis.perspectiveRewriteGuidance}
                   </p>
                 </div>
+                {perspectiveAnalysis.aiAlternativePovDraft && (
+                  <div className="rounded-lg border border-pcc-line bg-pcc-surface p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">AI Alternative-POV Framing Draft</span>
+                      {onOpenStoryLabWithPremise && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenStoryLabWithPremise(
+                              `Reframe scene through ${perspectiveAnalysis.entityName}'s POV: ${perspectiveAnalysis.aiAlternativePovDraft}`
+                            )
+                          }
+                          className={ATELIER_BTN_SECONDARY}
+                        >
+                          Test in Story Lab
+                        </button>
+                      )}
+                    </div>
+                    <p className="mt-1 whitespace-pre-wrap font-serif text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
+                      {perspectiveAnalysis.aiAlternativePovDraft}
+                    </p>
+                  </div>
+                )}
                 <div>
                   <p className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">Hidden Motivation Probes</p>
                   <ul className="mt-1 list-disc space-y-1 pl-4 text-pcc-secondary dark:text-pcc-dark-secondary">
@@ -904,35 +1611,69 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
             )}
           </div>
 
-          <div className="pcc-draft-surface rounded-xl p-4">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="pcc-draft-surface rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">Creative Cross-Pollination</h3>
                 <p className="text-[11px] text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                   Fictional Inspiration / Unverified Reference — Not Factual Verification.
                 </p>
               </div>
-              <select
-                value={xpolDomain}
-                onChange={(e) => setXpolDomain(e.target.value as CrossPollinationSeed['domain'])}
-                aria-label="Cross-pollination domain"
-                className={ATELIER_SELECT}
-              >
-                <option value="psychology">Psychology</option>
-                <option value="science">Science &amp; Systems</option>
-                <option value="mythology">Mythology &amp; Folktale</option>
-                <option value="history">Historical Patterns</option>
-              </select>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <select
+                  value={xpolDomain}
+                  onChange={(e) => setXpolDomain(e.target.value as CrossPollinationSeed['domain'])}
+                  aria-label="Cross-pollination domain"
+                  className={ATELIER_SELECT}
+                >
+                  <option value="psychology">Psychology</option>
+                  <option value="science">Science &amp; Systems</option>
+                  <option value="mythology">Mythology &amp; Folktale</option>
+                  <option value="history">Historical Patterns</option>
+                </select>
+                <button
+                  type="button"
+                  disabled={pendingAiTask !== null}
+                  onClick={() => void handleGenerateRemoteAiCrossPollination()}
+                  className={ATELIER_BTN_PRIMARY}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {pendingAiTask === 'xpol' ? 'Cross-Pollinating…' : 'Synthesize with Live AI'}
+                </button>
+              </div>
             </div>
+            <input
+              type="text"
+              aria-label="Custom Cross-Pollination focus"
+              value={xpolCustomFocus}
+              onChange={(e) => setXpolCustomFocus(e.target.value)}
+              placeholder="Optional custom story conflict or motif for cross-pollination..."
+              className={ATELIER_INPUT}
+            />
             <div className="space-y-2.5">
               {crossPollinationSeeds.map((seed) => (
                 <div key={seed.id} className="rounded-lg border border-pcc-line bg-pcc-surface p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">{seed.title}</span>
-                    <AtelierStatusBadge tone="belief" label="Fictional Inspiration" />
+                    <AtelierStatusBadge tone="belief" label="Fictional Inspiration · Non-Executable Draft" />
                   </div>
                   <p className="mt-1 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">{seed.fictionalInspirationPrompt}</p>
-                  <p className="mt-1 text-[10px] text-pcc-muted dark:text-pcc-dark-muted">{seed.epistemicDisclaimer}</p>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <p className="text-[10px] text-pcc-muted dark:text-pcc-dark-muted">{seed.epistemicDisclaimer}</p>
+                    {onOpenStoryLabWithPremise && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenStoryLabWithPremise(
+                            `${seed.title}: ${seed.fictionalInspirationPrompt}`
+                          )
+                        }
+                        className={ATELIER_BTN_SECONDARY}
+                      >
+                        Test in Story Lab
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -1006,22 +1747,65 @@ export const AdvancedCreativeToolbelt: React.FC<AdvancedCreativeToolbeltProps> =
             </div>
           </div>
 
-          <div className="pcc-reference-surface rounded-xl p-4">
-            <div className="mb-3 flex items-center gap-2">
-              <Layers className="h-4 w-4 text-pcc-action dark:text-pcc-dark-action" />
-              <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">Theme Weaver Coverage</h3>
+          <div className="pcc-reference-surface rounded-xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                  Theme Weaver &amp; Creative Challenge (Subtle Motif Coverage)
+                </h3>
+                <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
+                  Inspect how Story Bible themes thread across manuscript scenes and challenge assumptions with Live AI.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {aiThemeInsights && (
+                  <button
+                    type="button"
+                    onClick={() => setAiThemeInsights(null)}
+                    className={ATELIER_BTN_SECONDARY}
+                  >
+                    Reset to Local Coverage
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={pendingAiTask !== null}
+                  onClick={() => void handleGenerateRemoteAiThemeWeaver()}
+                  className={ATELIER_BTN_PRIMARY}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {pendingAiTask === 'themes'
+                    ? 'Weaving Themes…'
+                    : 'Run Theme Weaver & Challenge (Live AI)'}
+                </button>
+              </div>
             </div>
-            <div className="space-y-2.5">
-              {themeInsights.map((ins) => (
-                <div key={ins.themeLabel} className="rounded-lg border border-pcc-line bg-pcc-surface p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">{ins.themeLabel}</span>
-                    <span className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
-                      {ins.sectionCoverage.filter((c) => c.matched).length}/
-                      {ins.sectionCoverage.length} scenes resonant
+            <input
+              type="text"
+              aria-label="Custom theme or creative challenge focus"
+              value={themeCustomFocus}
+              onChange={(e) => setThemeCustomFocus(e.target.value)}
+              placeholder="Optional theme or assumption to challenge (e.g., Challenge whether loyalty is always virtuous in Act II)..."
+              className={ATELIER_INPUT}
+            />
+            <div className="mt-2 grid gap-3 md:grid-cols-2">
+              {themeInsights.map((insight) => (
+                <div
+                  key={insight.themeLabel}
+                  className="rounded-lg border border-pcc-line bg-pcc-surface p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                      {insight.themeLabel}
                     </span>
+                    <AtelierStatusBadge
+                      tone={insight.unthreadedSectionCount === 0 ? 'canon' : 'inference'}
+                      label={`${insight.sectionCoverage.length - insight.unthreadedSectionCount}/${insight.sectionCoverage.length} scenes`}
+                    />
                   </div>
-                  <p className="mt-1 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">{ins.suggestion}</p>
+                  <p className="mt-1.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
+                    {insight.suggestion}
+                  </p>
                 </div>
               ))}
             </div>

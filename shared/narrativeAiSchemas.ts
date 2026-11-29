@@ -527,7 +527,7 @@ export const StoryDevelopRequestSchema = z.object({
     'voice-tighten',
   ]),
   subAction: z.string().min(1).max(120),
-  scopeKind: z.enum(['passage', 'scene', 'chapter', 'multi-scene', 'entity', 'whole-story']),
+  scopeKind: z.enum(['passage', 'scene', 'chapter', 'multi-scene', 'multi-chapter', 'entity', 'whole-story']),
   sections: z
     .array(
       z.object({

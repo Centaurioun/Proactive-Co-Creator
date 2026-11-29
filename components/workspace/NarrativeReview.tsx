@@ -622,6 +622,8 @@ export default function NarrativeReview({
                 runs={project.narrative?.analysisRuns ?? []}
                 onSaveRuns={onSaveAnalysisRuns}
                 onRunSemanticDiagnostics={onRunSemanticDiagnostics}
+                onRecordSyncCheckpoint={onRecordSyncCheckpoint}
+                onReviewUnifiedProposal={onReviewUnifiedProposal}
               />
             }
           />

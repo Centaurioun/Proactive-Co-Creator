@@ -9,6 +9,7 @@ import {
   assembleOperationContext,
   ContextInspectorReport,
   ContextOperationIntent,
+  getLatestOperationContextReport,
 } from '../../lib/narrative/context/contextAssembler';
 import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
 import type { ReaderScopedProjection } from '../../lib/narrative/readerScope';
@@ -55,6 +56,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
     focusCitationAnchor ? 'citations' : initialFilterTab
   );
   const [selectedSectionId, setSelectedSectionId] = useState<string>(activeSectionId || '');
+  const [preferLiveReport, setPreferLiveReport] = useState<boolean>(true);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -91,6 +93,14 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
       ? Math.max(0, readerProjection.state.readerCutoffOrder - 1)
       : undefined;
 
+  const latestLiveReport = useMemo(() => {
+    const live = getLatestOperationContextReport(project.id, operationIntent);
+    if (!live) return null;
+    if (live.projectRevision !== (project.revision ?? 1)) return null;
+    if (live.maxPresentationOrder !== maxPresentationOrder) return null;
+    return live;
+  }, [project.id, project.revision, operationIntent, maxPresentationOrder]);
+
   const report: ContextInspectorReport = useMemo(() => {
     if (
       initialReport &&
@@ -99,6 +109,9 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
       initialReport.maxPresentationOrder === maxPresentationOrder
     ) {
       return initialReport;
+    }
+    if (preferLiveReport && latestLiveReport) {
+      return latestLiveReport;
     }
     return assembleOperationContext(project, {
       operationIntent,
@@ -109,6 +122,8 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
     });
   }, [
     initialReport,
+    preferLiveReport,
+    latestLiveReport,
     project,
     operationIntent,
     selectedSectionId,

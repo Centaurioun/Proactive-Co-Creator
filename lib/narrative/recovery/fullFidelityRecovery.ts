@@ -65,7 +65,7 @@ export function computeBackupCollectionCounts(project: CreativeProject): BackupC
     qaHistory: n?.qaHistory?.length ?? 0,
     analysisRuns: n?.analysisRuns?.length ?? 0,
     developmentSessions: n?.developmentSessions?.length ?? 0,
-    transferReceipts: 0,
+    transferReceipts: n?.transferReceipts?.length ?? 0,
   };
 }
 
@@ -370,7 +370,8 @@ export async function listBrowserBackupsWithDiagnostics(
  * Full-fidelity restore-as-new-copy (fixes D-22 and D-23!).
  * Preserves ALL four authorities and ALL WP01-WP05 historical records (creativeSessions, creativeIdeas,
  * readingMarginNotes, unifiedProposals, appliedProposalReceipts, storyLabSandboxes, qaHistory,
- * analysisRuns, developmentSessions, chronology/epistemic/threads/mindMap/motifs, retained sources)
+ * analysisRuns, developmentSessions, connectionHypotheses, storySeeds, foreshadowingPlans, mysteryBoard,
+ * tensionAnnotations, alternativeLineage, transferReceipts, chronology/epistemic/threads/mindMap/motifs, retained sources)
  * while cleanly remapping every project-scoped projectId reference to a fresh collision-free ID.
  * Fails closed if strict validation fails rather than silently dropping records.
  */
@@ -465,6 +466,38 @@ export function prepareFullFidelityRestoreCopy(
       qaHistory: remappedNarrative.qaHistory?.map((entry) => ({
         ...entry,
         projectId: remapPid(entry.projectId),
+      })),
+      connectionHypotheses: remappedNarrative.connectionHypotheses?.map((ch) => ({
+        ...ch,
+        projectId: remapPid(ch.projectId),
+      })),
+      storySeeds: remappedNarrative.storySeeds?.map((ss) => ({
+        ...ss,
+        projectId: remapPid(ss.projectId),
+      })),
+      foreshadowingPlans: remappedNarrative.foreshadowingPlans?.map((fp) => ({
+        ...fp,
+        projectId: remapPid(fp.projectId),
+      })),
+      mysteryBoard: remappedNarrative.mysteryBoard?.map((mb) => ({
+        ...mb,
+        projectId: remapPid(mb.projectId),
+      })),
+      tensionAnnotations: remappedNarrative.tensionAnnotations?.map((ta) => ({
+        ...ta,
+        projectId: remapPid(ta.projectId),
+      })),
+      ...(remappedNarrative.alternativeLineage
+        ? {
+            alternativeLineage: {
+              ...remappedNarrative.alternativeLineage,
+              projectId: remapPid(remappedNarrative.alternativeLineage.projectId),
+            },
+          }
+        : {}),
+      transferReceipts: remappedNarrative.transferReceipts?.map((tr) => ({
+        ...tr,
+        targetProjectId: remapPid(tr.targetProjectId),
       })),
       audit: [
         ...remappedNarrative.audit,

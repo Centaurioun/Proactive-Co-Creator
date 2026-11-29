@@ -5,18 +5,30 @@ import type {
   DiagnosticsAnalyzeRequest,
   DiagnosticsAnalyzeResponse,
   DiagnosticsReconcileResponse,
+  SyncManuscriptPatch,
+  SyncModelProposal,
 } from '../../../shared/narrativeAiSchemas';
+import type { UnifiedProposal } from '../../../shared/unifiedProposalTypes';
 import { manuscriptSections } from '../../../lib/narrative/manuscriptModel';
 import { computeSnapshotDigest } from '../../../lib/historyEngine';
 import {
   createDiagnosticRunCheckpoint,
+  createSyncRunCheckpoint,
   deriveRunStatus,
   findNextPendingSegmentIndex,
   reconcileRunFindingsLocally,
   updateSegmentCheckpoint,
 } from '../../../lib/narrative/review/analysisRunEngine';
-import { buildReviewModelPayload, buildScopedDiagnosticPlan } from '../../../lib/narrative/review/scopedContextBuilder';
-import { requestDiagnosticsReconcile } from '../../../services/apiClient';
+import {
+  buildReviewModelPayload,
+  buildScopedDiagnosticPlan,
+  buildScopedSyncPlan,
+} from '../../../lib/narrative/review/scopedContextBuilder';
+import { buildUnifiedProposalFromSyncItems } from '../../../lib/narrative/proposals/unifiedProposalEngine';
+import {
+  requestDiagnosticsReconcile,
+  requestNarrativeSyncAnalysis,
+} from '../../../services/apiClient';
 import {
   ATELIER_BTN_DANGER,
   ATELIER_BTN_PRIMARY,
@@ -37,6 +49,11 @@ interface CheckpointedAnalysisPanelProps {
     context: { manuscriptVersionId?: string; snapshotDigest: string; scopeLabel: string },
     signal: AbortSignal
   ) => Promise<DiagnosticsAnalyzeResponse | null>;
+  onRecordSyncCheckpoint?: (
+    direction: 'manuscript-to-model' | 'model-to-manuscript',
+    coverageNote: string
+  ) => void;
+  onReviewUnifiedProposal?: (proposal: UnifiedProposal) => void;
 }
 
 export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps> = ({
@@ -45,8 +62,15 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
   runs,
   onSaveRuns,
   onRunSemanticDiagnostics,
+  onRecordSyncCheckpoint,
+  onReviewUnifiedProposal,
 }) => {
+  const [runMode, setRunMode] = useState<'diagnostics' | 'sync'>('diagnostics');
   const [scope, setScope] = useState<'full' | 'changed'>('full');
+  const [syncDirection, setSyncDirection] = useState<'manuscript-to-model' | 'model-to-manuscript'>(
+    'manuscript-to-model'
+  );
+  const [selectedRunId, setSelectedRunId] = useState<string>('');
   const [executionMode, setExecutionMode] = useState<'manual-step' | 'bounded-batch'>('manual-step');
   const [maxCallsBudget, setMaxCallsBudget] = useState(3);
   const [maxTokensBudget, setMaxTokensBudget] = useState(12_000);
@@ -55,25 +79,54 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
   const [errorMessage, setErrorMessage] = useState('');
   const [reconcileResult, setReconcileResult] = useState<DiagnosticsReconcileResponse | null>(null);
   const [abortCtrl, setAbortCtrl] = useState<AbortController | null>(null);
+  const [syncAccumulatedByRun, setSyncAccumulatedByRun] = useState<
+    Record<
+      string,
+      {
+        modelProposals: SyncModelProposal[];
+        manuscriptPatches: SyncManuscriptPatch[];
+      }
+    >
+  >({});
 
-  const activeRun = useMemo(
-    () => runs.find((r) => r.mode === 'diagnostics') ?? null,
-    [runs]
-  );
+  const activeRun = useMemo(() => {
+    if (selectedRunId) {
+      const explicit = runs.find((r) => r.id === selectedRunId);
+      if (explicit) return explicit;
+    }
+    return runs.find((r) => r.mode === runMode) ?? runs[0] ?? null;
+  }, [runs, selectedRunId, runMode]);
 
   const effectiveStatus = activeRun ? deriveRunStatus(activeRun, project.revision) : null;
   const isStale = effectiveStatus === 'stale';
   const nextPendingIdx = activeRun ? findNextPendingSegmentIndex(activeRun) : null;
+  const activeSyncAccumulated = activeRun ? syncAccumulatedByRun[activeRun.id] : undefined;
 
   const upsertRun = (nextRun: AnalysisRunCheckpoint) => {
     if (!onSaveRuns) return;
     const filtered = runs.filter((r) => r.id !== nextRun.id);
-    onSaveRuns([nextRun, ...filtered].slice(0, 12));
+    onSaveRuns([nextRun, ...filtered]);
   };
 
   const handlePlanRun = () => {
     setErrorMessage('');
     setReconcileResult(null);
+    if (runMode === 'sync') {
+      const { run } = createSyncRunCheckpoint({
+        project,
+        direction: syncDirection,
+        executionMode,
+        providerLabel: aiConfigured ? 'Configured AI Provider' : 'Local / Planning Only',
+        maxCallsBudget,
+        maxTokensBudget,
+      });
+      upsertRun(run);
+      setSelectedRunId(run.id);
+      setStatusMessage(
+        `Created checkpointed Sync (${syncDirection}) run plan (${run.segments.length} segment(s), ~${run.tokensEstimatedTotal.toLocaleString()} est. tokens).`
+      );
+      return;
+    }
     const { run } = createDiagnosticRunCheckpoint({
       project,
       scope,
@@ -83,18 +136,25 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
       maxTokensBudget,
     });
     upsertRun(run);
+    setSelectedRunId(run.id);
     setStatusMessage(
-      `Created checkpointed ${scope} run plan (${run.segments.length} segment(s), ~${run.tokensEstimatedTotal.toLocaleString()} est. tokens).`
+      `Created checkpointed ${scope} Diagnostics run plan (${run.segments.length} segment(s), ~${run.tokensEstimatedTotal.toLocaleString()} est. tokens).`
     );
   };
 
   const executeSegments = async (mode: 'single' | 'batch') => {
-    if (!activeRun || !onRunSemanticDiagnostics || !aiConfigured) {
-      setErrorMessage('Configure an AI provider in AI Settings to execute semantic diagnostic segments.');
+    if (!activeRun || !aiConfigured) {
+      setErrorMessage('Configure an AI provider in AI Settings to execute checkpointed segments.');
+      return;
+    }
+    if (activeRun.mode === 'diagnostics' && !onRunSemanticDiagnostics) {
+      setErrorMessage('Semantic diagnostics handler is unavailable.');
       return;
     }
     if (isStale) {
-      setErrorMessage('Manuscript revision changed since this plan was created. Create a fresh plan to inspect updated sections.');
+      setErrorMessage(
+        'Manuscript revision changed since this plan was created. Create a fresh plan to inspect updated sections.'
+      );
       return;
     }
     setErrorMessage('');
@@ -105,13 +165,25 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
     setAbortCtrl(ctrl);
     const sections = manuscriptSections(project);
     const compactModel = buildReviewModelPayload(project);
-    const plan = buildScopedDiagnosticPlan({
-      project,
-      sections,
-      scope: activeRun.scope,
-      scopeTargetId: activeRun.scopeTargetId,
-      compactModel,
-    });
+    const diagPlan =
+      activeRun.mode === 'diagnostics'
+        ? buildScopedDiagnosticPlan({
+            project,
+            sections,
+            scope: activeRun.scope,
+            scopeTargetId: activeRun.scopeTargetId,
+            compactModel,
+          })
+        : null;
+    const syncPlan =
+      activeRun.mode === 'sync'
+        ? buildScopedSyncPlan({
+            project,
+            sections,
+            direction: activeRun.syncDirection ?? syncDirection,
+            compactModel,
+          })
+        : null;
 
     let workingRun = activeRun;
     const maxLoops =
@@ -124,11 +196,9 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
         if (ctrl.signal.aborted) break;
         const targetIdx = findNextPendingSegmentIndex(workingRun);
         if (targetIdx === null) break;
-        const planSegment = plan.segments[targetIdx];
-        if (!planSegment) break;
 
         const segCheckpoint = workingRun.segments[targetIdx];
-        if (segCheckpoint.status === 'completed') continue;
+        if (!segCheckpoint || segCheckpoint.status === 'completed') continue;
 
         const nextAttempts = segCheckpoint.attemptCount + 1;
         workingRun = updateSegmentCheckpoint(workingRun, targetIdx, project.revision, {
@@ -139,22 +209,68 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
         upsertRun(workingRun);
 
         try {
-          const resp = await onRunSemanticDiagnostics(
-            planSegment.payload,
-            {
-              manuscriptVersionId: project.snapshot.manuscriptVersionId,
-              snapshotDigest: computeSnapshotDigest(project.snapshot),
-              scopeLabel: `Complete-Scope (${workingRun.scope} · seg ${targetIdx + 1}/${workingRun.segments.length})`,
-            },
-            ctrl.signal
-          );
-          const findingsCount = resp?.findings?.length ?? 0;
-          workingRun = updateSegmentCheckpoint(workingRun, targetIdx, project.revision, {
-            status: 'completed',
-            findingsCount,
-            completedAt: new Date().toISOString(),
-          });
-          upsertRun(workingRun);
+          if (workingRun.mode === 'sync') {
+            const syncSeg = syncPlan?.segments[targetIdx];
+            if (!syncSeg) break;
+            const resp = await requestNarrativeSyncAnalysis(syncSeg.payload, ctrl.signal);
+            const findingIds = [
+              ...resp.modelProposals.map((p) => p.id),
+              ...resp.manuscriptPatches.map((p) => p.id),
+            ];
+            setSyncAccumulatedByRun((prev) => {
+              const current = prev[workingRun.id] ?? {
+                modelProposals: [],
+                manuscriptPatches: [],
+              };
+              const seenModels = new Set(current.modelProposals.map((p) => p.id));
+              const seenPatches = new Set(current.manuscriptPatches.map((p) => p.id));
+              return {
+                ...prev,
+                [workingRun.id]: {
+                  modelProposals: [
+                    ...current.modelProposals,
+                    ...resp.modelProposals.filter((p) => !seenModels.has(p.id)),
+                  ],
+                  manuscriptPatches: [
+                    ...current.manuscriptPatches,
+                    ...resp.manuscriptPatches.filter((p) => !seenPatches.has(p.id)),
+                  ],
+                },
+              };
+            });
+            workingRun = updateSegmentCheckpoint(workingRun, targetIdx, project.revision, {
+              status: 'completed',
+              findingsCount: findingIds.length,
+              findingIds,
+              completedAt: new Date().toISOString(),
+            });
+            upsertRun(workingRun);
+            if (workingRun.status === 'completed') {
+              onRecordSyncCheckpoint?.(
+                workingRun.syncDirection ?? syncDirection,
+                `Completed checkpointed sync across ${workingRun.segments.length} segment(s) at r${workingRun.baseRevision}.`
+              );
+            }
+          } else {
+            const planSegment = diagPlan?.segments[targetIdx];
+            if (!planSegment || !onRunSemanticDiagnostics) break;
+            const resp = await onRunSemanticDiagnostics(
+              planSegment.payload,
+              {
+                manuscriptVersionId: project.snapshot.manuscriptVersionId,
+                snapshotDigest: computeSnapshotDigest(project.snapshot),
+                scopeLabel: `Complete-Scope (${workingRun.scope} · seg ${targetIdx + 1}/${workingRun.segments.length})`,
+              },
+              ctrl.signal
+            );
+            const findingsCount = resp?.findings?.length ?? 0;
+            workingRun = updateSegmentCheckpoint(workingRun, targetIdx, project.revision, {
+              status: 'completed',
+              findingsCount,
+              completedAt: new Date().toISOString(),
+            });
+            upsertRun(workingRun);
+          }
         } catch (err) {
           const msg = err instanceof Error ? err.message : 'Segment analysis failed.';
           const cancelled = ctrl.signal.aborted;
@@ -168,7 +284,7 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
         }
       }
       setStatusMessage(
-        `Checkpointed run status: ${workingRun.status} (${workingRun.segments.filter((s) => s.status === 'completed').length}/${workingRun.segments.length} segments completed).`
+        `Checkpointed ${workingRun.mode} run status: ${workingRun.status} (${workingRun.segments.filter((s) => s.status === 'completed').length}/${workingRun.segments.length} segments completed).`
       );
     } finally {
       setBusy(false);
@@ -255,27 +371,77 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
-            Checkpointed Complete-Scope Analysis Plan
+            Checkpointed Complete-Scope Analysis &amp; Sync Plan
           </h3>
           <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
-            Explicit segment plan with cost/token disclosure, manual step or bounded batch execution, resume-from-checkpoint, and honest partial coverage tracking.
+            Explicit segment plan for both Diagnostics and Manuscript ↔ Model Sync with cost/token disclosure, manual step or bounded batch execution, resume-from-checkpoint, and honest partial coverage tracking.
           </p>
         </div>
+        {runs.length > 1 && (
+          <label className="space-y-1">
+            <span className="block text-[10px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+              Saved Checkpointed Runs ({runs.length})
+            </span>
+            <select
+              data-testid="checkpoint-saved-runs-select"
+              value={activeRun?.id ?? ''}
+              onChange={(e) => setSelectedRunId(e.target.value)}
+              className={`${ATELIER_SELECT} py-1 text-xs`}
+            >
+              {runs.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.mode.toUpperCase()} · {r.mode === 'sync' ? r.syncDirection ?? 'manuscript-to-model' : r.scope} · r{r.baseRevision} ({r.status})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
 
       {/* Plan Configuration Row */}
       <div className="flex flex-wrap items-end gap-2 rounded-lg border border-pcc-line bg-pcc-canvas/70 p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/70">
         <label className="space-y-1">
-          <span className="block text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Run Scope</span>
+          <span className="block text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Run Type</span>
           <select
-            value={scope}
-            onChange={(e) => setScope(e.target.value as 'full' | 'changed')}
+            data-testid="checkpoint-run-mode-select"
+            value={runMode}
+            onChange={(e) => setRunMode(e.target.value as 'diagnostics' | 'sync')}
             className={`${ATELIER_SELECT} py-1 text-xs`}
           >
-            <option value="full">Complete Manuscript</option>
-            <option value="changed">Changed Scope Since Baseline</option>
+            <option value="diagnostics">Diagnostics Scan</option>
+            <option value="sync">Manuscript ↔ Model Sync</option>
           </select>
         </label>
+        {runMode === 'diagnostics' ? (
+          <label className="space-y-1">
+            <span className="block text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Run Scope</span>
+            <select
+              value={scope}
+              onChange={(e) => setScope(e.target.value as 'full' | 'changed')}
+              className={`${ATELIER_SELECT} py-1 text-xs`}
+            >
+              <option value="full">Complete Manuscript</option>
+              <option value="changed">Changed Scope Since Baseline</option>
+            </select>
+          </label>
+        ) : (
+          <label className="space-y-1">
+            <span className="block text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Sync Direction</span>
+            <select
+              data-testid="checkpoint-sync-direction-select"
+              value={syncDirection}
+              onChange={(e) =>
+                setSyncDirection(
+                  e.target.value as 'manuscript-to-model' | 'model-to-manuscript'
+                )
+              }
+              className={`${ATELIER_SELECT} py-1 text-xs`}
+            >
+              <option value="manuscript-to-model">Manuscript → World Model</option>
+              <option value="model-to-manuscript">World Model → Manuscript</option>
+            </select>
+          </label>
+        )}
         <label className="space-y-1">
           <span className="block text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Execution Mode</span>
           <select
@@ -318,7 +484,7 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
           onClick={handlePlanRun}
           className={ATELIER_BTN_PRIMARY}
         >
-          Plan Checkpointed Run
+          Plan Checkpointed {runMode === 'sync' ? 'Sync' : 'Diagnostics'} Run
         </button>
       </div>
 
@@ -326,7 +492,11 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div className="pcc-tabular text-pcc-ink dark:text-pcc-dark-ink">
-              <strong>Status:</strong>{' '}
+              <strong>Mode:</strong> {activeRun.mode.toUpperCase()}
+              {activeRun.mode === 'sync' && activeRun.syncDirection
+                ? ` (${activeRun.syncDirection})`
+                : ` (${activeRun.scope})`}{' '}
+              · <strong>Status:</strong>{' '}
               <AtelierStatusBadge
                 tone={isStale ? 'belief' : 'action'}
                 label={effectiveStatus ?? 'planned'}
@@ -335,7 +505,11 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
               {activeRun.callsExecuted}/{activeRun.maxCallsBudget} calls used · ~{activeRun.tokensEstimatedTotal.toLocaleString()} est. tokens total
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {!busy && nextPendingIdx !== null && !isStale && aiConfigured && onRunSemanticDiagnostics && (
+              {!busy &&
+                nextPendingIdx !== null &&
+                !isStale &&
+                aiConfigured &&
+                (activeRun.mode === 'sync' || Boolean(onRunSemanticDiagnostics)) && (
                 <>
                   <button
                     type="button"
@@ -366,6 +540,26 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
                   Pause / Cancel
                 </button>
               )}
+              {onReviewUnifiedProposal &&
+                activeSyncAccumulated &&
+                (activeSyncAccumulated.modelProposals.length > 0 ||
+                  activeSyncAccumulated.manuscriptPatches.length > 0) && (
+                  <button
+                    type="button"
+                    data-testid="stage-checkpoint-sync-e3-btn"
+                    onClick={() => {
+                      const proposal = buildUnifiedProposalFromSyncItems({
+                        project,
+                        modelProposals: activeSyncAccumulated.modelProposals,
+                        manuscriptPatches: activeSyncAccumulated.manuscriptPatches,
+                      });
+                      onReviewUnifiedProposal(proposal);
+                    }}
+                    className={ATELIER_BTN_PRIMARY}
+                  >
+                    Stage Sync Proposals in E3 ({activeSyncAccumulated.modelProposals.length + activeSyncAccumulated.manuscriptPatches.length})
+                  </button>
+                )}
               <button
                 type="button"
                 data-testid="reconcile-local-btn"

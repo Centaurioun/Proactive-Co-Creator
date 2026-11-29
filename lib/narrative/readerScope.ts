@@ -376,12 +376,27 @@ export function filterCreativeSessionsForReaderScope(
   projection: ReaderScopedProjection
 ): CreativeSession[] {
   if (!projection.isReaderScoped) return [...sessions];
+  const cutoffChar = projection.state.readerCutoffCharOffset;
+  const cutoffSectionId =
+    projection.permittedSections[projection.permittedSections.length - 1]?.id ?? null;
+
   return sessions.filter((session) => {
+    if (session.scope.passage?.sectionId) {
+      if (!projection.permittedSectionIds.has(session.scope.passage.sectionId)) {
+        return false;
+      }
+      if (
+        cutoffChar !== null &&
+        cutoffSectionId &&
+        session.scope.passage.sectionId === cutoffSectionId &&
+        session.scope.passage.endOffset > cutoffChar
+      ) {
+        return false;
+      }
+      return true;
+    }
     if (session.scope.sectionIds.length > 0) {
       return session.scope.sectionIds.every((id) => projection.permittedSectionIds.has(id));
-    }
-    if (session.scope.passage?.sectionId) {
-      return projection.permittedSectionIds.has(session.scope.passage.sectionId);
     }
     if (session.scope.entityIds.length > 0) {
       return session.scope.entityIds.every((id) => projection.permittedEntityIds.has(id));
@@ -465,8 +480,8 @@ export function guardActionUnderReaderScope(
 
 /**
  * Builds an allowlisted Reader-scoped CreativeProject view (`D-18`).
- * Never leaves unscoped `narrative` arrays or spoiler `storyBible` fields exposed when Reader Mode
- * or Story-World-Time filtering is active.
+ * Never leaves unscoped `narrative` arrays, raw imported sources, revision history,
+ * or spoiler `storyBible` fields exposed when Reader Mode or Story-World-Time filtering is active.
  */
 export function buildReaderScopedProjectView(
   project: CreativeProject,
@@ -480,8 +495,42 @@ export function buildReaderScopedProjectView(
   const permittedEntityIds = projection.permittedEntityIds;
   const cutoffOrder = projection.state.readerCutoffOrder ?? projection.permittedSections.length;
   const cutoffChar = projection.state.readerCutoffCharOffset;
-  const cutoffSectionId =
-    projection.permittedSections[projection.permittedSections.length - 1]?.id ?? null;
+  const cutoffSection =
+    projection.permittedSections[projection.permittedSections.length - 1] ?? null;
+  const cutoffSectionId = cutoffSection?.id ?? null;
+
+  const isAnchorWithinReaderCutoff = (
+    sectionId: string | undefined,
+    endOffset?: number,
+    startOffset?: number,
+    quote?: string
+  ): boolean => {
+    if (!sectionId || !permittedSectionIds.has(sectionId)) {
+      return false;
+    }
+    if (
+      projection.isReaderScoped &&
+      cutoffChar !== null &&
+      cutoffSectionId &&
+      sectionId === cutoffSectionId
+    ) {
+      if (endOffset !== undefined && endOffset > cutoffChar) {
+        return false;
+      }
+      if (startOffset !== undefined && startOffset >= cutoffChar) {
+        return false;
+      }
+      if (
+        quote &&
+        quote.trim().length >= 3 &&
+        cutoffSection &&
+        !textAppearsIn(quote.slice(0, 32), cutoffSection.text)
+      ) {
+        return false;
+      }
+    }
+    return true;
+  };
 
   const scopedStoryBible: StoryBible = { ...project.snapshot.storyBible };
   for (const key of Object.keys(scopedStoryBible) as Array<keyof StoryBible>) {
@@ -505,16 +554,26 @@ export function buildReaderScopedProjectView(
   );
   const permittedSessionIds = new Set(scopedSessions.map((s) => s.id));
 
+  const scopedSnapshot = {
+    ...project.snapshot,
+    storyBible: scopedStoryBible,
+    entities: [...projection.permittedEntities, ...permittedSceneEntities],
+    relationships: projection.permittedRelationships,
+    extractions: [],
+    opportunities: [],
+    notes: [],
+    imports: [],
+    activeImportId: undefined,
+  };
+
   const narrative = project.narrative;
   if (!narrative) {
     return {
       ...project,
-      snapshot: {
-        ...project.snapshot,
-        storyBible: scopedStoryBible,
-        entities: [...projection.permittedEntities, ...permittedSceneEntities],
-        relationships: projection.permittedRelationships,
-      },
+      artifacts: [],
+      revisions: [],
+      undoHistory: [],
+      snapshot: scopedSnapshot,
     };
   }
 
@@ -544,35 +603,37 @@ export function buildReaderScopedProjectView(
     return idea.versions.every((ver) => {
       if (
         ver.patchBlueprint?.targetSectionId &&
-        !permittedSectionIds.has(ver.patchBlueprint.targetSectionId)
+        !isAnchorWithinReaderCutoff(
+          ver.patchBlueprint.targetSectionId,
+          ver.patchBlueprint.endOffset,
+          ver.patchBlueprint.startOffset
+        )
       ) {
         return false;
       }
       return ver.sourceRefs.every((ref) => {
         if (ref.sourceKind === 'manuscript-section') {
-          return permittedSectionIds.has(ref.sourceId);
+          return isAnchorWithinReaderCutoff(
+            ref.sourceId,
+            ref.endOffset,
+            ref.startOffset,
+            ref.excerpt
+          );
         }
         if (ref.sourceKind === 'entity') {
           return permittedEntityIds.has(ref.sourceId);
+        }
+        if (ref.sourceKind === 'immutable-source') {
+          return false;
         }
         return true;
       });
     });
   });
 
-  const scopedMarginNotes = (narrative.readingMarginNotes ?? []).filter((note) => {
-    if (!permittedSectionIds.has(note.sectionId)) return false;
-    if (
-      projection.isReaderScoped &&
-      cutoffChar !== null &&
-      cutoffSectionId &&
-      note.sectionId === cutoffSectionId &&
-      note.endOffset > cutoffChar
-    ) {
-      return false;
-    }
-    return true;
-  });
+  const scopedMarginNotes = (narrative.readingMarginNotes ?? []).filter((note) =>
+    isAnchorWithinReaderCutoff(note.sectionId, note.endOffset, note.startOffset)
+  );
 
   const scopedChronology = (narrative.chronologyRecords ?? []).filter((rec) =>
     permittedSectionIds.has(rec.sectionId)
@@ -591,19 +652,30 @@ export function buildReaderScopedProjectView(
     if (!permittedEntityIds.has(assertion.holderId)) {
       return false;
     }
+    if (
+      projection.isReaderScoped &&
+      cutoffChar !== null &&
+      cutoffSectionId &&
+      assertion.sectionId === cutoffSectionId &&
+      assertion.evidenceExcerpt &&
+      cutoffSection &&
+      !textAppearsIn(assertion.evidenceExcerpt.slice(0, 32), cutoffSection.text)
+    ) {
+      return false;
+    }
     return true;
   });
 
   const scopedThreads = (narrative.narrativeThreads ?? [])
     .map((thread) => {
       const setupAnchors = (thread.setupAnchors ?? []).filter((a) =>
-        permittedSectionIds.has(a.sectionId)
+        isAnchorWithinReaderCutoff(a.sectionId, a.endOffset, a.startOffset, a.excerpt)
       );
       const reminderAnchors = (thread.reminderAnchors ?? []).filter((a) =>
-        permittedSectionIds.has(a.sectionId)
+        isAnchorWithinReaderCutoff(a.sectionId, a.endOffset, a.startOffset, a.excerpt)
       );
       const payoffAnchors = (thread.payoffAnchors ?? []).filter((a) =>
-        permittedSectionIds.has(a.sectionId)
+        isAnchorWithinReaderCutoff(a.sectionId, a.endOffset, a.startOffset, a.excerpt)
       );
       if (setupAnchors.length === 0 && reminderAnchors.length === 0 && payoffAnchors.length === 0) {
         return null;
@@ -628,13 +700,17 @@ export function buildReaderScopedProjectView(
   const scopedClaims = (narrative.claims ?? []).filter((claim) => {
     const anchors = claim.anchors ?? [];
     if (anchors.length === 0) return false;
-    return anchors.every((a) => !a.sourceId || permittedSectionIds.has(a.sourceId));
+    return anchors.every((a) =>
+      isAnchorWithinReaderCutoff(a.sourceId, a.endOffset, a.startOffset, a.quote)
+    );
   });
 
   const scopedIssues = (narrative.issues ?? []).filter((issue) => {
     const anchors = issue.anchors ?? [];
     if (anchors.length === 0) return false;
-    return anchors.every((a) => !a.sourceId || permittedSectionIds.has(a.sourceId));
+    return anchors.every((a) =>
+      isAnchorWithinReaderCutoff(a.sourceId, a.endOffset, a.startOffset, a.quote)
+    );
   });
 
   const scopedQaHistory = filterQaHistoryForReaderScope(
@@ -652,6 +728,14 @@ export function buildReaderScopedProjectView(
     const sectionsOk = ds.sectionIds.every((id) => permittedSectionIds.has(id));
     const chapterOk = !ds.chapterId || permittedSectionIds.has(ds.chapterId);
     const entityOk = !ds.entityId || permittedEntityIds.has(ds.entityId);
+    if (
+      projection.isReaderScoped &&
+      cutoffChar !== null &&
+      cutoffSectionId &&
+      ds.sectionIds.includes(cutoffSectionId)
+    ) {
+      return false;
+    }
     return sectionsOk && chapterOk && entityOk;
   });
 
@@ -661,12 +745,10 @@ export function buildReaderScopedProjectView(
 
   return {
     ...project,
-    snapshot: {
-      ...project.snapshot,
-      storyBible: scopedStoryBible,
-      entities: [...projection.permittedEntities, ...permittedSceneEntities],
-      relationships: projection.permittedRelationships,
-    },
+    artifacts: [],
+    revisions: [],
+    undoHistory: [],
+    snapshot: scopedSnapshot,
     narrative: {
       ...narrative,
       versions: scopedVersions,
@@ -682,7 +764,19 @@ export function buildReaderScopedProjectView(
       qaHistory: scopedQaHistory,
       developmentSessions: scopedDevelopmentSessions,
       pinnedElements: scopedPinnedElements,
+      unifiedProposals: [],
+      creativeLocks: [],
+      analysisRuns: [],
+      appliedProposalReceipts: [],
+      connectionHypotheses: [],
+      storySeeds: [],
+      foreshadowingPlans: [],
+      mysteryBoard: undefined,
+      tensionAnnotations: [],
+      alternativeLineage: undefined,
+      transferReceipts: [],
       storyLabSandboxes: [],
     },
   };
 }
+

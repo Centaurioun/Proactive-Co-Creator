@@ -543,7 +543,14 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
         phase: 'running',
         detail: objectKey,
       });
-      const res = await downloadAndVerifyRemoteR2Snapshot({ objectKey, secret });
+      const activeBucketFingerprint = r2Status?.bucket
+        ? `${r2Status.accountFingerprint ?? 'acct'}:${r2Status.bucket}`
+        : undefined;
+      const res = await downloadAndVerifyRemoteR2Snapshot({
+        objectKey,
+        secret,
+        bucketFingerprint: activeBucketFingerprint,
+      });
       setR2Receipts(readStoredR2Receipts());
       setR2Status(await fetchR2RuntimeStatus());
       setDecryptedPreview({
@@ -576,11 +583,15 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
   };
 
   const handlePreviewRetention = () => {
+    const activeBucketFingerprint = r2Status?.bucket
+      ? `${r2Status.accountFingerprint ?? 'acct'}:${r2Status.bucket}`
+      : undefined;
     const plan = planR2ManualRetention({
       remoteObjects,
       receipts: r2Receipts,
       keepCount: retentionKeepCount,
       configuredPrefix: r2Config.prefix,
+      activeBucketFingerprint,
     });
     setRetentionPlan(plan);
   };

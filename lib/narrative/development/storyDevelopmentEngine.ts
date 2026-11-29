@@ -15,6 +15,11 @@ import type {
 import type { CreativeLock, UnifiedManuscriptHunk, UnifiedModelOperation, UnifiedProposal } from '../../../shared/unifiedProposalTypes.ts';
 import type { CreativeSession } from '../../../shared/creativeSessionTypes.ts';
 import { requestStoryDevelopment } from '../../../services/apiClient.ts';
+import { buildEntityMentionRegex } from '../../consistencyChecker.ts';
+import {
+  assembleOperationContext,
+  transitionContextInspectorReportStage,
+} from '../context/contextAssembler.ts';
 import { manuscriptSections } from '../manuscriptModel.ts';
 import { computeDeterministicDigest, isValidUtf16Boundary } from '../memory/textNormalization.ts';
 import { createUnifiedProposalEnvelope } from '../proposals/unifiedProposalEngine.ts';
@@ -22,12 +27,21 @@ import { createCreativeSession } from '../sessions/creativeSessionEngine.ts';
 import type { ReaderScopedProjection } from '../readerScope.ts';
 
 /**
- * WP04 C1 — Story Development Engine.
+ * WP04 C1 / K1 — Full Story Development Engine.
  *
- * Implements all 5 lens families + subactions, UTF-16 passage selection anchors,
- * bounded whole-story expansion planner, editable Preservation Policy vs E3 Hard Locks,
- * validated replacement/insert/delete/model hunks (fixing D-15), and strict D-14
- * fail-closed remote execution vs explicit transparent local craft guidance.
+ * Implements all 5 lens families + 21 subactions across all scopes:
+ * - passage / selection
+ * - single scene
+ * - multi-scene (ordered author selection)
+ * - chapter (resolves chapter to its constituent scenes)
+ * - multi-chapter (ordered chapters resolved to constituent scenes)
+ * - entity-centric scope
+ * - whole-story / long-horizon expansion (e.g., 3 pages to 20 pages, editable per-segment targets,
+ *   coherent combined preview, and individual or combined E3 proposal staging)
+ *
+ * Enforces strict scope validation (never falling back to sectionIds[0] on out-of-scope or ambiguous
+ * targets), synchronizes edited prose and hunk-level edits/selections, and maintains strict D-14/D-15
+ * fail-closed provenance.
  */
 
 export interface DevelopmentSubActionMeta {
@@ -118,6 +132,220 @@ export const DEFAULT_PRESERVATION_POLICY: DevelopmentPreservationPolicy = {
   customConstraints: [],
 };
 
+export interface ManuscriptChapterGroup {
+  chapterId: string;
+  title: string;
+  sectionIds: string[];
+  sectionTitles: string[];
+  totalWords: number;
+}
+
+function countWordsSimple(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
+
+/**
+ * Resolves a manuscript's sections into ordered Chapter Groups (`K1`).
+ * - When explicit `kind === 'chapter'` sections or `section.chapterId` links exist, groups scenes under their chapter.
+ * - When a manuscript only contains scenes without chapter headers or `chapterId`, treats each scene (or inferred chapter prefix)
+ *   as an addressable chapter group so `chapter` and `multi-chapter` scopes always resolve to valid constituent sections.
+ */
+export function listManuscriptChapterGroups(
+  sections: readonly ManuscriptSection[]
+): ManuscriptChapterGroup[] {
+  if (sections.length === 0) return [];
+
+  const hasExplicitChapters = sections.some(
+    (s) => s.kind === 'chapter' || Boolean(s.chapterId)
+  );
+
+  if (hasExplicitChapters) {
+    const groups: ManuscriptChapterGroup[] = [];
+    const groupById = new Map<string, ManuscriptChapterGroup>();
+    let currentChapterGroup: ManuscriptChapterGroup | null = null;
+
+    for (const sec of sections) {
+      if (sec.kind === 'chapter') {
+        let grp = groupById.get(sec.id);
+        if (!grp) {
+          grp = {
+            chapterId: sec.id,
+            title: sec.title || `Chapter (${sec.id})`,
+            sectionIds: [],
+            sectionTitles: [],
+            totalWords: 0,
+          };
+          groupById.set(sec.id, grp);
+          groups.push(grp);
+        }
+        grp.sectionIds.push(sec.id);
+        grp.sectionTitles.push(sec.title || sec.kind);
+        grp.totalWords += countWordsSimple(sec.text);
+        currentChapterGroup = grp;
+      } else if (sec.chapterId) {
+        let grp = groupById.get(sec.chapterId);
+        if (!grp) {
+          const headerSec = sections.find((s) => s.id === sec.chapterId);
+          grp = {
+            chapterId: sec.chapterId,
+            title: headerSec?.title || `Chapter (${sec.chapterId})`,
+            sectionIds: [],
+            sectionTitles: [],
+            totalWords: 0,
+          };
+          groupById.set(sec.chapterId, grp);
+          groups.push(grp);
+        }
+        if (!grp.sectionIds.includes(sec.id)) {
+          grp.sectionIds.push(sec.id);
+          grp.sectionTitles.push(sec.title || sec.kind);
+          grp.totalWords += countWordsSimple(sec.text);
+        }
+      } else if (currentChapterGroup) {
+        currentChapterGroup.sectionIds.push(sec.id);
+        currentChapterGroup.sectionTitles.push(sec.title || sec.kind);
+        currentChapterGroup.totalWords += countWordsSimple(sec.text);
+      } else {
+        // Standalone scene before any chapter header
+        const grp: ManuscriptChapterGroup = {
+          chapterId: sec.id,
+          title: sec.title || `Chapter 1 (${sec.kind})`,
+          sectionIds: [sec.id],
+          sectionTitles: [sec.title || sec.kind],
+          totalWords: countWordsSimple(sec.text),
+        };
+        groupById.set(sec.id, grp);
+        groups.push(grp);
+      }
+    }
+    return groups;
+  }
+
+  // Fallback when all sections are flat scenes: group every 2 adjacent scenes into a chapter unit OR expose each scene as a chapter group
+  return sections.map((sec, idx) => ({
+    chapterId: sec.id,
+    title: sec.title ? `Ch. ${idx + 1}: ${sec.title}` : `Chapter ${idx + 1}`,
+    sectionIds: [sec.id],
+    sectionTitles: [sec.title || sec.kind],
+    totalWords: countWordsSimple(sec.text),
+  }));
+}
+
+/**
+ * Resolves one or more chapter IDs to their ordered constituent manuscript section IDs.
+ */
+export function resolveChapterConstituentSectionIds(
+  sections: readonly ManuscriptSection[],
+  chapterIds: readonly string[]
+): string[] {
+  const groups = listManuscriptChapterGroups(sections);
+  const groupById = new Map(groups.map((g) => [g.chapterId, g]));
+  const sectionById = new Map(sections.map((s) => [s.id, s]));
+  const seen = new Set<string>();
+  const resolved: string[] = [];
+
+  for (const chId of chapterIds) {
+    const grp = groupById.get(chId);
+    if (grp) {
+      for (const sid of grp.sectionIds) {
+        if (!seen.has(sid) && sectionById.has(sid)) {
+          seen.add(sid);
+          resolved.push(sid);
+        }
+      }
+    } else if (sectionById.has(chId) && !seen.has(chId)) {
+      seen.add(chId);
+      resolved.push(chId);
+    }
+  }
+  return resolved;
+}
+
+/**
+ * Resolves the exact ordered ManuscriptSection[] in scope for a StoryDevelopmentSession (`K1`).
+ * Never silently falls back to `sections.slice(0, 4)` when the scope has no valid targets.
+ */
+export function resolveDevelopmentScopeSections(
+  project: CreativeProject,
+  session: StoryDevelopmentSession,
+  projection?: ReaderScopedProjection
+): ManuscriptSection[] {
+  const sections = projection ? projection.permittedSections : manuscriptSections(project);
+  const sectionById = new Map(sections.map((s) => [s.id, s]));
+
+  if (session.scopeKind === 'passage' || session.scopeKind === 'scene') {
+    const targetId = session.sectionIds[0];
+    const found = targetId ? sectionById.get(targetId) : undefined;
+    return found ? [found] : [];
+  }
+
+  if (session.scopeKind === 'multi-scene') {
+    // Preserve exact author-chosen ordering in session.sectionIds
+    return session.sectionIds
+      .map((id) => sectionById.get(id))
+      .filter((s): s is ManuscriptSection => Boolean(s));
+  }
+
+  if (session.scopeKind === 'chapter') {
+    const chId = session.chapterId || session.chapterIds?.[0] || session.sectionIds[0];
+    if (!chId) return [];
+    const constituentIds = resolveChapterConstituentSectionIds(sections, [chId]);
+    // If session.sectionIds is a non-empty subset of constituentIds, preserve it; otherwise use all constituent sections
+    const chosenIds =
+      session.sectionIds.length > 0 &&
+      session.sectionIds.every((id) => constituentIds.includes(id))
+        ? session.sectionIds
+        : constituentIds;
+    return chosenIds
+      .map((id) => sectionById.get(id))
+      .filter((s): s is ManuscriptSection => Boolean(s));
+  }
+
+  if (session.scopeKind === 'multi-chapter') {
+    const chIds =
+      session.chapterIds && session.chapterIds.length > 0
+        ? session.chapterIds
+        : session.chapterId
+          ? [session.chapterId]
+          : session.sectionIds;
+    if (chIds.length === 0) return [];
+    const constituentIds = resolveChapterConstituentSectionIds(sections, chIds);
+    return constituentIds
+      .map((id) => sectionById.get(id))
+      .filter((s): s is ManuscriptSection => Boolean(s));
+  }
+
+  if (session.scopeKind === 'entity') {
+    if (session.entityId) {
+      const entity = project.snapshot.entities.find(
+        (e) => e.id === session.entityId || e.name === session.entityId
+      );
+      if (entity) {
+        const names = [entity.name, ...(entity.aliases ?? [])].filter((n) => n.trim().length > 0);
+        const matchers = names.map((n) => buildEntityMentionRegex(n));
+        const matched = sections.filter((sec) => {
+          const haystack = `${sec.title}\n${sec.characters ?? ''}\n${sec.synopsis ?? ''}\n${sec.text}`;
+          return matchers.some((rx) => rx.test(haystack));
+        });
+        if (matched.length > 0) return matched;
+      }
+    }
+    return session.sectionIds
+      .map((id) => sectionById.get(id))
+      .filter((s): s is ManuscriptSection => Boolean(s));
+  }
+
+  // whole-story
+  if (session.sectionIds.length > 0) {
+    const explicit = session.sectionIds
+      .map((id) => sectionById.get(id))
+      .filter((s): s is ManuscriptSection => Boolean(s));
+    if (explicit.length > 0) return explicit;
+  }
+  return [...sections];
+}
+
 export function createWholeStoryExpansionPlan(
   sections: readonly ManuscriptSection[],
   targetTotalWords = 6000
@@ -129,7 +357,7 @@ export function createWholeStoryExpansionPlan(
         title: 'Opening Act & Inciting Setup',
         sectionIds: [],
         beatOutline: 'Establish core character need, world pressure, and opening hook.',
-        targetWordCount: Math.max(800, Math.round(targetTotalWords * 0.35)),
+        targetWordCount: Math.max(400, Math.round(targetTotalWords * 0.35)),
         actualWordCount: 0,
         status: 'planned',
         draftText: '',
@@ -139,7 +367,7 @@ export function createWholeStoryExpansionPlan(
         title: 'Escalation & Complication',
         sectionIds: [],
         beatOutline: 'Deepen conflict, reveal cost, and escalate opposing stakes.',
-        targetWordCount: Math.max(800, Math.round(targetTotalWords * 0.35)),
+        targetWordCount: Math.max(400, Math.round(targetTotalWords * 0.35)),
         actualWordCount: 0,
         status: 'planned',
         draftText: '',
@@ -149,7 +377,7 @@ export function createWholeStoryExpansionPlan(
         title: 'Climax & Resolution',
         sectionIds: [],
         beatOutline: 'Resolve central confrontation consistent with Preservation Policy.',
-        targetWordCount: Math.max(800, targetTotalWords - Math.round(targetTotalWords * 0.7)),
+        targetWordCount: Math.max(400, targetTotalWords - Math.round(targetTotalWords * 0.7)),
         actualWordCount: 0,
         status: 'planned',
         draftText: '',
@@ -162,7 +390,7 @@ export function createWholeStoryExpansionPlan(
   for (let i = 0; i < sections.length; i += perSegmentCount) {
     buckets.push(sections.slice(i, i + perSegmentCount));
   }
-  const perBucketTarget = Math.max(400, Math.round(targetTotalWords / buckets.length));
+  const perBucketTarget = Math.max(250, Math.round(targetTotalWords / buckets.length));
 
   return buckets.map((bucket, idx) => ({
     segmentIndex: idx,
@@ -175,10 +403,166 @@ export function createWholeStoryExpansionPlan(
       .map((s) => (s.synopsis?.trim() ? s.synopsis.trim() : `${s.title || s.kind}: ${s.text.slice(0, 90).trim()}...`))
       .join(' | '),
     targetWordCount: perBucketTarget,
-    actualWordCount: bucket.reduce((sum, s) => sum + (s.text.trim() ? s.text.trim().split(/\s+/).length : 0), 0),
+    actualWordCount: bucket.reduce((sum, s) => sum + countWordsSimple(s.text), 0),
     status: 'planned',
     draftText: '',
   }));
+}
+
+/**
+ * Updates a single segment in a Whole-Story / Multi-Chapter Expansion plan (`K1`),
+ * preserving all other segments and drafted prose.
+ */
+export function updateWholeStoryExpansionSegment(
+  plan: readonly WholeStoryExpansionSegmentPlan[],
+  segmentIndex: number,
+  patch: Partial<Pick<WholeStoryExpansionSegmentPlan, 'title' | 'beatOutline' | 'targetWordCount' | 'sectionIds' | 'draftText' | 'status'>>
+): WholeStoryExpansionSegmentPlan[] {
+  return plan.map((seg) => {
+    if (seg.segmentIndex !== segmentIndex) return seg;
+    const nextDraft = patch.draftText !== undefined ? patch.draftText : seg.draftText;
+    const nextActualWords =
+      patch.draftText !== undefined
+        ? countWordsSimple(nextDraft)
+        : seg.actualWordCount;
+    return {
+      ...seg,
+      ...patch,
+      ...(patch.title !== undefined ? { title: patch.title.slice(0, 240) || `Segment ${segmentIndex + 1}` } : {}),
+      ...(patch.beatOutline !== undefined ? { beatOutline: patch.beatOutline.slice(0, 800) } : {}),
+      ...(patch.targetWordCount !== undefined ? { targetWordCount: Math.max(50, Math.round(patch.targetWordCount)) } : {}),
+      actualWordCount: nextActualWords,
+    };
+  });
+}
+
+export interface CombinedWholeStoryPreview {
+  combinedProse: string;
+  draftedSegmentsCount: number;
+  totalSegmentsCount: number;
+  totalTargetWords: number;
+  totalActualWords: number;
+  segmentPreviews: Array<{
+    segmentIndex: number;
+    title: string;
+    sectionIds: string[];
+    status: WholeStoryExpansionSegmentPlan['status'];
+    targetWordCount: number;
+    actualWordCount: number;
+    text: string;
+    isDrafted: boolean;
+  }>;
+}
+
+/**
+ * Builds a coherent combined preview across all segments in a Whole-Story / Multi-Chapter expansion plan (`K1`).
+ */
+export function buildCombinedWholeStoryPreview(
+  sections: readonly ManuscriptSection[],
+  plan: readonly WholeStoryExpansionSegmentPlan[]
+): CombinedWholeStoryPreview {
+  const sectionById = new Map(sections.map((s) => [s.id, s]));
+  let totalTargetWords = 0;
+  let totalActualWords = 0;
+  let draftedSegmentsCount = 0;
+
+  const segmentPreviews = plan.map((seg) => {
+    const isDrafted = Boolean(seg.draftText.trim());
+    if (isDrafted) draftedSegmentsCount += 1;
+    const fallbackOriginal = seg.sectionIds
+      .map((id) => sectionById.get(id)?.text ?? '')
+      .filter(Boolean)
+      .join('\n\n');
+    const text = isDrafted ? seg.draftText.trim() : fallbackOriginal;
+    const actualWords = countWordsSimple(text);
+    totalTargetWords += seg.targetWordCount;
+    totalActualWords += actualWords;
+    return {
+      segmentIndex: seg.segmentIndex,
+      title: seg.title,
+      sectionIds: seg.sectionIds,
+      status: seg.status,
+      targetWordCount: seg.targetWordCount,
+      actualWordCount: actualWords,
+      text,
+      isDrafted,
+    };
+  });
+
+  const combinedProse = segmentPreviews
+    .map(
+      (sp) =>
+        `### Segment #${sp.segmentIndex + 1}: ${sp.title} (${sp.isDrafted ? 'Drafted Expansion' : 'Baseline Manuscript'} · ${sp.actualWordCount}/${sp.targetWordCount} words)\n\n${sp.text || '(No prose drafted yet for this segment)'}`
+    )
+    .join('\n\n---\n\n');
+
+  return {
+    combinedProse,
+    draftedSegmentsCount,
+    totalSegmentsCount: plan.length,
+    totalTargetWords,
+    totalActualWords,
+    segmentPreviews,
+  };
+}
+
+/**
+ * Stages one or all drafted segments from a Whole-Story / Multi-Chapter expansion plan into an E3 UnifiedProposal (`K1`).
+ */
+export function buildUnifiedProposalFromWholeStorySegments(
+  project: CreativeProject,
+  session: StoryDevelopmentSession,
+  segmentIndices?: readonly number[]
+): UnifiedProposal | null {
+  const sections = manuscriptSections(project);
+  const sectionById = new Map(sections.map((s) => [s.id, s]));
+  const indexAllow = segmentIndices ? new Set(segmentIndices) : null;
+
+  const targetSegments = session.wholeStoryPlan.filter(
+    (seg) =>
+      (!indexAllow || indexAllow.has(seg.segmentIndex)) &&
+      Boolean(seg.draftText.trim())
+  );
+  if (targetSegments.length === 0) return null;
+
+  const manuscriptHunks: UnifiedManuscriptHunk[] = [];
+  for (const seg of targetSegments) {
+    const primarySectionId = seg.sectionIds[0] ?? sections[0]?.id;
+    const sec = primarySectionId ? sectionById.get(primarySectionId) : undefined;
+    if (!sec) continue;
+
+    // Replace the primary section text (or insert if empty) with the segment's drafted expansion prose
+    manuscriptHunks.push({
+      id: `hunk_ws_${session.id}_seg_${seg.segmentIndex}`,
+      sectionId: sec.id,
+      sectionTitle: sec.title || sec.kind,
+      operation: sec.text.length > 0 ? 'replace' : 'insert',
+      startOffset: 0,
+      endOffset: sec.text.length,
+      expectedText: sec.text,
+      replacementText: seg.draftText.trim(),
+      rationale: `Whole-Story Expansion Segment #${seg.segmentIndex + 1} (${seg.title}): target ${seg.targetWordCount} words.`,
+      dependencyIds: [],
+    });
+  }
+
+  if (manuscriptHunks.length === 0) return null;
+
+  return createUnifiedProposalEnvelope({
+    project,
+    originOperation: 'story-development',
+    title:
+      targetSegments.length === 1
+        ? `${session.title} — Segment #${targetSegments[0].segmentIndex + 1}: ${targetSegments[0].title}`
+        : `${session.title} — Combined Expansion (${targetSegments.length} segments)`,
+    rationale: `Stages ${targetSegments.length} drafted expansion segment(s) into the Unified Proposal Engine (E3).`,
+    manuscriptHunks,
+    modelOperations: [],
+    provenance: {
+      sessionId: session.id,
+      sourceAnchorIds: Array.from(new Set(targetSegments.flatMap((s) => s.sectionIds))),
+    },
+  });
 }
 
 export function createDevelopmentSession(
@@ -189,6 +573,7 @@ export function createDevelopmentSession(
     scopeKind?: StoryDevelopmentSession['scopeKind'];
     sectionIds?: string[];
     chapterId?: string;
+    chapterIds?: string[];
     entityId?: string;
     passageSelection?: {
       sectionId: string;
@@ -200,19 +585,38 @@ export function createDevelopmentSession(
   }
 ): StoryDevelopmentSession {
   const sections = manuscriptSections(project);
+  const chapterGroups = listManuscriptChapterGroups(sections);
   const firstSection = sections[0];
   const lensFamily = params.lensFamily ?? 'scene-dialogue';
   const lensMeta = DEVELOPMENT_LENS_CATALOG.find((l) => l.id === lensFamily) ?? DEVELOPMENT_LENS_CATALOG[0];
   const subAction = params.subAction ?? lensMeta.subActions[0].id;
   const scopeKind = params.scopeKind ?? (params.passageSelection ? 'passage' : firstSection ? 'scene' : 'whole-story');
-  const sectionIds =
-    params.sectionIds && params.sectionIds.length > 0
-      ? params.sectionIds
-      : params.passageSelection
-        ? [params.passageSelection.sectionId]
-        : firstSection
-          ? [firstSection.id]
-          : [];
+
+  const chapterId = params.chapterId ?? chapterGroups[0]?.chapterId;
+  const chapterIds =
+    params.chapterIds && params.chapterIds.length > 0
+      ? params.chapterIds
+      : chapterId
+        ? [chapterId]
+        : [];
+
+  let sectionIds: string[];
+  if (params.sectionIds && params.sectionIds.length > 0) {
+    sectionIds = params.sectionIds;
+  } else if (params.passageSelection) {
+    sectionIds = [params.passageSelection.sectionId];
+  } else if (scopeKind === 'chapter' && chapterId) {
+    sectionIds = resolveChapterConstituentSectionIds(sections, [chapterId]);
+  } else if (scopeKind === 'multi-chapter' && chapterIds.length > 0) {
+    sectionIds = resolveChapterConstituentSectionIds(sections, chapterIds);
+  } else if (scopeKind === 'whole-story') {
+    sectionIds = sections.map((s) => s.id);
+  } else if (firstSection) {
+    sectionIds = [firstSection.id];
+  } else {
+    sectionIds = [];
+  }
+
   const targetSection = sections.find((s) => s.id === sectionIds[0]);
   const now = new Date().toISOString();
 
@@ -224,7 +628,8 @@ export function createDevelopmentSession(
     subAction,
     scopeKind,
     sectionIds,
-    chapterId: params.chapterId,
+    chapterId,
+    chapterIds,
     entityId: params.entityId,
     passageStartOffset: params.passageSelection?.startOffset,
     passageEndOffset: params.passageSelection?.endOffset,
@@ -234,8 +639,12 @@ export function createDevelopmentSession(
     customInstruction: params.customInstruction ?? '',
     preservationPolicy: { ...DEFAULT_PRESERVATION_POLICY },
     wholeStoryPlan:
-      scopeKind === 'whole-story'
-        ? createWholeStoryExpansionPlan(sections)
+      scopeKind === 'whole-story' || scopeKind === 'multi-chapter' || subAction === 'whole-story-expand'
+        ? createWholeStoryExpansionPlan(
+            sections.filter((s) => sectionIds.includes(s.id)).length > 0
+              ? sections.filter((s) => sectionIds.includes(s.id))
+              : sections
+          )
         : [],
     versions: [],
     createdAt: now,
@@ -244,9 +653,10 @@ export function createDevelopmentSession(
 }
 
 /**
- * Validates model-returned operation hunks against actual manuscript text & UTF-16 boundaries.
- * Fixes D-15: tighten/rewrite operations MUST map to valid `replace` or `delete` hunks when targeting existing prose,
- * and unanchored/incompatible spans are cleanly flagged rather than silently forcing `append-section`.
+ * Validates model-returned operation hunks strictly against the chosen scope & UTF-16 boundaries (`K1`, `D-15`).
+ * - Never silently falls back to `session.sectionIds[0]` when `op.sectionId` is outside the chosen scope or ambiguous.
+ * - Tighten/rewrite operations map to valid `replace` or `delete` hunks when targeting existing prose.
+ * - Unanchored/incompatible spans are cleanly flagged rather than silently forcing `append-section`.
  */
 export function resolveValidatedDevelopmentHunks(
   project: CreativeProject,
@@ -254,17 +664,21 @@ export function resolveValidatedDevelopmentHunks(
   rawOps: StoryDevelopResponse['operations'],
   proposedProse: string
 ): DevelopmentOperationHunk[] {
-  const sections = manuscriptSections(project);
+  const allSections = manuscriptSections(project);
+  const scopeSections = resolveDevelopmentScopeSections(project, session);
+  const allowedSectionById = new Map(scopeSections.map((s) => [s.id, s]));
+  const allSectionById = new Map(allSections.map((s) => [s.id, s]));
+
   const subMeta = DEVELOPMENT_LENS_CATALOG.find((l) => l.id === session.lensFamily)?.subActions.find(
     (s) => s.id === session.subAction
   );
   const requiresReplacement = Boolean(subMeta?.prefersReplacementHunk || session.lensFamily === 'voice-tighten');
 
-  // If the AI produced rewritten prose for a selected passage without emitting an explicit hunk,
-  // synthesize a strictly validated replacement hunk when the passage anchor matches UTF-16 bounds.
+  // If the AI produced rewritten prose for a single-section or passage scope without emitting an explicit hunk,
+  // synthesize a strictly validated hunk when the target section is unambiguous.
   const opsToValidate = [...rawOps];
   if (opsToValidate.length === 0 && proposedProse.trim()) {
-    const primarySection = sections.find((s) => s.id === session.sectionIds[0]);
+    const primarySection = scopeSections.length === 1 ? scopeSections[0] : undefined;
     if (
       requiresReplacement &&
       session.scopeKind === 'passage' &&
@@ -283,8 +697,23 @@ export function resolveValidatedDevelopmentHunks(
         rationale: `${session.lensFamily} (${session.subAction}) direct passage replacement.`,
       });
     } else if (
+      requiresReplacement &&
+      session.scopeKind === 'scene' &&
+      primarySection &&
+      primarySection.text.trim()
+    ) {
+      opsToValidate.push({
+        id: `dev_hunk_${Date.now()}`,
+        kind: 'replace',
+        sectionId: primarySection.id,
+        sectionTitle: primarySection.title || primarySection.kind,
+        beforeText: primarySection.text,
+        afterText: proposedProse.trim(),
+        rationale: `${session.lensFamily} (${session.subAction}) full scene replacement.`,
+      });
+    } else if (
       !requiresReplacement &&
-      session.subAction === 'continue-from-end' &&
+      (session.subAction === 'continue-from-end' || session.subAction === 'expand-scene') &&
       primarySection
     ) {
       opsToValidate.push({
@@ -294,7 +723,7 @@ export function resolveValidatedDevelopmentHunks(
         sectionTitle: primarySection.title || primarySection.kind,
         beforeText: '',
         afterText: proposedProse.trim(),
-        rationale: 'Continuation appended strictly to scene end.',
+        rationale: 'Continuation appended strictly to target scene end.',
       });
     }
   }
@@ -312,13 +741,70 @@ export function resolveValidatedDevelopmentHunks(
         rationale: op.rationale,
         targetEntityName: op.targetEntityName,
         compatible: Boolean(op.afterText.trim()),
+        selected: Boolean(op.afterText.trim()),
         ...(!op.afterText.trim() ? { incompatibilityReason: 'Missing model update text.' } : {}),
       };
     }
 
-    const sec =
-      sections.find((s) => s.id === op.sectionId) ??
-      sections.find((s) => s.id === session.sectionIds[0]);
+    // Strict Scope Resolution: NEVER silently fall back to session.sectionIds[0] on out-of-scope or ambiguous targets!
+    let sec: ManuscriptSection | undefined;
+    if (op.sectionId) {
+      if (!allowedSectionById.has(op.sectionId)) {
+        const existsOutsideScope = allSectionById.has(op.sectionId);
+        return {
+          id,
+          kind: op.kind,
+          sectionId: op.sectionId,
+          sectionTitle: op.sectionTitle,
+          beforeText: op.beforeText,
+          afterText: op.afterText,
+          rationale: op.rationale,
+          compatible: false,
+          selected: false,
+          incompatibilityReason: existsOutsideScope
+            ? `Section "${op.sectionTitle || op.sectionId}" is outside the chosen ${session.scopeKind} scope.`
+            : 'Target manuscript section no longer exists in current revision.',
+        };
+      }
+      sec = allowedSectionById.get(op.sectionId);
+    } else if (scopeSections.length === 1) {
+      sec = scopeSections[0];
+    } else if (op.beforeText && op.beforeText.trim()) {
+      // In a multi-section scope, only bind if beforeText matches uniquely in exactly ONE scoped section
+      const matchingSections = scopeSections.filter((s) => s.text.includes(op.beforeText));
+      if (matchingSections.length === 1) {
+        sec = matchingSections[0];
+      } else {
+        return {
+          id,
+          kind: op.kind,
+          sectionId: undefined,
+          sectionTitle: op.sectionTitle,
+          beforeText: op.beforeText,
+          afterText: op.afterText,
+          rationale: op.rationale,
+          compatible: false,
+          selected: false,
+          incompatibilityReason:
+            matchingSections.length === 0
+              ? 'Operation omitted sectionId and excerpt was not found in any section within the selected scope.'
+              : 'Operation omitted sectionId and excerpt matched multiple sections in scope; disambiguate target section.',
+        };
+      }
+    } else {
+      return {
+        id,
+        kind: op.kind,
+        sectionId: undefined,
+        sectionTitle: op.sectionTitle,
+        beforeText: op.beforeText,
+        afterText: op.afterText,
+        rationale: op.rationale,
+        compatible: false,
+        selected: false,
+        incompatibilityReason: `Operation omitted sectionId in a multi-section (${session.scopeKind}) scope; refusing to guess primary section.`,
+      };
+    }
 
     if (!sec) {
       return {
@@ -330,7 +816,8 @@ export function resolveValidatedDevelopmentHunks(
         afterText: op.afterText,
         rationale: op.rationale,
         compatible: false,
-        incompatibilityReason: 'Target manuscript section no longer exists in current revision.',
+        selected: false,
+        incompatibilityReason: 'Target manuscript section could not be resolved within the selected scope.',
       };
     }
 
@@ -341,6 +828,11 @@ export function resolveValidatedDevelopmentHunks(
       session.scopeKind === 'passage' &&
       session.passageExcerpt
     ) {
+      const spanMatches = Boolean(
+        session.passageStartOffset !== undefined &&
+          session.passageEndOffset !== undefined &&
+          sec.text.slice(session.passageStartOffset, session.passageEndOffset) === session.passageExcerpt
+      );
       return {
         id,
         kind: 'replace',
@@ -352,22 +844,17 @@ export function resolveValidatedDevelopmentHunks(
         afterText: op.afterText,
         rationale: op.rationale,
         validatedAgainstSectionDigest: computeDeterministicDigest(sec.text),
-        compatible: Boolean(
-          session.passageStartOffset !== undefined &&
-            session.passageEndOffset !== undefined &&
-            sec.text.slice(session.passageStartOffset, session.passageEndOffset) === session.passageExcerpt
-        ),
-        incompatibilityReason:
-          session.passageStartOffset !== undefined &&
-          session.passageEndOffset !== undefined &&
-          sec.text.slice(session.passageStartOffset, session.passageEndOffset) === session.passageExcerpt
-            ? undefined
-            : 'Selected passage span shifted in section; inspect draft manually.',
+        compatible: spanMatches,
+        selected: spanMatches,
+        incompatibilityReason: spanMatches
+          ? undefined
+          : 'Selected passage span shifted in section; inspect draft manually.',
       };
     }
 
     if (op.kind === 'insert') {
       const offset = sec.text.length;
+      const valid = Boolean(op.afterText.trim());
       return {
         id,
         kind: 'insert',
@@ -379,8 +866,9 @@ export function resolveValidatedDevelopmentHunks(
         afterText: op.afterText,
         rationale: op.rationale,
         validatedAgainstSectionDigest: computeDeterministicDigest(sec.text),
-        compatible: Boolean(op.afterText.trim()),
-        ...(!op.afterText.trim() ? { incompatibilityReason: 'Empty insertion text.' } : {}),
+        compatible: valid,
+        selected: valid,
+        ...(!valid ? { incompatibilityReason: 'Empty insertion text.' } : {}),
       };
     }
 
@@ -396,6 +884,7 @@ export function resolveValidatedDevelopmentHunks(
         afterText: op.afterText,
         rationale: op.rationale,
         compatible: false,
+        selected: false,
         incompatibilityReason: 'Replacement/delete hunk omitted original excerpt; preserved as readable draft note rather than unsafe append.',
       };
     }
@@ -421,6 +910,7 @@ export function resolveValidatedDevelopmentHunks(
         rationale: op.rationale,
         validatedAgainstSectionDigest: computeDeterministicDigest(sec.text),
         compatible: true,
+        selected: true,
       };
     }
 
@@ -436,6 +926,7 @@ export function resolveValidatedDevelopmentHunks(
         afterText: op.afterText,
         rationale: op.rationale,
         compatible: false,
+        selected: false,
         incompatibilityReason: 'Original excerpt could not be matched verbatim in current scene; review manually before applying.',
       };
     }
@@ -449,6 +940,7 @@ export function resolveValidatedDevelopmentHunks(
         afterText: op.afterText,
         rationale: op.rationale,
         compatible: false,
+        selected: false,
         incompatibilityReason: 'Matched multiple identical spans in this scene; disambiguate selection before applying.',
       };
     }
@@ -463,6 +955,7 @@ export function resolveValidatedDevelopmentHunks(
         afterText: op.afterText,
         rationale: op.rationale,
         compatible: false,
+        selected: false,
         incompatibilityReason: 'Span falls inside a UTF-16 surrogate pair boundary.',
       };
     }
@@ -479,8 +972,152 @@ export function resolveValidatedDevelopmentHunks(
       rationale: op.rationale,
       validatedAgainstSectionDigest: computeDeterministicDigest(sec.text),
       compatible: true,
+      selected: true,
     };
   });
+}
+
+/**
+ * Synchronizes a StoryDevelopmentVersion's validated hunk operations when the author edits `proposedProse` (`K1`).
+ * Never leaves stale initial hunks when draft prose is edited.
+ */
+export function synchronizeDevelopmentVersionProseAndHunks(
+  project: CreativeProject,
+  session: StoryDevelopmentSession,
+  version: StoryDevelopmentVersion,
+  newProposedProse: string
+): StoryDevelopmentVersion {
+  if (version.executionKind === 'local-guidance' && !newProposedProse.trim()) {
+    return {
+      ...version,
+      proposedProse: newProposedProse,
+      editedByAuthor: true,
+    };
+  }
+
+  let updatedRawOps: StoryDevelopResponse['operations'];
+  const manuscriptOpIndices = version.operations
+    .map((op, idx) => (op.kind !== 'model' ? idx : -1))
+    .filter((idx) => idx >= 0);
+
+  if (manuscriptOpIndices.length === 1) {
+    const targetIdx = manuscriptOpIndices[0];
+    updatedRawOps = version.operations.map((op, idx) => ({
+      id: op.id,
+      kind: op.kind,
+      sectionId: op.sectionId,
+      sectionTitle: op.sectionTitle,
+      beforeText: op.beforeText,
+      afterText: idx === targetIdx ? newProposedProse : op.afterText,
+      rationale: op.rationale,
+      targetEntityName: op.targetEntityName,
+    }));
+  } else if (manuscriptOpIndices.length === 0) {
+    updatedRawOps = version.operations.map((op) => ({
+      id: op.id,
+      kind: op.kind,
+      sectionId: op.sectionId,
+      sectionTitle: op.sectionTitle,
+      beforeText: op.beforeText,
+      afterText: op.afterText,
+      rationale: op.rationale,
+      targetEntityName: op.targetEntityName,
+    }));
+  } else {
+    // Multiple manuscript hunks exist: preserve individual hunks and update any hunk whose previous afterText matched old proposedProse
+    updatedRawOps = version.operations.map((op) => ({
+      id: op.id,
+      kind: op.kind,
+      sectionId: op.sectionId,
+      sectionTitle: op.sectionTitle,
+      beforeText: op.beforeText,
+      afterText: op.afterText === version.proposedProse ? newProposedProse : op.afterText,
+      rationale: op.rationale,
+      targetEntityName: op.targetEntityName,
+    }));
+  }
+
+  const revalidated = resolveValidatedDevelopmentHunks(
+    project,
+    session,
+    updatedRawOps,
+    newProposedProse
+  ).map((hunk) => {
+    const prev = version.operations.find((o) => o.id === hunk.id);
+    return prev ? { ...hunk, selected: prev.selected ?? hunk.compatible } : hunk;
+  });
+
+  return {
+    ...version,
+    proposedProse: newProposedProse,
+    operations: revalidated,
+    editedByAuthor: true,
+  };
+}
+
+/**
+ * Updates an individual hunk's `afterText`, `beforeText`, or `selected` flag on a StoryDevelopmentVersion (`K1`),
+ * re-validating against the manuscript and keeping `proposedProse` synchronized.
+ */
+export function updateDevelopmentVersionHunk(
+  project: CreativeProject,
+  session: StoryDevelopmentSession,
+  version: StoryDevelopmentVersion,
+  hunkId: string,
+  patch: { afterText?: string; beforeText?: string; selected?: boolean }
+): StoryDevelopmentVersion {
+  const nextRawOps: StoryDevelopResponse['operations'] = version.operations.map((op) => {
+    if (op.id !== hunkId) {
+      return {
+        id: op.id,
+        kind: op.kind,
+        sectionId: op.sectionId,
+        sectionTitle: op.sectionTitle,
+        beforeText: op.beforeText,
+        afterText: op.afterText,
+        rationale: op.rationale,
+        targetEntityName: op.targetEntityName,
+      };
+    }
+    return {
+      id: op.id,
+      kind: op.kind,
+      sectionId: op.sectionId,
+      sectionTitle: op.sectionTitle,
+      beforeText: patch.beforeText !== undefined ? patch.beforeText : op.beforeText,
+      afterText: patch.afterText !== undefined ? patch.afterText : op.afterText,
+      rationale: op.rationale,
+      targetEntityName: op.targetEntityName,
+    };
+  });
+
+  const revalidated = resolveValidatedDevelopmentHunks(
+    project,
+    session,
+    nextRawOps,
+    version.proposedProse
+  ).map((hunk) => {
+    const prev = version.operations.find((o) => o.id === hunk.id);
+    if (hunk.id === hunkId && patch.selected !== undefined) {
+      return { ...hunk, selected: patch.selected && hunk.compatible };
+    }
+    return prev ? { ...hunk, selected: (prev.selected ?? true) && hunk.compatible } : hunk;
+  });
+
+  const activeManuscriptHunks = revalidated.filter(
+    (h) => h.kind !== 'model' && (h.selected ?? true)
+  );
+  const nextProposedProse =
+    patch.afterText !== undefined && activeManuscriptHunks.length > 0
+      ? activeManuscriptHunks.map((h) => h.afterText).join('\n\n')
+      : version.proposedProse;
+
+  return {
+    ...version,
+    proposedProse: nextProposedProse,
+    operations: revalidated,
+    editedByAuthor: true,
+  };
 }
 
 /**
@@ -492,17 +1129,21 @@ export function buildLocalCraftGuidanceVersion(
   session: StoryDevelopmentSession,
   projection?: ReaderScopedProjection
 ): StoryDevelopmentVersion {
-  const sections = projection ? projection.permittedSections : manuscriptSections(project);
-  const targetSections = sections.filter((s) => session.sectionIds.includes(s.id));
+  const targetSections = resolveDevelopmentScopeSections(project, session, projection);
   const primarySection = targetSections[0];
-  const sourceText = session.passageExcerpt || primarySection?.text || '';
-  const words = sourceText.trim() ? sourceText.trim().split(/\s+/).length : 0;
-  const hardLocks = (project.narrative?.creativeLocks ?? []).filter((l) => l.active && l.hardness === 'hard-structural');
+  const sourceText =
+    session.scopeKind === 'passage' && session.passageExcerpt
+      ? session.passageExcerpt
+      : targetSections.map((s) => s.text).join('\n\n');
+  const words = countWordsSimple(sourceText);
+  const hardLocks = (project.narrative?.creativeLocks ?? []).filter(
+    (l) => l.active && l.hardness === 'hard-structural'
+  );
 
   const craftNotes = [
-    `[Local Craft Guidance · Not AI Rewriting] Lens: ${session.lensFamily} (${session.subAction}).`,
-    `Target span stats: ${words} word(s), ${sourceText.length} characters across ${targetSections.length || sections.length} section(s).`,
-    `Active Preservation Policy: ${session.preservationPolicy.preservePlotBeats ? 'Plot beats kept' : 'Plot open'}, ${session.preservationPolicy.preservePov ? 'POV kept' : 'POV flexible'}, ${session.preservationPolicy.preserveVoice ? 'Voice kept' : 'Voice flexible'}, target length: ${session.preservationPolicy.targetLengthRange}.`,
+    `[Local Craft Guidance · Not AI Rewriting] Lens: ${session.lensFamily} (${session.subAction}) · Scope: ${session.scopeKind}.`,
+    `Target span stats: ${words} word(s), ${sourceText.length} characters across ${targetSections.length} resolved section(s) (${targetSections.map((s) => s.title || s.kind).join(', ') || 'none'}).`,
+    `Active Preservation Policy: ${session.preservationPolicy.preservePlotBeats ? 'Plot beats kept' : 'Plot open'}, ${session.preservationPolicy.preservePov ? 'POV kept' : 'POV flexible'}, ${session.preservationPolicy.preserveVoice ? 'Voice kept' : 'Voice flexible'}, target length: ${session.preservationPolicy.targetLengthRange}${session.preservationPolicy.targetWordCount ? ` (${session.preservationPolicy.targetWordCount} words)` : ''}.`,
     hardLocks.length > 0
       ? `Protected by ${hardLocks.length} E3 Hard Structural Lock(s): ${hardLocks.slice(0, 4).map((l) => l.targetLabel).join(', ')}.`
       : 'No Tier 1 Hard Structural Locks currently active.',
@@ -529,14 +1170,14 @@ export function buildLocalCraftGuidanceVersion(
     subAction: session.subAction,
     executionKind: 'local-guidance',
     providerLabel: 'Local Craft Heuristics (No AI)',
-    beforeSnapshotExcerpt: sourceText.slice(0, 1800),
+    beforeSnapshotExcerpt: (session.passageExcerpt || primarySection?.text || '').slice(0, 1800),
     craftAdvice: craftNotes,
     hypotheses,
     sceneOutline: '',
     proposedProse: '', // Strictly empty in local heuristic mode — author edits or triggers AI explicitly
     assumptions: ['Local craft inspection only; prose was not rewritten automatically.'],
     operations: [],
-    coverageNote: `Inspected ${targetSections.length || sections.length} section(s) locally without network calls.`,
+    coverageNote: `Inspected ${targetSections.length} resolved section(s) locally without network calls.`,
     sourceRefs: targetSections.map((s) => ({
       sourceId: s.id,
       label: s.title || s.kind,
@@ -548,20 +1189,56 @@ export function buildLocalCraftGuidanceVersion(
 }
 
 /**
- * Executes remote Story Development AI action cleanly.
- * Strict D-14 adherence: throws on failure rather than silently returning fake local output.
+ * Executes remote Story Development AI action cleanly (`K1`, `D-14`, `D-15`).
+ * - Resolves real scope sections (chapter -> constituent scenes, multi-scene -> ordered selection, multi-chapter -> ordered constituent scenes).
+ * - Fails closed if the selected scope resolves to zero valid sections.
+ * - Supports bounded segment windowing when a scope has > 10 sections and discloses exact coverage.
+ * - Strict D-14 adherence: throws on failure rather than silently returning fake local output.
  */
 export async function executeRemoteStoryDevelopment(params: {
   project: CreativeProject;
   session: StoryDevelopmentSession;
   projection?: ReaderScopedProjection;
+  wholeStorySegmentIndex?: number;
   wholeStorySegmentTitle?: string;
+  scopeBatchIndex?: number;
   language?: 'en' | 'tr';
   signal?: AbortSignal;
 }): Promise<StoryDevelopmentVersion> {
   const { project, session, projection } = params;
-  const sections = projection ? projection.permittedSections : manuscriptSections(project);
-  const entities = projection ? projection.permittedEntities : project.snapshot.entities.filter((e) => e.category !== 'scene');
+  const allScopeSections = resolveDevelopmentScopeSections(project, session, projection);
+
+  // If dispatching a specific Whole-Story / Multi-Chapter segment, scope to that segment's sections
+  const targetSegment =
+    params.wholeStorySegmentIndex !== undefined
+      ? session.wholeStoryPlan.find((s) => s.segmentIndex === params.wholeStorySegmentIndex)
+      : params.wholeStorySegmentTitle
+        ? session.wholeStoryPlan.find((s) => s.title === params.wholeStorySegmentTitle)
+        : undefined;
+
+  const segmentScopedSections =
+    targetSegment && targetSegment.sectionIds.length > 0
+      ? allScopeSections.filter((s) => targetSegment.sectionIds.includes(s.id))
+      : allScopeSections;
+
+  if (segmentScopedSections.length === 0) {
+    throw new Error(
+      `Selected ${session.scopeKind} scope contains no valid manuscript sections. Select at least one scene or chapter before running Story Development.`
+    );
+  }
+
+  // Bounded batch windowing (up to 10 sections per request per StoryDevelopRequestSchema)
+  const batchIdx = Math.max(0, params.scopeBatchIndex ?? 0);
+  const totalBatches = Math.max(1, Math.ceil(segmentScopedSections.length / 10));
+  const safeBatchIdx = Math.min(batchIdx, totalBatches - 1);
+  const selectedSections = segmentScopedSections.slice(
+    safeBatchIdx * 10,
+    safeBatchIdx * 10 + 10
+  );
+
+  const entities = projection
+    ? projection.permittedEntities
+    : project.snapshot.entities.filter((e) => e.category !== 'scene');
   const storyBible = projection
     ? projection.permittedStoryBible
     : Object.fromEntries(
@@ -569,12 +1246,6 @@ export async function executeRemoteStoryDevelopment(params: {
           .filter(([, f]) => f.value.trim())
           .map(([k, f]) => [k, f.value.trim().slice(0, 600)])
       );
-
-  const selectedSections = (
-    session.sectionIds.length > 0
-      ? sections.filter((s) => session.sectionIds.includes(s.id))
-      : sections.slice(0, 4)
-  ).slice(0, 10);
 
   const hardLocks = (project.narrative?.creativeLocks ?? [])
     .filter((l: CreativeLock) => l.active && l.hardness === 'hard-structural')
@@ -584,6 +1255,27 @@ export async function executeRemoteStoryDevelopment(params: {
       lockType: l.targetKind,
       scopeLabel: l.ruleText.slice(0, 200),
     }));
+
+  const effectiveInstruction = [
+    session.customInstruction.trim(),
+    targetSegment
+      ? `[Expansion Segment #${targetSegment.segmentIndex + 1}: "${targetSegment.title}" · Target Word Count: ${targetSegment.targetWordCount} words · Beat Outline: ${targetSegment.beatOutline}]`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n')
+    .slice(0, 1200);
+
+  const effectivePreservationPolicy: DevelopmentPreservationPolicy = targetSegment
+    ? {
+        ...session.preservationPolicy,
+        targetLengthRange:
+          session.preservationPolicy.targetLengthRange === 'match'
+            ? 'full-expansion'
+            : session.preservationPolicy.targetLengthRange,
+        targetWordCount: targetSegment.targetWordCount,
+      }
+    : session.preservationPolicy;
 
   const requestPayload: StoryDevelopRequest = {
     projectId: project.id,
@@ -597,20 +1289,20 @@ export async function executeRemoteStoryDevelopment(params: {
       kind: s.kind,
       text: s.text.slice(0, 10_000),
     })),
-    ...(session.scopeKind === 'passage' && session.passageExcerpt && session.sectionIds[0]
+    ...(session.scopeKind === 'passage' && session.passageExcerpt && selectedSections[0]
       ? {
           selectedPassage: {
-            sectionId: session.sectionIds[0],
-            sectionTitle: selectedSections[0]?.title || 'Selected Passage',
+            sectionId: selectedSections[0].id,
+            sectionTitle: selectedSections[0].title || 'Selected Passage',
             startOffset: session.passageStartOffset ?? 0,
             endOffset: session.passageEndOffset ?? session.passageExcerpt.length,
             text: session.passageExcerpt.slice(0, 8_000),
           },
         }
       : {}),
-    preservationPolicy: session.preservationPolicy,
+    preservationPolicy: effectivePreservationPolicy,
     hardLocks,
-    customInstruction: session.customInstruction.slice(0, 1200),
+    customInstruction: effectiveInstruction,
     confirmedEntities: entities
       .filter((e) => !e.excluded)
       .slice(0, 30)
@@ -620,20 +1312,73 @@ export async function executeRemoteStoryDevelopment(params: {
         summary: (e.description || '').slice(0, 360),
       })),
     confirmedStoryBible: storyBible,
-    ...(params.wholeStorySegmentTitle ? { wholeStorySegmentTitle: params.wholeStorySegmentTitle } : {}),
+    ...(targetSegment
+      ? { wholeStorySegmentTitle: targetSegment.title }
+      : params.wholeStorySegmentTitle
+        ? { wholeStorySegmentTitle: params.wholeStorySegmentTitle }
+        : {}),
     language: params.language ?? 'en',
   };
 
+  const maxPresentationOrder =
+    projection?.isReaderScoped && projection.state.readerCutoffOrder !== null
+      ? Math.max(0, projection.state.readerCutoffOrder - 1)
+      : undefined;
+
+  const plannedReport = assembleOperationContext(project, {
+    operationIntent: 'story-development',
+    activeSectionId: selectedSections[0]?.id,
+    scope:
+      session.scopeKind === 'scene' || session.scopeKind === 'passage'
+        ? 'scene'
+        : session.scopeKind === 'whole-story'
+          ? 'full'
+          : 'changed',
+    changedSectionIds: segmentScopedSections.map((s) => s.id),
+    queryHint: effectiveInstruction,
+    maxPresentationOrder,
+    executionStage: 'planned',
+  });
+
+  const sentReport = transitionContextInspectorReportStage(
+    plannedReport,
+    'sent',
+    undefined,
+    {
+      dispatchedSectionIds: new Set(selectedSections.map((s) => s.id)),
+    }
+  );
+
   // Remote call intentionally NOT caught & replaced with mock/local fallback (D-14).
   const response = await requestStoryDevelopment(requestPayload, params.signal);
+  transitionContextInspectorReportStage(
+    sentReport,
+    'completed',
+    response.usage?.inputTokens
+  );
+
+  // Scope validation uses the active segment or batch sections
+  const validationSession: StoryDevelopmentSession = {
+    ...session,
+    sectionIds: selectedSections.map((s) => s.id),
+  };
   const validatedOps = resolveValidatedDevelopmentHunks(
     project,
-    session,
+    validationSession,
     response.operations,
     response.proposedProse
   );
 
-  const primaryText = session.passageExcerpt || selectedSections[0]?.text || '';
+  const batchCoveragePrefix =
+    totalBatches > 1
+      ? `[Scope Window ${safeBatchIdx + 1}/${totalBatches}: ${selectedSections.length} of ${segmentScopedSections.length} section(s) in scope] `
+      : `[Scope: ${session.scopeKind} · ${selectedSections.length} section(s)] `;
+
+  const primaryText =
+    session.scopeKind === 'passage' && session.passageExcerpt
+      ? session.passageExcerpt
+      : selectedSections.map((s) => s.text).join('\n\n');
+
   return {
     versionId: `devver_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     versionNumber: (session.versions[session.versions.length - 1]?.versionNumber ?? 0) + 1,
@@ -648,7 +1393,7 @@ export async function executeRemoteStoryDevelopment(params: {
     proposedProse: response.proposedProse,
     assumptions: response.assumptions,
     operations: validatedOps,
-    coverageNote: response.coverageNote,
+    coverageNote: `${batchCoveragePrefix}${response.coverageNote}`.slice(0, 600),
     sourceRefs: selectedSections.map((s) => ({
       sourceId: s.id,
       label: s.title || s.kind,
@@ -660,19 +1405,25 @@ export async function executeRemoteStoryDevelopment(params: {
 }
 
 /**
- * Converts compatible hunks from a StoryDevelopmentVersion into an E3 UnifiedProposal
- * with full conflict diagnostics, lock checks, and partial hunk selection.
+ * Converts selected & compatible hunks from a StoryDevelopmentVersion into an E3 UnifiedProposal
+ * with full conflict diagnostics, lock checks, and partial hunk selection (`K1`).
+ * Never stages `local-guidance` notes or incompatible hunks as manuscript prose.
  */
 export function buildUnifiedProposalFromDevelopmentVersion(
   project: CreativeProject,
   session: StoryDevelopmentSession,
   version: StoryDevelopmentVersion
 ): UnifiedProposal | null {
-  const compatibleOps = version.operations.filter((op) => op.compatible);
+  if (version.executionKind === 'local-guidance' && !version.editedByAuthor) {
+    return null;
+  }
+  const eligibleOps = version.operations.filter(
+    (op) => op.compatible && (op.selected ?? true)
+  );
   const manuscriptHunks: UnifiedManuscriptHunk[] = [];
   const modelOperations: UnifiedModelOperation[] = [];
 
-  for (const op of compatibleOps) {
+  for (const op of eligibleOps) {
     if (op.kind === 'model') {
       modelOperations.push({
         id: op.id,
@@ -731,17 +1482,25 @@ export function createStudioSessionFromDevelopment(
   session: StoryDevelopmentSession,
   activeVersion?: StoryDevelopmentVersion
 ): CreativeSession {
+  const scopeSections = resolveDevelopmentScopeSections(project, session);
+  const resolvedSectionIds =
+    scopeSections.length > 0 ? scopeSections.map((s) => s.id) : session.sectionIds;
   const created = createCreativeSession(project, {
     mode: 'focused',
     title: `Explore from Develop: ${session.title}`,
     scope: {
-      kind: session.scopeKind === 'passage' ? 'passage' : session.sectionIds.length > 0 ? 'section' : 'project',
-      sectionIds: session.sectionIds,
+      kind:
+        session.scopeKind === 'passage'
+          ? 'passage'
+          : resolvedSectionIds.length > 0
+            ? 'section'
+            : 'project',
+      sectionIds: resolvedSectionIds,
       entityIds: session.entityId ? [session.entityId] : [],
       relationshipIds: [],
       eventIds: [],
       seedPrompt: activeVersion?.craftAdvice || session.customInstruction || session.title,
-      focusSummary: `Handoff from Story Development (${session.lensFamily})`,
+      focusSummary: `Handoff from Story Development (${session.lensFamily} · ${session.scopeKind})`,
     },
     goal: `Explore alternative story directions after working in ${session.lensFamily}`,
     customInstruction: session.customInstruction,

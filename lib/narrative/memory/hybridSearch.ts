@@ -30,6 +30,21 @@ export interface HybridSearchQueryOptions {
    * `firstPresentationOrder` is undefined or `> maxPresentationOrder`.
    */
   maxPresentationOrder?: number;
+  /**
+   * When true, enforces strict pre-ranking Reader Mode boundaries:
+   * - Excludes raw `immutable-source` chunks (which are not clamped to manuscript scene/char boundaries)
+   * - Enforces `permittedSectionIds`, `permittedEntityIds`, and mid-scene `readerCutoffCharOffset`
+   *   BEFORE any lexical, structured, or semantic scoring/RRF ranking occurs.
+   */
+  readerModeActive?: boolean;
+  /** Section ID of the active Reader cutoff scene when mid-scene character cutoff is active */
+  cutoffSectionId?: string | null;
+  /** UTF-16 character cutoff inside `cutoffSectionId` */
+  readerCutoffCharOffset?: number | null;
+  /** Pre-computed allowlist of permitted section IDs under Reader / World-Time scope */
+  permittedSectionIds?: ReadonlySet<string>;
+  /** Pre-computed allowlist of permitted entity IDs under Reader / World-Time scope */
+  permittedEntityIds?: ReadonlySet<string>;
   /** Optional pre-computed query vectors keyed by their isolated `EmbeddingNamespaceDescriptor` */
   queryVectors?: QueryVectorInput[];
   /** Optional stored chunk vectors to consider for semantic retrieval */
@@ -113,10 +128,30 @@ function isChunkAllowedByFilters(
   if (scope === 'story-model') {
     return { allowed: false, spoilerFiltered: false };
   }
+  // In Reader Mode, raw immutable-source blocks are never clamped to manuscript presentation cutoffs
+  if (options.readerModeActive && chunk.sourceKind === 'immutable-source') {
+    return { allowed: false, spoilerFiltered: true };
+  }
+  if (
+    options.permittedSectionIds &&
+    chunk.sourceKind === 'manuscript' &&
+    !options.permittedSectionIds.has(chunk.sectionId)
+  ) {
+    return { allowed: false, spoilerFiltered: true };
+  }
   if (sectionAllowSet && !sectionAllowSet.has(chunk.sectionId) && (!chunk.chapterId || !sectionAllowSet.has(chunk.chapterId))) {
     return { allowed: false, spoilerFiltered: false };
   }
   if (options.maxPresentationOrder !== undefined && chunk.presentationOrder > options.maxPresentationOrder) {
+    return { allowed: false, spoilerFiltered: true };
+  }
+  if (
+    options.cutoffSectionId &&
+    chunk.sectionId === options.cutoffSectionId &&
+    options.readerCutoffCharOffset !== null &&
+    options.readerCutoffCharOffset !== undefined &&
+    (chunk.startOffset >= options.readerCutoffCharOffset || chunk.endOffset > options.readerCutoffCharOffset)
+  ) {
     return { allowed: false, spoilerFiltered: true };
   }
   return { allowed: true, spoilerFiltered: false };
@@ -248,6 +283,10 @@ export function executeHybridNarrativeSearch(
   if (scope === 'all' || scope === 'story-model') {
     for (const entity of snapshot.entities) {
       if (entity.excluded) continue;
+      if (options.permittedEntityIds && !options.permittedEntityIds.has(entity.id)) {
+        spoilerFilteredCount += 1;
+        continue;
+      }
       // Conservative Reader Boundary / Spoiler filter for derived records
       if (options.maxPresentationOrder !== undefined) {
         if (
@@ -318,6 +357,14 @@ export function executeHybridNarrativeSearch(
     }
 
     for (const rel of snapshot.relationships) {
+      if (
+        options.permittedEntityIds &&
+        (!options.permittedEntityIds.has(rel.sourceEntityId) ||
+          !options.permittedEntityIds.has(rel.targetEntityId))
+      ) {
+        spoilerFilteredCount += 1;
+        continue;
+      }
       if (options.maxPresentationOrder !== undefined) {
         if (
           rel.firstPresentationOrder === undefined ||

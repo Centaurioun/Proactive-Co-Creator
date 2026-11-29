@@ -21,10 +21,12 @@ import {
   STORY_LAB_WORKFLOW_META,
   addStoryLabScenarioVersion,
   branchStoryLabSandbox,
+  buildWorkflowOperationsForSandbox,
   createStoryLabSandbox,
   evaluateStoryLabSandbox,
   getActiveSandboxVersion,
   relaxLockInSandbox,
+  resolveSandboxTargetSection,
   restoreLockInSandbox,
   selectStoryLabVersion,
   setStoryLabSandboxStatus,
@@ -42,6 +44,7 @@ import {
   ATELIER_BTN_PRIMARY,
   ATELIER_BTN_SECONDARY,
   ATELIER_INPUT,
+  ATELIER_SELECT,
   ATELIER_SEGMENT_GROUP,
   ATELIER_SEGMENT_TAB,
   AtelierAsyncBanner,
@@ -86,23 +89,40 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
   initialPremise,
 }) => {
   const readerGuard = guardActionUnderReaderScope('story-lab', readerPerspectiveState);
+  const sections = useMemo(() => manuscriptSections(project), [project]);
+  const characterEntities = useMemo(
+    () =>
+      (project.snapshot.entities ?? []).filter(
+        (e) => !e.excluded && e.category !== 'scene'
+      ),
+    [project.snapshot.entities]
+  );
+
   const sandboxes = useMemo(
     () => project.narrative?.storyLabSandboxes ?? [],
     [project.narrative?.storyLabSandboxes]
   );
-  const activeSandboxes = useMemo(
-    () => sandboxes.filter((s) => s.status === 'active'),
-    [sandboxes]
+  const [showArchivedSandboxes, setShowArchivedSandboxes] = useState(false);
+  const visibleSandboxes = useMemo(
+    () =>
+      showArchivedSandboxes
+        ? sandboxes
+        : sandboxes.filter((s) => s.status === 'active'),
+    [sandboxes, showArchivedSandboxes]
   );
 
   const [selectedSandboxId, setSelectedSandboxId] = useState<string>(
-    activeSandboxes[0]?.id ?? ''
+    visibleSandboxes[0]?.id ?? ''
   );
   const [newWorkflowKind, setNewWorkflowKind] = useState<StoryLabWorkflowKind>('what-if');
   const [newTitle, setNewTitle] = useState('');
   const [newPremise, setNewPremise] = useState(
     initialPremise || STORY_LAB_WORKFLOW_META['what-if'].examplePremise
   );
+  const [newTargetSectionId, setNewTargetSectionId] = useState<string>(
+    sections[0]?.id ?? ''
+  );
+  const [newTargetEntityIds, setNewTargetEntityIds] = useState<string[]>([]);
 
   // Iteration editor inside active sandbox
   const [draftIterationSummary, setDraftIterationSummary] = useState('');
@@ -128,8 +148,8 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
   } | null>(null);
 
   const selectedSandbox = useMemo(
-    () => sandboxes.find((s) => s.id === selectedSandboxId) ?? activeSandboxes[0] ?? null,
-    [sandboxes, activeSandboxes, selectedSandboxId]
+    () => sandboxes.find((s) => s.id === selectedSandboxId) ?? visibleSandboxes[0] ?? null,
+    [sandboxes, visibleSandboxes, selectedSandboxId]
   );
 
   const evaluation = useMemo(
@@ -168,12 +188,23 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
     onSaveSandboxes(sandboxes.map((s) => (s.id === updated.id ? updated : s)));
   };
 
+  const handleSelectNewWorkflow = (kind: StoryLabWorkflowKind) => {
+    setNewWorkflowKind(kind);
+    setNewPremise(STORY_LAB_WORKFLOW_META[kind].examplePremise);
+    const defaultSec = resolveSandboxTargetSection(project, kind);
+    if (defaultSec) {
+      setNewTargetSectionId(defaultSec.id);
+    }
+  };
+
   const handleCreateSandbox = () => {
     const cleanPremise = newPremise.trim() || STORY_LAB_WORKFLOW_META[newWorkflowKind].examplePremise;
     const created = createStoryLabSandbox(project, {
       title: newTitle.trim() || `${STORY_LAB_WORKFLOW_META[newWorkflowKind].label}: ${cleanPremise.slice(0, 48)}`,
       workflowKind: newWorkflowKind,
       premise: cleanPremise,
+      targetSectionId: newTargetSectionId || undefined,
+      targetEntityIds: newTargetEntityIds,
       hypothesisSummary: `Sandbox hypothesis (${STORY_LAB_WORKFLOW_META[newWorkflowKind].label}): ${cleanPremise}`,
     });
     onSaveSandboxes([created, ...sandboxes]);
@@ -190,10 +221,26 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
       ? [...activeVer.branchDecisions, draftDecisionLine.trim()]
       : activeVer.branchDecisions;
 
+    const derived = buildWorkflowOperationsForSandbox({
+      project,
+      workflowKind: selectedSandbox.workflowKind,
+      premise: activeVer.premise,
+      hypothesisSummary: nextSummary,
+      branchDecisions: nextDecisions,
+      targetSectionId: selectedSandbox.targetSectionId,
+      targetEntityIds: selectedSandbox.targetEntityIds,
+    });
+
     const updated = addStoryLabScenarioVersion(selectedSandbox, {
       label: `v${selectedSandbox.versions.length + 1} — Author Iteration`,
       hypothesisSummary: nextSummary,
-      branchDecisions: nextDecisions,
+      branchDecisions: derived.branchDecisions,
+      manuscriptHunks: derived.manuscriptHunks,
+      modelOperations: derived.modelOperations,
+      speculativeConsequences:
+        derived.speculativeConsequences.length > 0
+          ? derived.speculativeConsequences
+          : activeVer.speculativeConsequences,
     });
     replaceSandbox(updated);
     setDraftIterationSummary('');
@@ -215,15 +262,32 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
         projectLocks: project.narrative?.creativeLocks ?? [],
       });
       const activeVer = getActiveSandboxVersion(selectedSandbox);
-      const sections = manuscriptSections(project)
+      const targetSec = resolveSandboxTargetSection(
+        project,
+        selectedSandbox.workflowKind,
+        selectedSandbox.targetSectionId
+      );
+
+      // Prioritize targetSection first in context so AI grounds simulation on the chosen workflow target
+      const orderedSections = [
+        ...(targetSec ? [targetSec] : []),
+        ...sections.filter((s) => s.id !== targetSec?.id),
+      ]
         .slice(0, 6)
         .map((s) => ({
           id: s.id,
           title: s.title || s.id,
           text: s.text.slice(0, 4000),
         }));
-      const entities = (project.snapshot.entities ?? [])
-        .filter((e) => !e.excluded && e.category !== 'scene')
+
+      const targetEntitiesFirst = [
+        ...characterEntities.filter((e) =>
+          (selectedSandbox.targetEntityIds ?? []).includes(e.id ?? e.name)
+        ),
+        ...characterEntities.filter(
+          (e) => !(selectedSandbox.targetEntityIds ?? []).includes(e.id ?? e.name)
+        ),
+      ]
         .slice(0, 20)
         .map((e) => ({
           id: e.id ?? e.name,
@@ -243,44 +307,38 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
           dnaSummary: `Mode: ${guidance.dnaResolution.preferenceMode}; Themes: ${guidance.dnaResolution.effective.favoriteThemes.join(', ')}`,
           relaxedLockLabels: selectedSandbox.relaxedLocks.map((r) => r.lockLabel),
           activeLockLabels: guidance.hardLockLines,
-          sections,
-          entities,
+          sections: orderedSections,
+          entities: targetEntitiesFirst,
           language: 'en',
         },
         controller.signal
       );
 
-      const firstSec = manuscriptSections(project)[0];
-      const nextHunks =
-        res.proposedProse.trim() && firstSec
-          ? [
-              {
-                id: `hunk_ai_lab_${Date.now().toString(36)}`,
-                sectionId: firstSec.id,
-                sectionTitle: firstSec.title || 'Opening Scene',
-                operation: 'insert' as const,
-                startOffset: firstSec.text.length,
-                endOffset: firstSec.text.length,
-                expectedText: '',
-                replacementText: `\n\n${res.proposedProse.trim()}`,
-                rationale: `AI Story Lab (${STORY_LAB_WORKFLOW_META[selectedSandbox.workflowKind].label}): ${res.coverageNote}`,
-                dependencyIds: [],
-              },
-            ]
-          : activeVer.manuscriptHunks;
+      const derived = buildWorkflowOperationsForSandbox({
+        project,
+        workflowKind: selectedSandbox.workflowKind,
+        premise: activeVer.premise,
+        hypothesisSummary: res.hypothesisSummary,
+        proposedProse: res.proposedProse,
+        branchDecisions: res.branchDecisions,
+        speculativeConsequences: res.speculativeConsequences,
+        targetSectionId: selectedSandbox.targetSectionId,
+        targetEntityIds: selectedSandbox.targetEntityIds,
+      });
 
       const updated = addStoryLabScenarioVersion(selectedSandbox, {
         label: `v${selectedSandbox.versions.length + 1} — AI Simulation`,
         hypothesisSummary: res.hypothesisSummary,
-        branchDecisions: res.branchDecisions,
-        manuscriptHunks: nextHunks,
-        speculativeConsequences: res.speculativeConsequences.map((text, idx) => ({
-          id: `spec_lab_${idx + 1}`,
-          targetLabel: selectedSandbox.title,
-          targetKind: 'continuity',
-          summary: text,
-          epistemicKind: 'speculative-ripple',
-        })),
+        branchDecisions: derived.branchDecisions,
+        manuscriptHunks:
+          derived.manuscriptHunks.length > 0
+            ? derived.manuscriptHunks
+            : activeVer.manuscriptHunks,
+        modelOperations:
+          derived.modelOperations.length > 0
+            ? derived.modelOperations
+            : activeVer.modelOperations,
+        speculativeConsequences: derived.speculativeConsequences,
       });
       replaceSandbox(updated);
     } catch (err) {
@@ -328,8 +386,8 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
               Story Lab — Non-Destructive Creative Sandbox
             </h2>
             <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
-              Explore What-Ifs, Butterfly Effects, Scene Simulations, Alternative Endings, and
-              Reverse Plotting without mutating your original project (r{project.revision}).
+              Explore What-Ifs, Butterfly Effects, Scene Simulations, Alternative Endings,
+              Reverse Plotting, and Creative Crossroads without mutating your original project (r{project.revision}).
             </p>
           </div>
         </div>
@@ -391,24 +449,21 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
       )}
 
       {/* New Sandbox Launcher */}
-      <section className="pcc-draft-surface rounded-xl p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <section className="pcc-draft-surface rounded-xl p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-xs font-semibold uppercase tracking-wide text-pcc-secondary dark:text-pcc-dark-secondary">
             Start a New Story Lab Sandbox
           </h3>
           <AtelierStatusBadge tone="inference" label="Non-Canonical Draft Space" />
         </div>
-        <div className={`${ATELIER_SEGMENT_GROUP} mb-3 w-full overflow-x-auto`}>
+        <div className={`${ATELIER_SEGMENT_GROUP} w-full overflow-x-auto`}>
           {WORKFLOW_KINDS.map((kind) => {
             const active = newWorkflowKind === kind;
             return (
               <button
                 key={kind}
                 type="button"
-                onClick={() => {
-                  setNewWorkflowKind(kind);
-                  setNewPremise(STORY_LAB_WORKFLOW_META[kind].examplePremise);
-                }}
+                onClick={() => handleSelectNewWorkflow(kind)}
                 aria-pressed={active}
                 className={ATELIER_SEGMENT_TAB(active)}
               >
@@ -418,7 +473,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
           })}
         </div>
 
-        <p className="mb-2 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
+        <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
           {STORY_LAB_WORKFLOW_META[newWorkflowKind].shortDescription}
         </p>
 
@@ -446,6 +501,59 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
           >
             <Plus className="h-3.5 w-3.5" /> Create Sandbox
           </button>
+
+          {sections.length > 0 && (
+            <label className="flex items-center gap-2 text-xs text-pcc-secondary dark:text-pcc-dark-secondary md:col-span-6">
+              <span className="whitespace-nowrap font-semibold">
+                {newWorkflowKind === 'alternative-endings'
+                  ? 'Target Finale Scene:'
+                  : newWorkflowKind === 'reverse-plotting'
+                    ? 'Target Setup Scene:'
+                    : 'Target Scene:'}
+              </span>
+              <select
+                aria-label="New sandbox target scene"
+                value={newTargetSectionId}
+                onChange={(e) => setNewTargetSectionId(e.target.value)}
+                className={`${ATELIER_SELECT} flex-1`}
+              >
+                {sections.map((s, idx) => (
+                  <option key={s.id} value={s.id}>
+                    #{idx + 1} · {s.title || `Scene ${idx + 1}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+
+          {characterEntities.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs md:col-span-6">
+              <span className="font-semibold text-pcc-secondary">Focus Cast:</span>
+              {characterEntities.slice(0, 6).map((ent) => {
+                const eid = ent.id ?? ent.name;
+                const active = newTargetEntityIds.includes(eid);
+                return (
+                  <button
+                    key={eid}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() =>
+                      setNewTargetEntityIds((prev) =>
+                        prev.includes(eid) ? prev.filter((x) => x !== eid) : [...prev, eid]
+                      )
+                    }
+                    className={`rounded border px-2 py-0.5 text-[11px] ${
+                      active
+                        ? 'border-pcc-action bg-pcc-action/15 text-pcc-action dark:border-pcc-dark-action dark:text-pcc-dark-action'
+                        : 'border-pcc-line bg-pcc-surface text-pcc-secondary dark:border-pcc-dark-line dark:bg-pcc-dark-surface'
+                    }`}
+                  >
+                    {ent.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       </section>
 
@@ -453,15 +561,25 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Left: Durable Sandboxes List */}
         <aside className="space-y-2 lg:col-span-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
-            Active Sandboxes ({activeSandboxes.length})
-          </h3>
-          {activeSandboxes.length === 0 ? (
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
+              Sandboxes ({visibleSandboxes.length} / {sandboxes.length})
+            </h3>
+            <label className="inline-flex cursor-pointer items-center gap-1 text-[11px]">
+              <input
+                type="checkbox"
+                checked={showArchivedSandboxes}
+                onChange={(e) => setShowArchivedSandboxes(e.target.checked)}
+              />
+              <span>Show Archived</span>
+            </label>
+          </div>
+          {visibleSandboxes.length === 0 ? (
             <p className="rounded-xl border border-dashed border-pcc-control p-4 text-xs text-pcc-muted dark:border-pcc-dark-control dark:text-pcc-dark-muted">
               No active sandboxes yet. Launch one above to experiment safely.
             </p>
           ) : (
-            activeSandboxes.map((sb) => {
+            visibleSandboxes.map((sb) => {
               const selected = selectedSandbox?.id === sb.id;
               return (
                 <button
@@ -484,6 +602,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                   </div>
                   <p className="mt-1 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                     {STORY_LAB_WORKFLOW_META[sb.workflowKind].label}
+                    {sb.status !== 'active' ? ` (${sb.status})` : ''}
                     {sb.relaxedLocks.length > 0 && (
                       <span className="ml-1.5 font-semibold text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                         · {sb.relaxedLocks.length} relaxed lock(s)
@@ -573,6 +692,54 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
+                    {sections.length > 0 && (
+                      <select
+                        aria-label="Target scene for active sandbox"
+                        value={
+                          selectedSandbox.targetSectionId ??
+                          resolveSandboxTargetSection(
+                            project,
+                            selectedSandbox.workflowKind
+                          )?.id ??
+                          ''
+                        }
+                        onChange={(e) => {
+                          const nextTargetId = e.target.value || undefined;
+                          const activeVer = getActiveSandboxVersion(selectedSandbox);
+                          const derived = buildWorkflowOperationsForSandbox({
+                            project,
+                            workflowKind: selectedSandbox.workflowKind,
+                            premise: activeVer.premise,
+                            hypothesisSummary: activeVer.hypothesisSummary,
+                            branchDecisions: activeVer.branchDecisions,
+                            targetSectionId: nextTargetId,
+                            targetEntityIds: selectedSandbox.targetEntityIds,
+                          });
+                          replaceSandbox({
+                            ...selectedSandbox,
+                            targetSectionId: nextTargetId,
+                            versions: selectedSandbox.versions.map((v) =>
+                              v.versionId === activeVer.versionId
+                                ? {
+                                    ...v,
+                                    manuscriptHunks: derived.manuscriptHunks,
+                                    modelOperations: derived.modelOperations,
+                                  }
+                                : v
+                            ),
+                            updatedAt: new Date().toISOString(),
+                          });
+                        }}
+                        className="rounded border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                      >
+                        {sections.map((s, idx) => (
+                          <option key={s.id} value={s.id}>
+                            Target: #{idx + 1} · {s.title || `Scene ${idx + 1}`}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => {
@@ -588,15 +755,27 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                     >
                       <GitBranch className="h-3 w-3" /> Branch
                     </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        replaceSandbox(setStoryLabSandboxStatus(selectedSandbox, 'archived'))
-                      }
-                      className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
-                    >
-                      <Archive className="h-3 w-3" /> Archive
-                    </button>
+                    {selectedSandbox.status === 'archived' ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          replaceSandbox(setStoryLabSandboxStatus(selectedSandbox, 'active'))
+                        }
+                        className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
+                      >
+                        Restore Active
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          replaceSandbox(setStoryLabSandboxStatus(selectedSandbox, 'archived'))
+                        }
+                        className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
+                      >
+                        <Archive className="h-3 w-3" /> Archive
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -641,11 +820,30 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                           {ver.hypothesisSummary}
                         </p>
                         {ver.branchDecisions.length > 0 && (
-                          <ul className="mt-2 list-disc space-y-0.5 pl-4 text-pcc-muted dark:text-pcc-dark-muted">
-                            {ver.branchDecisions.map((d, idx) => (
-                              <li key={idx}>{d}</li>
-                            ))}
-                          </ul>
+                          <div className="mt-2">
+                            <p className="font-semibold text-[11px] text-pcc-ink dark:text-pcc-dark-ink">
+                              Branch Decisions / Clue Chain
+                            </p>
+                            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-pcc-muted dark:text-pcc-dark-muted">
+                              {ver.branchDecisions.map((d, idx) => (
+                                <li key={idx}>{d}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+                        {ver.speculativeConsequences.length > 0 && (
+                          <div className="mt-2">
+                            <p className="font-semibold text-[11px] text-pcc-ink dark:text-pcc-dark-ink">
+                              Speculative Ripples ({ver.speculativeConsequences.length})
+                            </p>
+                            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-pcc-muted dark:text-pcc-dark-muted">
+                              {ver.speculativeConsequences.map((c) => (
+                                <li key={c.id}>
+                                  <strong>{c.targetLabel}</strong>: {c.summary}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
                         )}
                       </div>
 

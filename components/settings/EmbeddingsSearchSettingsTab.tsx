@@ -13,10 +13,12 @@ import { CreativeProject } from '../../shared/types';
 import {
   deleteNarrativeMemoryIndex,
   ensureFreshNarrativeMemoryIndex,
+  getNarrativeIndexPersistenceMode,
   loadNarrativeMemoryIndex,
 } from '../../lib/narrative/memory/indexRepository';
 import {
   deleteProjectVectorsByNamespace,
+  getVectorPersistenceMode,
   listProjectVectorNamespaces,
   runResumableSemanticIndexing,
   SemanticIndexingJobProgress,
@@ -55,10 +57,26 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
 
   // Local Narrative Memory Index & Vector state
   const [localIndex, setLocalIndex] = useState<NarrativeMemoryIndexSnapshot | null>(null);
+  const [indexPersistenceMode, setIndexPersistenceMode] = useState<'indexeddb' | 'memory-only'>('memory-only');
+  const [vectorPersistenceMode, setVectorPersistenceMode] = useState<'indexeddb' | 'memory-only'>('memory-only');
   const [vectorNamespaces, setVectorNamespaces] = useState<VectorNamespaceSummary[]>([]);
   const [indexingJob, setIndexingJob] = useState<SemanticIndexingJobProgress | null>(null);
   const [testingProvider, setTestingProvider] = useState<EmbeddingProviderId | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const projectRef = useRef<CreativeProject | null | undefined>(project);
+  const configEpochRef = useRef<number>(1);
+
+  useEffect(() => {
+    projectRef.current = project;
+  }, [project]);
+
+  const bumpConfigEpochAndFenceJob = () => {
+    configEpochRef.current += 1;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+  };
 
   const projectId = project?.id || 'default-project';
 
@@ -79,8 +97,10 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
     if (project) {
       const idx = await loadNarrativeMemoryIndex(project.id);
       setLocalIndex(idx);
+      setIndexPersistenceMode(getNarrativeIndexPersistenceMode(project.id));
       const ns = await listProjectVectorNamespaces(project.id);
       setVectorNamespaces(ns);
+      setVectorPersistenceMode(getVectorPersistenceMode());
     }
     setLoading(false);
   }, [project, projectId]);
@@ -91,6 +111,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
 
   const updatePreferences = async (payload: Record<string, unknown>, feedback?: string) => {
     setErrorMessage(null);
+    bumpConfigEpochAndFenceJob();
     try {
       const res = await fetch('/api/ai/embeddings/preferences', {
         method: 'PUT',
@@ -153,6 +174,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
   const handleSaveCloudflare = async () => {
     setErrorMessage(null);
     setStatusMessage(null);
+    bumpConfigEpochAndFenceJob();
     try {
       const res = await fetch('/api/ai/embeddings/credentials/cloudflare', {
         method: 'POST',
@@ -178,6 +200,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
 
   const handleClearCloudflare = async () => {
     setErrorMessage(null);
+    bumpConfigEpochAndFenceJob();
     const res = await fetch('/api/ai/embeddings/credentials/cloudflare', { method: 'DELETE' });
     if (res.ok) {
       setHubStatus((await res.json()) as EmbeddingHubStatusResponse);
@@ -188,6 +211,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
   const handleSaveLmStudio = async () => {
     setErrorMessage(null);
     setStatusMessage(null);
+    bumpConfigEpochAndFenceJob();
     try {
       const res = await fetch('/api/ai/embeddings/config/lm-studio', {
         method: 'POST',
@@ -212,6 +236,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
   const handleSaveGemini = async () => {
     setErrorMessage(null);
     setStatusMessage(null);
+    bumpConfigEpochAndFenceJob();
     try {
       const res = await fetch('/api/ai/embeddings/credentials/gemini', {
         method: 'POST',
@@ -272,8 +297,12 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
         previousIndex: forceFullRebuild ? null : localIndex,
       });
       setLocalIndex(snap);
+      const mode = getNarrativeIndexPersistenceMode(project.id);
+      setIndexPersistenceMode(mode);
+      const persistenceLabel =
+        mode === 'indexeddb' ? 'IndexedDB Durable' : 'In-Memory Session Fallback';
       setStatusMessage(
-        `Local Narrative Memory Index ready (r${snap.projectRevision}): ${snap.coverage.totalChunks} chunks (${snap.coverage.reusedChunksFromPreviousRevision} reused), ${snap.coverage.activeEntities} active entities, ${snap.coverage.totalRelationships} relationships, ${snap.coverage.uniqueTerms} lexical terms.`
+        `Local Narrative Memory Index ready (r${snap.projectRevision} · ${persistenceLabel}): ${snap.coverage.totalChunks} chunks (${snap.coverage.reusedChunksFromPreviousRevision} reused), ${snap.coverage.activeEntities} active entities, ${snap.coverage.totalRelationships} relationships, ${snap.coverage.uniqueTerms} lexical terms.`
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to build local index.');
@@ -287,9 +316,23 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
 
     const snap = localIndex ?? (await ensureFreshNarrativeMemoryIndex(project));
     setLocalIndex(snap);
+    setIndexPersistenceMode(getNarrativeIndexPersistenceMode(project.id));
 
     const controller = new AbortController();
     abortControllerRef.current = controller;
+
+    // Resolve expected active namespace keys matching current hubStatus provider models & dimensions
+    const expectedNamespaceKeys = vectorNamespaces
+      .filter((vn) => {
+        const prov = hubStatus?.providers[vn.namespace.providerId];
+        return (
+          prov &&
+          prov.enabled &&
+          prov.selectedModelId === vn.namespace.modelId &&
+          (!prov.lastObservedDimensions || prov.lastObservedDimensions === vn.namespace.dimensions)
+        );
+      })
+      .map((vn) => vn.namespace.namespaceKey);
 
     const dispatchEmbedBatch = async (req: EmbeddingBatchRequest): Promise<EmbeddingBatchResponse> => {
       const res = await fetch('/api/ai/embeddings/embed', {
@@ -309,12 +352,16 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
       const finalProgress = await runResumableSemanticIndexing({
         indexSnapshot: snap,
         dispatchEmbedBatch,
+        expectedNamespaceKeys: expectedNamespaceKeys.length > 0 ? expectedNamespaceKeys : undefined,
+        getCurrentProjectRevision: () => projectRef.current?.revision ?? snap.projectRevision,
+        getCurrentConfigEpoch: () => configEpochRef.current,
         signal: controller.signal,
         onProgress: (p) => setIndexingJob({ ...p }),
       });
       setIndexingJob(finalProgress);
       const ns = await listProjectVectorNamespaces(project.id);
       setVectorNamespaces(ns);
+      setVectorPersistenceMode(getVectorPersistenceMode());
       await refreshStatusAndIndex();
       if (finalProgress.status === 'completed') {
         setStatusMessage(finalProgress.message || 'Semantic vector indexing completed.');
@@ -427,9 +474,10 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
             className="mt-3 grid grid-cols-2 gap-2 rounded-md border border-pcc-line bg-pcc-surface p-2.5 sm:grid-cols-4 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
           >
             <div>
-              <div className="text-[10px] uppercase text-pcc-muted dark:text-pcc-dark-muted">Revision / Status</div>
+              <div className="text-[10px] uppercase text-pcc-muted dark:text-pcc-dark-muted">Revision / Storage</div>
               <div className="font-mono text-xs font-semibold text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink pcc-tabular">
-                r{localIndex.projectRevision} · {localIndex.status.toUpperCase()}
+                r{localIndex.projectRevision} · {localIndex.status.toUpperCase()} ·{' '}
+                {indexPersistenceMode === 'indexeddb' ? 'IndexedDB' : 'Memory Fallback'}
               </div>
             </div>
             <div>
@@ -808,7 +856,12 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
           >
             <span className="font-semibold uppercase text-pcc-action dark:text-pcc-dark-action">{indexingJob.status}</span>:{' '}
             {indexingJob.completedChunks}/{indexingJob.totalChunks} chunks ({indexingJob.reusedChunks} reused,{' '}
-            {indexingJob.consumedRequests} requests){indexingJob.message ? ` — ${indexingJob.message}` : ''}
+            {indexingJob.failedChunks} failed, {indexingJob.consumedRequests} requests
+            {indexingJob.attemptCount ? `, attempt #${indexingJob.attemptCount}` : ''},{' '}
+            {(indexingJob.persistenceMode ?? vectorPersistenceMode) === 'indexeddb'
+              ? 'IndexedDB Durable'
+              : 'In-Memory Fallback'}
+            ){indexingJob.message ? ` — ${indexingJob.message}` : ''}
           </div>
         )}
 

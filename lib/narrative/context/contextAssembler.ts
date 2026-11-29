@@ -547,26 +547,94 @@ export function assembleOperationContext(
   };
 }
 
+const liveOperationContextReports = new Map<string, ContextInspectorReport[]>();
+
+export function recordLiveOperationContextReport(
+  report: ContextInspectorReport
+): ContextInspectorReport {
+  const existing = liveOperationContextReports.get(report.projectId) ?? [];
+  const filtered = existing.filter(
+    (r) =>
+      !(
+        r.operationIntent === report.operationIntent &&
+        r.projectRevision === report.projectRevision &&
+        Math.abs(r.builtAt - report.builtAt) < 5000
+      )
+  );
+  liveOperationContextReports.set(report.projectId, [report, ...filtered]);
+  return report;
+}
+
+export function getLatestOperationContextReport(
+  projectId: string,
+  operationIntent?: ContextOperationIntent
+): ContextInspectorReport | null {
+  const list = liveOperationContextReports.get(projectId) ?? [];
+  if (!operationIntent) return list[0] ?? null;
+  return list.find((r) => r.operationIntent === operationIntent) ?? null;
+}
+
+export function listLiveOperationContextReports(
+  projectId: string
+): ContextInspectorReport[] {
+  return [...(liveOperationContextReports.get(projectId) ?? [])];
+}
+
 /**
  * Transitions a preflight `planned` ContextInspectorReport to post-dispatch `sent` or post-response `completed`
  * so the Context Inspector never conflates preflight planned items with actually dispatched payloads (`D-12`).
+ * Optional `dispatchedFilter` marks any previously planned item that was truncated or excluded at dispatch time
+ * as `omitted` (`budget-cap`), and only records `measuredSentTokens` when actually measured by the provider.
  */
 export function transitionContextInspectorReportStage(
   report: ContextInspectorReport,
   executionStage: 'planned' | 'sent' | 'completed',
-  measuredSentTokens?: number
+  measuredSentTokens?: number,
+  dispatchedFilter?: {
+    dispatchedSectionIds?: ReadonlySet<string>;
+    dispatchedItemIds?: ReadonlySet<string>;
+  }
 ): ContextInspectorReport {
-  const updatedItems = report.items.map((item) =>
-    item.disposition === 'omitted'
-      ? item
-      : {
+  const updatedItems = report.items.map((item) => {
+    if (item.disposition === 'omitted') {
+      return item;
+    }
+    if (dispatchedFilter) {
+      if (
+        dispatchedFilter.dispatchedItemIds &&
+        !dispatchedFilter.dispatchedItemIds.has(item.id)
+      ) {
+        return {
           ...item,
-          disposition: executionStage,
-        }
-  );
-  const includedCount = updatedItems.filter((i) => i.disposition !== 'omitted').length;
-  const resolvedMeasured = measuredSentTokens ?? report.measuredSentTokens;
-  return {
+          disposition: 'omitted' as const,
+          omissionReason: item.omissionReason ?? ('budget-cap' as const),
+        };
+      }
+      if (
+        dispatchedFilter.dispatchedSectionIds &&
+        item.sectionId &&
+        !dispatchedFilter.dispatchedSectionIds.has(item.sectionId)
+      ) {
+        return {
+          ...item,
+          disposition: 'omitted' as const,
+          omissionReason: item.omissionReason ?? ('budget-cap' as const),
+        };
+      }
+    }
+    return {
+      ...item,
+      disposition: executionStage,
+    };
+  });
+  const includedItems = updatedItems.filter((i) => i.disposition !== 'omitted');
+  const omittedItems = updatedItems.filter((i) => i.disposition === 'omitted');
+  const includedCount = includedItems.length;
+  const resolvedMeasured =
+    typeof measuredSentTokens === 'number' && Number.isFinite(measuredSentTokens) && measuredSentTokens > 0
+      ? measuredSentTokens
+      : report.measuredSentTokens;
+  const updatedReport: ContextInspectorReport = {
     ...report,
     executionStage,
     ...(resolvedMeasured !== undefined ? { measuredSentTokens: resolvedMeasured } : {}),
@@ -575,12 +643,17 @@ export function transitionContextInspectorReportStage(
       planned: includedCount,
       sent: executionStage === 'sent' || executionStage === 'completed' ? includedCount : 0,
       completed: executionStage === 'completed' ? includedCount : 0,
+      omitted: omittedItems.length,
     },
     items: updatedItems,
     segments: report.segments.map((seg) => ({
       ...seg,
       status: executionStage,
+      includedItemIds: includedItems.map((i) => i.id),
       ...(resolvedMeasured !== undefined ? { measuredTokens: resolvedMeasured } : {}),
     })),
   };
+  recordLiveOperationContextReport(updatedReport);
+  return updatedReport;
 }
+

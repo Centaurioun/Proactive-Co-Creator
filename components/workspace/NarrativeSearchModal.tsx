@@ -10,6 +10,7 @@ import {
   HybridSearchScopeFilter,
   QueryVectorInput,
 } from '../../lib/narrative/memory/hybridSearch';
+import { buildNarrativeMemoryIndex } from '../../lib/narrative/memory/indexBuilder';
 import { ensureFreshNarrativeMemoryIndex } from '../../lib/narrative/memory/indexRepository';
 import {
   getCachedQueryVector,
@@ -17,7 +18,10 @@ import {
   setCachedQueryVector,
   StoredChunkVectorRecord,
 } from '../../lib/narrative/memory/vectorRepository';
-import type { ReaderScopedProjection } from '../../lib/narrative/readerScope';
+import {
+  buildReaderScopedProjectView,
+  type ReaderScopedProjection,
+} from '../../lib/narrative/readerScope';
 import {
   ATELIER_BTN_PRIMARY,
   ATELIER_BTN_SECONDARY,
@@ -57,6 +61,7 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
   const inputRef = useRef<HTMLInputElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
+  const semanticAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -87,14 +92,55 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
         ? undefined
         : spoilerBoundary;
 
+  const activeCutoffSectionId =
+    readerProjection?.isReaderScoped
+      ? readerProjection.permittedSections[readerProjection.permittedSections.length - 1]?.id ?? null
+      : null;
+
+  const activeReaderCutoffCharOffset =
+    readerProjection?.isReaderScoped
+      ? readerProjection.state.readerCutoffCharOffset
+      : null;
+
+  const effectiveScope: HybridSearchScopeFilter =
+    readerProjection?.isReaderScoped && scope === 'immutable-source' ? 'all' : scope;
+
+  // Fence and clear semantic query vectors / abort in-flight embedding requests when boundary or revision changes
+  useEffect(() => {
+    if (semanticAbortRef.current) {
+      semanticAbortRef.current.abort();
+      semanticAbortRef.current = null;
+    }
+    setQueryVectors([]);
+    setSemanticStatus(null);
+    setSemanticLoading(false);
+  }, [
+    project.id,
+    project.revision,
+    readerProjection?.scopedDigestKey,
+    effectiveMaxPresentationOrder,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      semanticAbortRef.current?.abort();
+    };
+  }, []);
+
   const sortedSections = useMemo(() => manuscriptSections(project), [project]);
 
   const refreshLocalIndex = useCallback(async () => {
-    const snap = await ensureFreshNarrativeMemoryIndex(project);
-    setIndexSnapshot(snap);
+    if (readerProjection?.isReaderScoped || readerProjection?.isWorldTimeFiltered) {
+      const scopedProject = buildReaderScopedProjectView(project, readerProjection);
+      const snap = buildNarrativeMemoryIndex(scopedProject);
+      setIndexSnapshot(snap);
+    } else {
+      const snap = await ensureFreshNarrativeMemoryIndex(project);
+      setIndexSnapshot(snap);
+    }
     const vecs = await loadProjectVectorRecords(project.id);
     setStoredVectors(vecs);
-  }, [project]);
+  }, [project, readerProjection]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -103,34 +149,32 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
 
   const searchResponse: HybridSearchResponse | null = useMemo(() => {
     if (!indexSnapshot || !query.trim()) return null;
-    const raw = executeHybridNarrativeSearch(indexSnapshot, {
+    return executeHybridNarrativeSearch(indexSnapshot, {
       query,
-      scope,
+      scope: effectiveScope,
       maxPresentationOrder: effectiveMaxPresentationOrder,
+      readerModeActive: Boolean(readerProjection?.isReaderScoped),
+      cutoffSectionId: activeCutoffSectionId,
+      readerCutoffCharOffset: activeReaderCutoffCharOffset,
+      permittedSectionIds:
+        readerProjection?.isReaderScoped || readerProjection?.isWorldTimeFiltered
+          ? readerProjection.permittedSectionIds
+          : undefined,
+      permittedEntityIds:
+        readerProjection?.isReaderScoped || readerProjection?.isWorldTimeFiltered
+          ? readerProjection.permittedEntityIds
+          : undefined,
       queryVectors,
       storedVectors,
       limit: 30,
     });
-    if (!readerProjection?.isReaderScoped) return raw;
-    const allowedResults = raw.results.filter((item) => {
-      if (item.sourceKind === 'manuscript' && item.sectionId) {
-        return readerProjection.permittedSectionIds.has(item.sectionId);
-      }
-      if (item.entityId) {
-        return readerProjection.permittedEntityIds.has(item.entityId);
-      }
-      return true;
-    });
-    return {
-      ...raw,
-      results: allowedResults,
-      spoilerFilteredCount: raw.spoilerFilteredCount + (raw.results.length - allowedResults.length),
-    };
   }, [
     indexSnapshot,
     query,
-    scope,
+    effectiveScope,
     effectiveMaxPresentationOrder,
+    activeCutoffSectionId,
+    activeReaderCutoffCharOffset,
     queryVectors,
     storedVectors,
     readerProjection,
@@ -139,6 +183,13 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
   const handleRunSemanticFusion = async () => {
     const trimmed = query.trim();
     if (!trimmed || !indexSnapshot) return;
+    semanticAbortRef.current?.abort();
+    const controller = new AbortController();
+    semanticAbortRef.current = controller;
+    const expectedDigestKey = readerProjection?.scopedDigestKey ?? String(effectiveMaxPresentationOrder ?? 'full');
+    const expectedRevision = project.revision;
+    const cacheQueryKey = `${trimmed}::${expectedDigestKey}:r${expectedRevision}`;
+
     setSemanticLoading(true);
     setSemanticStatus(null);
 
@@ -148,7 +199,7 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
       );
       const cachedInputs: QueryVectorInput[] = [];
       for (const ns of distinctNamespaces) {
-        const cached = getCachedQueryVector(project.id, ns.namespaceKey, trimmed);
+        const cached = getCachedQueryVector(project.id, ns.namespaceKey, cacheQueryKey);
         if (cached) {
           cachedInputs.push(cached);
         }
@@ -164,6 +215,7 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
       const res = await fetch('/api/ai/embeddings/embed', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           projectId: project.id,
           projectRevision: indexSnapshot.projectRevision,
@@ -179,6 +231,13 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
         }),
       });
       const payload = (await res.json()) as EmbeddingBatchResponse & { error?: string };
+      if (
+        controller.signal.aborted ||
+        (readerProjection?.scopedDigestKey ?? String(effectiveMaxPresentationOrder ?? 'full')) !== expectedDigestKey ||
+        project.revision !== expectedRevision
+      ) {
+        return;
+      }
       if (!res.ok) {
         setSemanticStatus(payload.error || 'Semantic query request failed. Showing local lexical & structured results.');
         setSemanticLoading(false);
@@ -189,7 +248,7 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
       const skippedReasons: string[] = [];
       for (const r of payload.results ?? []) {
         if (r.status === 'ok' && r.namespace && r.vectors?.[0]?.vector) {
-          setCachedQueryVector(project.id, r.namespace, trimmed, r.vectors[0].vector);
+          setCachedQueryVector(project.id, r.namespace, cacheQueryKey, r.vectors[0].vector);
           nextQueryVectors.push({
             namespace: r.namespace,
             vector: r.vectors[0].vector,
@@ -214,13 +273,17 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
         );
       }
     } catch (err) {
+      if (controller.signal.aborted) return;
       setSemanticStatus(
         err instanceof Error
           ? `${err.message}. Showing local BM25 & structured results.`
           : 'Semantic query unavailable. Showing local results.'
       );
     } finally {
-      setSemanticLoading(false);
+      if (semanticAbortRef.current === controller) {
+        semanticAbortRef.current = null;
+        setSemanticLoading(false);
+      }
     }
   };
 
@@ -328,17 +391,29 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
                     { id: 'immutable-source', label: 'Immutable Source' },
                     { id: 'story-model', label: 'Entities & Relationships' },
                   ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    data-testid={`search-scope-${tab.id}`}
-                    onClick={() => setScope(tab.id)}
-                    className={ATELIER_SEGMENT_TAB(scope === tab.id)}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+                ).map((tab) => {
+                  const isDisabledInReader =
+                    tab.id === 'immutable-source' && Boolean(readerProjection?.isReaderScoped);
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      disabled={isDisabledInReader}
+                      title={
+                        isDisabledInReader
+                          ? 'Immutable imported sources are withheld in Reader Mode to prevent spoiler boundary leaks.'
+                          : undefined
+                      }
+                      data-testid={`search-scope-${tab.id}`}
+                      onClick={() => setScope(tab.id)}
+                      className={`${ATELIER_SEGMENT_TAB(effectiveScope === tab.id)} ${
+                        isDisabledInReader ? 'cursor-not-allowed opacity-45' : ''
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

@@ -13,6 +13,13 @@ import {
  * In-memory cache and Node-test fallback for derived NarrativeMemoryIndexSnapshots.
  */
 const memoryIndexCache = new Map<string, NarrativeMemoryIndexSnapshot>();
+const indexPersistenceModes = new Map<string, 'indexeddb' | 'memory-only'>();
+
+export function getNarrativeIndexPersistenceMode(
+  projectId: string
+): 'indexeddb' | 'memory-only' {
+  return indexPersistenceModes.get(projectId) ?? 'memory-only';
+}
 
 function isProjectTombstoned(projectId: string): boolean {
   try {
@@ -27,12 +34,8 @@ export async function loadNarrativeMemoryIndex(
 ): Promise<NarrativeMemoryIndexSnapshot | null> {
   if (!projectId || isProjectTombstoned(projectId)) {
     memoryIndexCache.delete(projectId);
+    indexPersistenceModes.delete(projectId);
     return null;
-  }
-
-  const cached = memoryIndexCache.get(projectId);
-  if (cached) {
-    return cached;
   }
 
   try {
@@ -46,12 +49,18 @@ export async function loadNarrativeMemoryIndex(
     });
     if (record && !isProjectTombstoned(projectId)) {
       memoryIndexCache.set(projectId, record);
+      indexPersistenceModes.set(projectId, 'indexeddb');
       return record;
     }
-    return null;
   } catch {
-    return memoryIndexCache.get(projectId) ?? null;
+    // IndexedDB unavailable; fall back to in-memory cache
   }
+
+  const cached = memoryIndexCache.get(projectId) ?? null;
+  if (cached && !indexPersistenceModes.has(projectId)) {
+    indexPersistenceModes.set(projectId, 'memory-only');
+  }
+  return cached;
 }
 
 export async function saveNarrativeMemoryIndex(
@@ -73,16 +82,19 @@ export async function saveNarrativeMemoryIndex(
       tx.onerror = () => reject(tx.error);
       tx.onabort = () => reject(tx.error || new Error('Narrative index transaction aborted'));
     });
+    indexPersistenceModes.set(snapshot.projectId, 'indexeddb');
     return true;
   } catch {
-    // Still available in memoryIndexCache in non-IDB environments
-    return true;
+    // Still available in memoryIndexCache in non-IDB environments; explicitly mark as memory-only
+    indexPersistenceModes.set(snapshot.projectId, 'memory-only');
+    return false;
   }
 }
 
 export async function deleteNarrativeMemoryIndex(projectId: string): Promise<void> {
   if (!projectId) return;
   memoryIndexCache.delete(projectId);
+  indexPersistenceModes.delete(projectId);
   try {
     const db = await getDb();
     await new Promise<void>((resolve, reject) => {
@@ -143,10 +155,15 @@ export function getOrBuildNarrativeMemoryIndexSync(
     previousIndex: existing,
   });
   memoryIndexCache.set(project.id, rebuilt);
+  if (!indexPersistenceModes.has(project.id)) {
+    indexPersistenceModes.set(project.id, 'memory-only');
+  }
   void saveNarrativeMemoryIndex(rebuilt);
   return rebuilt;
 }
 
 export function clearMemoryIndexCacheForTests(): void {
   memoryIndexCache.clear();
+  indexPersistenceModes.clear();
 }
+

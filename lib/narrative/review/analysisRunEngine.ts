@@ -139,6 +139,7 @@ export function createSyncRunCheckpoint(params: {
       projectId: project.id,
       mode: 'sync',
       scope: 'full',
+      syncDirection: direction,
       baseRevision: Math.max(1, project.revision ?? 1),
       baselineRevision: findLastScanBaselineRevision(project, 'sync'),
       executionMode: params.executionMode,
@@ -207,9 +208,40 @@ export function updateSegmentCheckpoint(
   };
 }
 
+function extractStructuredPropertyAndValue(statement: string, fallbackField?: string): {
+  propertyKey: string;
+  normalizedValue: string;
+  epistemicKind: 'canon-fact' | 'character-belief';
+  holderKey: string;
+} {
+  const trimmed = statement.trim();
+  const beliefMatch = /^([a-z0-9 _-]+?)\s+(?:believes|thinks|assumes|suspects|claims)\b[:\s-]*(.+)$/i.exec(trimmed);
+  const epistemicKind: 'canon-fact' | 'character-belief' = beliefMatch ? 'character-belief' : 'canon-fact';
+  const holderKey = beliefMatch ? beliefMatch[1].trim().toLowerCase() : 'narrator-canon';
+  const body = beliefMatch ? beliefMatch[2].trim() : trimmed;
+
+  const kvMatch = /^([a-z0-9 _/-]{2,40})\s*(?::|=|\bis\b|\bwas\b|\bhas\b)\s*(.+)$/i.exec(body);
+  if (kvMatch) {
+    return {
+      propertyKey: (fallbackField || kvMatch[1]).trim().toLowerCase(),
+      normalizedValue: kvMatch[2].trim().toLowerCase(),
+      epistemicKind,
+      holderKey,
+    };
+  }
+  return {
+    propertyKey: (fallbackField || 'statement').trim().toLowerCase(),
+    normalizedValue: body.toLowerCase(),
+    epistemicKind,
+    holderKey,
+  };
+}
+
 /**
  * Deterministic cross-segment reconciliation (`C6`):
  * Links findings touching shared entities/sections across multiple segments,
+ * compares structured (entity/target, attribute/property key, epistemic kind/holder, story-world time),
+ * distinguishes intentional flashbacks from unintentional timeline contradictions,
  * separates unfinished/failed segments, and avoids claiming complete contradiction detection.
  */
 export function reconcileRunFindingsLocally(
@@ -266,41 +298,102 @@ export function reconcileRunFindingsLocally(
     }
   }
 
-  const claimsByTarget = new Map<
-    string,
-    Array<{ statement: string; segIdx: number; sectionId: string }>
-  >();
-  for (const claim of project.narrative?.claims ?? []) {
-    const statement = (claim.authoredText ?? claim.rationale ?? '').trim();
-    if (!statement) continue;
-    for (const anchor of claim.anchors ?? []) {
-      const segIdx = anchor.sourceId ? segmentBySectionId.get(anchor.sourceId) : undefined;
-      if (segIdx === undefined || !anchor.sourceId) continue;
-      const list = claimsByTarget.get(claim.targetId) ?? [];
-      list.push({
-        statement,
-        segIdx,
-        sectionId: anchor.sourceId,
-      });
-      claimsByTarget.set(claim.targetId, list);
+  const worldTimeBySectionId = new Map<string, string>();
+  for (const rec of project.narrative?.chronologyRecords ?? []) {
+    if (rec.sectionId && (rec.isoStart || rec.displayLabel)) {
+      worldTimeBySectionId.set(rec.sectionId, rec.isoStart || rec.displayLabel);
     }
   }
 
-  for (const [targetId, entries] of claimsByTarget.entries()) {
+  const structuredAssertionsByKey = new Map<
+    string,
+    Array<{
+      targetId: string;
+      propertyKey: string;
+      epistemicKind: string;
+      holderKey: string;
+      worldTime: string;
+      statement: string;
+      normalizedValue: string;
+      segIdx: number;
+      sectionId: string;
+    }>
+  >();
+
+  for (const claim of project.narrative?.claims ?? []) {
+    const statement = (claim.authoredText ?? claim.rationale ?? '').trim();
+    if (!statement) continue;
+    const parsed = extractStructuredPropertyAndValue(statement, claim.kind);
+    for (const anchor of claim.anchors ?? []) {
+      const segIdx = anchor.sourceId ? segmentBySectionId.get(anchor.sourceId) : undefined;
+      if (segIdx === undefined || !anchor.sourceId) continue;
+      const worldTime = worldTimeBySectionId.get(anchor.sourceId) ?? 'unspecified-time';
+      const compositeKey = `${claim.targetId}::${parsed.propertyKey}::${parsed.epistemicKind}::${parsed.holderKey}`;
+      const list = structuredAssertionsByKey.get(compositeKey) ?? [];
+      list.push({
+        targetId: claim.targetId,
+        propertyKey: parsed.propertyKey,
+        epistemicKind: parsed.epistemicKind,
+        holderKey: parsed.holderKey,
+        worldTime,
+        statement,
+        normalizedValue: parsed.normalizedValue,
+        segIdx,
+        sectionId: anchor.sourceId,
+      });
+      structuredAssertionsByKey.set(compositeKey, list);
+    }
+  }
+
+  for (const assertion of project.narrative?.epistemicAssertions ?? []) {
+    const segIdx = assertion.introducedInSectionId
+      ? segmentBySectionId.get(assertion.introducedInSectionId)
+      : undefined;
+    if (segIdx === undefined || !assertion.introducedInSectionId) continue;
+    const targetId = assertion.targetEntityId || assertion.holderEntityId || assertion.id;
+    const parsed = extractStructuredPropertyAndValue(assertion.summary);
+    const epistemicKind =
+      assertion.kind === 'character-belief' || assertion.kind === 'deliberate-lie'
+        ? 'character-belief'
+        : 'canon-fact';
+    const holderKey = (assertion.holderEntityId || 'narrator-canon').toLowerCase();
+    const worldTime = worldTimeBySectionId.get(assertion.introducedInSectionId) ?? 'unspecified-time';
+    const compositeKey = `${targetId}::${parsed.propertyKey}::${epistemicKind}::${holderKey}`;
+    const list = structuredAssertionsByKey.get(compositeKey) ?? [];
+    list.push({
+      targetId,
+      propertyKey: parsed.propertyKey,
+      epistemicKind,
+      holderKey,
+      worldTime,
+      statement: assertion.summary,
+      normalizedValue: parsed.normalizedValue,
+      segIdx,
+      sectionId: assertion.introducedInSectionId,
+    });
+    structuredAssertionsByKey.set(compositeKey, list);
+  }
+
+  for (const [, entries] of structuredAssertionsByKey.entries()) {
     const distinctSegs = new Set(entries.map((e) => e.segIdx));
-    const distinctValues = new Set(entries.map((e) => e.statement.toLowerCase()));
+    const distinctValues = new Set(entries.map((e) => e.normalizedValue));
     if (distinctSegs.size > 1 && distinctValues.size > 1) {
+      const first = entries[0];
       const summary = entries
-        .map((e) => `seg #${e.segIdx + 1}="${e.statement}"`)
+        .map((e) => `seg #${e.segIdx + 1} (${e.worldTime})="${e.statement}"`)
         .slice(0, 3)
         .join(' vs ');
+      const kindLabel =
+        first.epistemicKind === 'character-belief'
+          ? `character-belief (${first.holderKey})`
+          : 'canon-fact';
       crossSegmentLinks.push(
-        `Cross-segment claim/attribute divergence on "${targetId}" across segments #${Array.from(distinctSegs).map((s) => s + 1).join(', #')}: ${summary}.`
+        `Cross-segment ${kindLabel} divergence on "${first.targetId}" [${first.propertyKey}] across segments #${Array.from(distinctSegs).map((s) => s + 1).join(', #')}: ${summary}.`
       );
     }
   }
 
-  // Deterministic cross-segment chronology inversion / flash-back link check across completed segments
+  // Deterministic cross-segment chronology inversion vs intentional flashback check across completed segments
   const chronoRecords = (project.narrative?.chronologyRecords ?? [])
     .filter((rec) => segmentBySectionId.has(rec.sectionId) && Boolean(rec.isoStart))
     .map((rec) => ({
@@ -308,15 +401,25 @@ export function reconcileRunFindingsLocally(
       segIdx: segmentBySectionId.get(rec.sectionId)!,
       isoStart: rec.isoStart!,
       timeLabel: rec.displayLabel || rec.isoStart!,
+      isIntentionalFlashback:
+        /flashback|memory|recollection|earlier|prologue|retrospect/i.test(
+          `${rec.displayLabel ?? ''} ${rec.relativeOffsetNote ?? ''}`
+        ),
     }));
 
   for (let i = 1; i < chronoRecords.length; i += 1) {
     const prev = chronoRecords[i - 1];
     const curr = chronoRecords[i];
     if (curr.segIdx > prev.segIdx && curr.isoStart < prev.isoStart) {
-      crossSegmentLinks.push(
-        `Cross-segment non-linear chronology transition between segment #${prev.segIdx + 1} (${prev.timeLabel}) and segment #${curr.segIdx + 1} (${curr.timeLabel}).`
-      );
+      if (curr.isIntentionalFlashback) {
+        crossSegmentLinks.push(
+          `Cross-segment intentional flashback / non-linear transition between segment #${prev.segIdx + 1} (${prev.timeLabel}) and segment #${curr.segIdx + 1} (${curr.timeLabel}).`
+        );
+      } else {
+        crossSegmentLinks.push(
+          `Cross-segment unflagged chronology inversion between segment #${prev.segIdx + 1} (${prev.timeLabel}) and segment #${curr.segIdx + 1} (${curr.timeLabel}) — verify whether flashback is intentional.`
+        );
+      }
     }
   }
 

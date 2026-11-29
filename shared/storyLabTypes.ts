@@ -114,7 +114,7 @@ export const foreshadowingPlanRecordSchema = z.strictObject({
   misdirectionStep: z.string().max(500).default(''),
   payoffStep: z.string().min(1).max(600),
   linkedThreadId: z.string().max(160).optional(),
-  status: z.enum(['draft', 'staged', 'applied']).default('draft'),
+  status: z.enum(['draft', 'staged', 'applied', 'dismissed']).default('draft'),
   createdAt: z.string().min(1),
 });
 export type ForeshadowingPlanRecord = z.infer<typeof foreshadowingPlanRecordSchema>;
@@ -190,6 +190,8 @@ export const storyLabSandboxSchema = z.strictObject({
   projectId: z.string().min(1).max(160),
   title: z.string().min(1).max(240),
   workflowKind: storyLabWorkflowKindSchema,
+  targetSectionId: z.string().max(160).optional(),
+  targetEntityIds: z.array(z.string().max(160)).max(12).default([]),
   status: z.enum(['active', 'archived', 'discarded']).default('active'),
   baseRevision: z.number().int().min(1),
   baseSnapshotDigest: z.string().min(1).max(240),

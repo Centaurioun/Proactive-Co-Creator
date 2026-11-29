@@ -26,7 +26,6 @@ import {
 const R2_CONFIG_STORAGE_KEY = 'pcc-r2-nonsecret-config-v1';
 const R2_RECEIPTS_STORAGE_KEY = 'pcc-r2-snapshot-receipts-v1';
 const KEY_DRILL_STORAGE_KEY = 'pcc-key-recovery-drill-v1';
-const MAX_STORED_RECEIPTS = 100;
 
 export type R2SnapshotPushPhase =
   | 'prepare'
@@ -90,7 +89,7 @@ export function writeStoredR2Receipts(receipts: readonly R2SnapshotReceipt[]): v
   try {
     localStorage.setItem(
       R2_RECEIPTS_STORAGE_KEY,
-      JSON.stringify(receipts.slice(0, MAX_STORED_RECEIPTS))
+      JSON.stringify(receipts)
     );
   } catch {
     // Non-fatal
@@ -99,10 +98,14 @@ export function writeStoredR2Receipts(receipts: readonly R2SnapshotReceipt[]): v
 
 export function upsertStoredR2Receipt(receipt: R2SnapshotReceipt): R2SnapshotReceipt[] {
   const existing = readStoredR2Receipts();
-  const next = [receipt, ...existing.filter((r) => r.id !== receipt.id && r.objectKey !== receipt.objectKey)].slice(
-    0,
-    MAX_STORED_RECEIPTS
-  );
+  const next = [
+    receipt,
+    ...existing.filter(
+      (r) =>
+        r.id !== receipt.id &&
+        !(r.bucketFingerprint === receipt.bucketFingerprint && r.objectKey === receipt.objectKey)
+    ),
+  ];
   writeStoredR2Receipts(next);
   return next;
 }
@@ -379,6 +382,7 @@ export async function reconcileUncertainR2Receipt(
 export async function downloadAndVerifyRemoteR2Snapshot(params: {
   objectKey: string;
   secret: EncryptionSecret;
+  bucketFingerprint?: string;
   signal?: AbortSignal;
   fetchImpl?: typeof fetch;
 }): Promise<{
@@ -386,7 +390,7 @@ export async function downloadAndVerifyRemoteR2Snapshot(params: {
   envelope: EncryptedBackupEnvelope;
   downloadedBytes: number;
 }> {
-  const { objectKey, secret, signal, fetchImpl = fetch } = params;
+  const { objectKey, secret, bucketFingerprint, signal, fetchImpl = fetch } = params;
   const res = await r2ApiRequest<{
     objectKey: string;
     envelope: EncryptedBackupEnvelope;
@@ -395,7 +399,11 @@ export async function downloadAndVerifyRemoteR2Snapshot(params: {
 
   const { inspection, envelope } = await decryptAndVerifyProjectBackup(res.envelope, secret);
 
-  const existing = readStoredR2Receipts().find((r) => r.objectKey === objectKey);
+  const existing = readStoredR2Receipts().find(
+    (r) =>
+      r.objectKey === objectKey &&
+      (!bucketFingerprint || r.bucketFingerprint === bucketFingerprint)
+  );
   if (existing) {
     upsertStoredR2Receipt({
       ...existing,
@@ -432,6 +440,8 @@ export interface R2ManualRetentionPlan {
  * Manual-only R2 retention preview:
  * - Protects all pinned snapshots.
  * - Protects the newest verified-download (or newest uploaded) snapshot for every known project.
+ * - Strictly fences receipts by activeBucketFingerprint + objectKey + configuredPrefix so receipts from
+ *   one bucket/prefix can never match or authorize pruning objects in another bucket/prefix.
  * - NEVER proposes deleting unknown/unmatched remote objects or the last recoverable snapshot.
  */
 export function planR2ManualRetention(params: {
@@ -439,12 +449,24 @@ export function planR2ManualRetention(params: {
   receipts: readonly R2SnapshotReceipt[];
   keepCount: number;
   configuredPrefix: string;
+  activeBucketFingerprint?: string;
 }): R2ManualRetentionPlan {
   const keepCount = Math.max(1, Math.min(100, Math.trunc(params.keepCount || 1)));
   const normalizedPrefix = params.configuredPrefix.trim().replace(/^\/+/, '');
   const prefix = normalizedPrefix ? (normalizedPrefix.endsWith('/') ? normalizedPrefix : `${normalizedPrefix}/`) : '';
+  const activeBucketFingerprint = params.activeBucketFingerprint?.trim();
 
-  const receiptByKey = new Map(params.receipts.map((r) => [r.objectKey, r]));
+  const matchingReceipts = params.receipts.filter(
+    (r) =>
+      (!activeBucketFingerprint || r.bucketFingerprint === activeBucketFingerprint) &&
+      (!prefix || r.objectKey.startsWith(prefix))
+  );
+  const receiptByKey = new Map(matchingReceipts.map((r) => [r.objectKey, r]));
+  const foreignBucketReceiptByKey = new Map(
+    params.receipts
+      .filter((r) => Boolean(activeBucketFingerprint && r.bucketFingerprint !== activeBucketFingerprint))
+      .map((r) => [r.objectKey, r])
+  );
   const protectedKeys: Array<{ objectKey: string; reason: string }> = [];
   const candidates: R2RetentionPlanCandidate[] = [];
   const warnings: string[] = [];
@@ -458,9 +480,12 @@ export function planR2ManualRetention(params: {
     }
     const receipt = receiptByKey.get(obj.objectKey);
     if (!receipt) {
+      const foreignReceipt = foreignBucketReceiptByKey.get(obj.objectKey);
       protectedKeys.push({
         objectKey: obj.objectKey,
-        reason: 'Unknown / other-device snapshot (not tracked locally — never auto-proposed for deletion).',
+        reason: foreignReceipt
+          ? `Receipt belongs to a different bucket fingerprint (${foreignReceipt.bucketFingerprint}) — protected from cross-bucket retention pruning.`
+          : 'Unknown / other-device snapshot (not tracked locally — never auto-proposed for deletion).',
       });
       continue;
     }

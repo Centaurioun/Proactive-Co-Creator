@@ -815,7 +815,7 @@ export function prepareUnifiedProposalAtomicCommit(
         ...invalidatedRecords,
         sectionVersions: nextSectionVersions,
         versions: nextVersions,
-        unifiedProposals: [...existingProposals, appliedProposal].slice(-25),
+        unifiedProposals: [...existingProposals, appliedProposal],
       },
     },
     undo,

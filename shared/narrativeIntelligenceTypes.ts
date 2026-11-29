@@ -294,6 +294,7 @@ export const analysisRunCheckpointSchema = z.strictObject({
   mode: z.enum(['diagnostics', 'sync']),
   scope: z.enum(['full', 'changed', 'scene', 'entity']),
   scopeTargetId: z.string().optional(),
+  syncDirection: z.enum(['manuscript-to-model', 'model-to-manuscript']).optional(),
   baseRevision: nonNegInt,
   baselineRevision: nonNegInt.nullable().default(null),
   executionMode: z.enum(['manual-step', 'bounded-batch']).default('manual-step'),
@@ -359,6 +360,7 @@ export const developmentOperationHunkSchema = z.strictObject({
   validatedAgainstSectionDigest: z.string().optional(),
   compatible: z.boolean().default(true),
   incompatibilityReason: z.string().max(400).optional(),
+  selected: z.boolean().default(true),
 });
 export type DevelopmentOperationHunk = z.infer<typeof developmentOperationHunkSchema>;
 
@@ -406,9 +408,10 @@ export const storyDevelopmentSessionSchema = z.strictObject({
   title: z.string().min(1).max(240),
   lensFamily: developmentLensFamilySchema,
   subAction: nonEmptyId,
-  scopeKind: z.enum(['passage', 'scene', 'chapter', 'multi-scene', 'entity', 'whole-story']),
+  scopeKind: z.enum(['passage', 'scene', 'chapter', 'multi-scene', 'multi-chapter', 'entity', 'whole-story']),
   sectionIds: z.array(nonEmptyId).default([]),
   chapterId: z.string().optional(),
+  chapterIds: z.array(nonEmptyId).default([]),
   entityId: z.string().optional(),
   passageStartOffset: nonNegInt.optional(),
   passageEndOffset: nonNegInt.optional(),

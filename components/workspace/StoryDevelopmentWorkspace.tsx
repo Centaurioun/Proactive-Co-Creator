@@ -10,13 +10,21 @@ import type {
 } from '../../shared/narrativeTypes';
 import type { UnifiedProposal } from '../../shared/unifiedProposalTypes';
 import {
+  buildCombinedWholeStoryPreview,
   buildLocalCraftGuidanceVersion,
   buildUnifiedProposalFromDevelopmentVersion,
+  buildUnifiedProposalFromWholeStorySegments,
   createDevelopmentSession,
   createStudioSessionFromDevelopment,
   createWholeStoryExpansionPlan,
   DEVELOPMENT_LENS_CATALOG,
   executeRemoteStoryDevelopment,
+  listManuscriptChapterGroups,
+  resolveChapterConstituentSectionIds,
+  resolveDevelopmentScopeSections,
+  synchronizeDevelopmentVersionProseAndHunks,
+  updateDevelopmentVersionHunk,
+  updateWholeStoryExpansionSegment,
 } from '../../lib/narrative/development/storyDevelopmentEngine';
 import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
 import { listProjectCreativeLocks } from '../../lib/narrative/proposals/creativeLocks';
@@ -104,6 +112,8 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
     () => (readerProjection ? readerProjection.permittedSections : manuscriptSections(project)),
     [project, readerProjection]
   );
+  const chapterGroups = useMemo(() => listManuscriptChapterGroups(sections), [sections]);
+
   const entities = useMemo(
     () =>
       (readerProjection ? readerProjection.permittedEntities : project.snapshot.entities).filter(
@@ -150,6 +160,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [newConstraintInput, setNewConstraintInput] = useState('');
   const [wholeStoryTargetWords, setWholeStoryTargetWords] = useState(6000);
+  const [scopeBatchIndex, setScopeBatchIndex] = useState(0);
   const [pendingMode, setPendingMode] = useState<'local' | 'ai' | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
 
@@ -162,7 +173,8 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
     setActiveSessionId(withTime.id);
     if (onSaveDevelopmentSessions) {
       const others = savedSessions.filter((s) => s.id !== withTime.id);
-      onSaveDevelopmentSessions([withTime, ...others].slice(0, 30));
+      // Preserve all saved author development sessions without silent truncation
+      onSaveDevelopmentSessions([withTime, ...others]);
     }
   };
 
@@ -180,9 +192,22 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
     [activeSession.versions, selectedVersionId]
   );
 
+  const scopedSections = useMemo(
+    () => resolveDevelopmentScopeSections(project, activeSession, readerProjection),
+    [project, activeSession, readerProjection]
+  );
+
   const primarySection = useMemo(
-    () => sections.find((s) => s.id === activeSession.sectionIds[0]) ?? sections[0],
-    [sections, activeSession.sectionIds]
+    () =>
+      scopedSections[0] ??
+      sections.find((s) => s.id === activeSession.sectionIds[0]) ??
+      sections[0],
+    [scopedSections, sections, activeSession.sectionIds]
+  );
+
+  const combinedExpansionPreview = useMemo(
+    () => buildCombinedWholeStoryPreview(activeSession),
+    [activeSession]
   );
 
   const wholeStoryGuard = useMemo(
@@ -206,17 +231,115 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
 
   const handleScopeChange = (scopeKind: StoryDevelopmentSession['scopeKind']) => {
     setAiError(null);
+    setScopeBatchIndex(0);
+
+    let nextChapterId = activeSession.chapterId;
+    let nextChapterIds = activeSession.chapterIds ?? [];
+    let nextSectionIds = activeSession.sectionIds;
+
+    if (scopeKind === 'chapter') {
+      const chosenChapter = nextChapterId || chapterGroups[0]?.chapterId;
+      nextChapterId = chosenChapter;
+      nextChapterIds = chosenChapter ? [chosenChapter] : [];
+      nextSectionIds = chosenChapter
+        ? resolveChapterConstituentSectionIds(sections, [chosenChapter])
+        : [];
+    } else if (scopeKind === 'multi-chapter') {
+      const chosenChapters =
+        nextChapterIds.length > 0
+          ? nextChapterIds
+          : chapterGroups.slice(0, 2).map((g) => g.chapterId);
+      nextChapterIds = chosenChapters;
+      nextChapterId = chosenChapters[0];
+      nextSectionIds = resolveChapterConstituentSectionIds(sections, chosenChapters);
+    } else if (scopeKind === 'multi-scene') {
+      if (nextSectionIds.length === 0 && sections.length > 0) {
+        nextSectionIds = sections.slice(0, Math.min(2, sections.length)).map((s) => s.id);
+      }
+    } else if (scopeKind === 'scene') {
+      if (nextSectionIds.length === 0 && sections[0]) {
+        nextSectionIds = [sections[0].id];
+      } else if (nextSectionIds.length > 1) {
+        nextSectionIds = [nextSectionIds[0]];
+      }
+    }
+
+    const planTargetSections =
+      scopeKind === 'multi-chapter' && nextSectionIds.length > 0
+        ? sections.filter((s) => nextSectionIds.includes(s.id))
+        : sections;
+
     const nextPlan: WholeStoryExpansionSegmentPlan[] =
-      scopeKind === 'whole-story'
+      scopeKind === 'whole-story' || scopeKind === 'multi-chapter'
         ? activeSession.wholeStoryPlan.length > 0
           ? activeSession.wholeStoryPlan
-          : createWholeStoryExpansionPlan(sections, wholeStoryTargetWords)
+          : createWholeStoryExpansionPlan(planTargetSections, wholeStoryTargetWords)
         : activeSession.wholeStoryPlan;
 
     persistSessionUpdate({
       ...activeSession,
       scopeKind,
+      chapterId: nextChapterId,
+      chapterIds: nextChapterIds,
+      sectionIds: nextSectionIds,
       wholeStoryPlan: nextPlan,
+    });
+  };
+
+  const handleToggleMultiScene = (sectionId: string) => {
+    const exists = activeSession.sectionIds.includes(sectionId);
+    const nextIds = exists
+      ? activeSession.sectionIds.filter((id) => id !== sectionId)
+      : [...activeSession.sectionIds, sectionId];
+    persistSessionUpdate({
+      ...activeSession,
+      sectionIds: nextIds,
+    });
+  };
+
+  const handleMoveMultiScene = (sectionId: string, direction: -1 | 1) => {
+    const idx = activeSession.sectionIds.indexOf(sectionId);
+    if (idx < 0) return;
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= activeSession.sectionIds.length) return;
+    const nextIds = [...activeSession.sectionIds];
+    const [moved] = nextIds.splice(idx, 1);
+    nextIds.splice(targetIdx, 0, moved);
+    persistSessionUpdate({
+      ...activeSession,
+      sectionIds: nextIds,
+    });
+  };
+
+  const handleToggleMultiChapter = (chapterId: string) => {
+    const currentChapters = activeSession.chapterIds ?? [];
+    const exists = currentChapters.includes(chapterId);
+    const nextChapterIds = exists
+      ? currentChapters.filter((id) => id !== chapterId)
+      : [...currentChapters, chapterId];
+    const nextSectionIds = resolveChapterConstituentSectionIds(sections, nextChapterIds);
+    persistSessionUpdate({
+      ...activeSession,
+      chapterId: nextChapterIds[0],
+      chapterIds: nextChapterIds,
+      sectionIds: nextSectionIds,
+    });
+  };
+
+  const handleMoveMultiChapter = (chapterId: string, direction: -1 | 1) => {
+    const currentChapters = [...(activeSession.chapterIds ?? [])];
+    const idx = currentChapters.indexOf(chapterId);
+    if (idx < 0) return;
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= currentChapters.length) return;
+    const [moved] = currentChapters.splice(idx, 1);
+    currentChapters.splice(targetIdx, 0, moved);
+    const nextSectionIds = resolveChapterConstituentSectionIds(sections, currentChapters);
+    persistSessionUpdate({
+      ...activeSession,
+      chapterId: currentChapters[0],
+      chapterIds: currentChapters,
+      sectionIds: nextSectionIds,
     });
   };
 
@@ -250,20 +373,33 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
   };
 
   const handleRunRemoteAi = async (segmentOverride?: WholeStoryExpansionSegmentPlan) => {
-    if (activeSession.scopeKind === 'whole-story' && !wholeStoryGuard.allowed) {
+    if (
+      (activeSession.scopeKind === 'whole-story' || activeSession.scopeKind === 'multi-chapter') &&
+      !wholeStoryGuard.allowed
+    ) {
       setAiError(wholeStoryGuard.reason ?? 'Reader Boundary blocks whole-story development.');
       return;
     }
     setAiError(null);
     setPendingMode('ai');
     try {
-      const targetSession = segmentOverride
+      const targetSession: StoryDevelopmentSession = segmentOverride
         ? {
             ...activeSession,
+            scopeKind:
+              segmentOverride.sectionIds.length > 1
+                ? 'multi-scene'
+                : segmentOverride.sectionIds.length === 1
+                  ? 'scene'
+                  : activeSession.scopeKind,
             sectionIds:
               segmentOverride.sectionIds.length > 0
                 ? segmentOverride.sectionIds
                 : activeSession.sectionIds,
+            preservationPolicy: {
+              ...activeSession.preservationPolicy,
+              targetWordCount: segmentOverride.targetWordCount,
+            },
             customInstruction: `${activeSession.customInstruction ? `${activeSession.customInstruction} ` : ''}Segment Beat: ${segmentOverride.title} — ${segmentOverride.beatOutline} (Target ~${segmentOverride.targetWordCount} words)`.trim(),
           }
         : activeSession;
@@ -273,6 +409,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
         session: targetSession,
         projection: readerProjection,
         wholeStorySegmentTitle: segmentOverride?.title,
+        scopeBatchIndex,
       });
 
       const nextWholePlan = segmentOverride
@@ -311,14 +448,35 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
 
   const handleEditVersionProse = (proseText: string) => {
     if (!activeVersion) return;
+    const syncedVersion = synchronizeDevelopmentVersionProseAndHunks(
+      project,
+      activeSession,
+      activeVersion,
+      proseText
+    );
     const updatedVersions = activeSession.versions.map((v) =>
-      v.versionId === activeVersion.versionId
-        ? {
-            ...v,
-            proposedProse: proseText,
-            editedByAuthor: true,
-          }
-        : v
+      v.versionId === activeVersion.versionId ? syncedVersion : v
+    );
+    persistSessionUpdate({
+      ...activeSession,
+      versions: updatedVersions,
+    });
+  };
+
+  const handleUpdateHunk = (
+    hunkId: string,
+    patch: { selected?: boolean; afterText?: string; rationale?: string }
+  ) => {
+    if (!activeVersion) return;
+    const updatedVersion = updateDevelopmentVersionHunk(
+      project,
+      activeSession,
+      activeVersion,
+      hunkId,
+      patch
+    );
+    const updatedVersions = activeSession.versions.map((v) =>
+      v.versionId === activeVersion.versionId ? updatedVersion : v
     );
     persistSessionUpdate({
       ...activeSession,
@@ -328,6 +486,9 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
 
   const compatibleHunkCount = activeVersion
     ? activeVersion.operations.filter((o) => o.compatible).length
+    : 0;
+  const selectedCompatibleHunkCount = activeVersion
+    ? activeVersion.operations.filter((o) => o.compatible && o.selected !== false).length
     : 0;
 
   return (
@@ -342,11 +503,11 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-lg font-bold tracking-tight">Story Development</h1>
             <span className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
-              5 Craft Lenses · Preservation Policy · Bounded Hunk Review
+              5 Craft Lenses · Multi-Scope Expansion · Bounded Hunk Review
             </span>
           </div>
           <p className="mt-0.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
-            Develop passages, scenes, chapters, characters, or bounded whole-story plans against E3 Locks and stage validated hunks without unapproved edits.
+            Develop passages, scenes, ordered multi-scene spans, chapters, multi-chapter arcs, characters, or bounded whole-story plans against E3 Locks.
           </p>
         </div>
 
@@ -512,8 +673,9 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     Selected Passage {activeSession.passageExcerpt ? `(${activeSession.passageExcerpt.length} chars)` : '(Select prose in Write)'}
                   </option>
                   <option value="scene">Single Scene</option>
-                  <option value="chapter">Chapter / Multi-Scene</option>
-                  <option value="multi-scene">Multi-Scene Span</option>
+                  <option value="multi-scene">Multi-Scene Span (Ordered)</option>
+                  <option value="chapter">Single Chapter</option>
+                  <option value="multi-chapter">Multi-Chapter Arc (Ordered)</option>
                   <option value="entity" disabled={entities.length === 0}>Entity Arc</option>
                   <option value="whole-story">Whole-Story Bounded Plan</option>
                 </select>
@@ -542,7 +704,41 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     ))}
                   </select>
                 </div>
-              ) : (
+              ) : activeSession.scopeKind === 'chapter' ? (
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
+                    Target Chapter ({scopedSections.length} constituent scene{scopedSections.length === 1 ? '' : 's'})
+                  </label>
+                  <select
+                    aria-label="Target chapter"
+                    data-testid="story-dev-chapter-select"
+                    value={activeSession.chapterId ?? chapterGroups[0]?.chapterId ?? ''}
+                    onChange={(e) => {
+                      const chosenChapter = e.target.value;
+                      const constituentIds = chosenChapter
+                        ? resolveChapterConstituentSectionIds(sections, [chosenChapter])
+                        : [];
+                      persistSessionUpdate({
+                        ...activeSession,
+                        chapterId: chosenChapter,
+                        chapterIds: chosenChapter ? [chosenChapter] : [],
+                        sectionIds: constituentIds,
+                      });
+                    }}
+                    className={`${ATELIER_SELECT} mt-1 w-full`}
+                  >
+                    {chapterGroups.length === 0 ? (
+                      <option value="">No chapters available</option>
+                    ) : (
+                      chapterGroups.map((ch) => (
+                        <option key={ch.chapterId} value={ch.chapterId}>
+                          {ch.title} ({ch.sectionIds.length} scene{ch.sectionIds.length === 1 ? '' : 's'} · {ch.wordCount} words)
+                        </option>
+                      ))
+                    )}
+                  </select>
+                </div>
+              ) : activeSession.scopeKind === 'scene' || activeSession.scopeKind === 'passage' ? (
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                     Target Scene / Section
@@ -584,51 +780,283 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     )}
                   </div>
                 </div>
+              ) : (
+                <div>
+                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
+                    Scoped Sections Summary
+                  </label>
+                  <div className="mt-1 rounded-lg border border-pcc-line bg-pcc-canvas px-2.5 py-2 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+                    <span className="font-semibold">{scopedSections.length}</span> constituent scene(s) selected in scope ·{' '}
+                    <span className="font-mono tabular-nums">
+                      {scopedSections.reduce(
+                        (sum, s) => sum + (s.text.trim() ? s.text.trim().split(/\s+/).length : 0),
+                        0
+                      )}{' '}
+                      words
+                    </span>
+                    {scopedSections.length > 6 && (
+                      <span className="ml-2 inline-flex items-center gap-1">
+                        · Batch Window:
+                        <select
+                          aria-label="Multi-section batch window"
+                          value={scopeBatchIndex}
+                          onChange={(e) => setScopeBatchIndex(Number(e.target.value) || 0)}
+                          className="rounded border border-pcc-line bg-pcc-surface px-1 py-0.5 text-[10px] dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                        >
+                          {Array.from({ length: Math.ceil(scopedSections.length / 6) }).map(
+                            (_, bIdx) => (
+                              <option key={bIdx} value={bIdx}>
+                                Batch {bIdx + 1} (Scenes {bIdx * 6 + 1}–{Math.min(scopedSections.length, (bIdx + 1) * 6)})
+                              </option>
+                            )
+                          )}
+                        </select>
+                      </span>
+                    )}
+                  </div>
+                </div>
               )}
             </div>
 
-            {activeSession.scopeKind === 'whole-story' && !wholeStoryGuard.allowed && (
+            {/* Multi-Scene Ordered Selector */}
+            {activeSession.scopeKind === 'multi-scene' && (
               <div
-                role="alert"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-stale-ink/40 bg-pcc-stale/60 px-3 py-2 text-pcc-stale-ink dark:border-pcc-dark-stale-ink/40 dark:bg-pcc-dark-stale/45 dark:text-pcc-dark-stale-ink"
+                data-testid="story-dev-multi-scene-selector"
+                className="rounded-xl border border-pcc-line bg-pcc-canvas p-3 space-y-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
               >
-                <span>{wholeStoryGuard.reason}</span>
-                {onResetReaderBoundary && (
-                  <button
-                    type="button"
-                    onClick={onResetReaderBoundary}
-                    className={ATELIER_BTN_SECONDARY}
-                  >
-                    Switch to Author Mode
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-pcc-muted">
+                    Ordered Multi-Scene Selection ({activeSession.sectionIds.length} selected)
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        persistSessionUpdate({
+                          ...activeSession,
+                          sectionIds: sections.map((s) => s.id),
+                        })
+                      }
+                      className="rounded border border-pcc-line bg-pcc-surface px-2 py-0.5 text-[10px] font-semibold hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                    >
+                      Select All Scenes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        persistSessionUpdate({
+                          ...activeSession,
+                          sectionIds: [],
+                        })
+                      }
+                      className="rounded border border-pcc-line bg-pcc-surface px-2 py-0.5 text-[10px] font-semibold hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <div className="max-h-44 overflow-y-auto grid gap-1.5 sm:grid-cols-2">
+                  {sections.map((sec, idx) => {
+                    const orderIdx = activeSession.sectionIds.indexOf(sec.id);
+                    const checked = orderIdx >= 0;
+                    return (
+                      <div
+                        key={sec.id}
+                        className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                          checked
+                            ? 'border-pcc-action bg-pcc-surface dark:border-pcc-dark-action dark:bg-pcc-dark-surface'
+                            : 'border-pcc-line bg-pcc-mat/50 dark:border-pcc-dark-line dark:bg-pcc-dark-mat/50'
+                        }`}
+                      >
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => handleToggleMultiScene(sec.id)}
+                            className="h-3.5 w-3.5 rounded"
+                          />
+                          <span className="truncate">
+                            {checked ? `[#${orderIdx + 1}] ` : ''}
+                            {sec.title.trim() || `Scene ${idx + 1}`}
+                          </span>
+                        </label>
+                        {checked && (
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              aria-label={`Move ${sec.title} earlier`}
+                              disabled={orderIdx === 0}
+                              onClick={() => handleMoveMultiScene(sec.id, -1)}
+                              className="rounded border border-pcc-line px-1 py-0.5 text-[10px] disabled:opacity-40"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Move ${sec.title} later`}
+                              disabled={orderIdx === activeSession.sectionIds.length - 1}
+                              onClick={() => handleMoveMultiScene(sec.id, 1)}
+                              className="rounded border border-pcc-line px-1 py-0.5 text-[10px] disabled:opacity-40"
+                            >
+                              ↓
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
-            {/* Whole-Story Bounded Segment Planner */}
-            {activeSession.scopeKind === 'whole-story' && (
+            {/* Multi-Chapter Ordered Selector */}
+            {activeSession.scopeKind === 'multi-chapter' && (
+              <div
+                data-testid="story-dev-multi-chapter-selector"
+                className="rounded-xl border border-pcc-line bg-pcc-canvas p-3 space-y-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-pcc-muted">
+                    Ordered Multi-Chapter Selection ({(activeSession.chapterIds ?? []).length} chapters · {scopedSections.length} scenes)
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allChapterIds = chapterGroups.map((g) => g.chapterId);
+                        persistSessionUpdate({
+                          ...activeSession,
+                          chapterId: allChapterIds[0],
+                          chapterIds: allChapterIds,
+                          sectionIds: resolveChapterConstituentSectionIds(sections, allChapterIds),
+                        });
+                      }}
+                      className="rounded border border-pcc-line bg-pcc-surface px-2 py-0.5 text-[10px] font-semibold hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                    >
+                      Select All Chapters
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        persistSessionUpdate({
+                          ...activeSession,
+                          chapterId: undefined,
+                          chapterIds: [],
+                          sectionIds: [],
+                        })
+                      }
+                      className="rounded border border-pcc-line bg-pcc-surface px-2 py-0.5 text-[10px] font-semibold hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+                <div className="max-h-44 overflow-y-auto grid gap-1.5 sm:grid-cols-2">
+                  {chapterGroups.map((ch) => {
+                    const currentChapters = activeSession.chapterIds ?? [];
+                    const orderIdx = currentChapters.indexOf(ch.chapterId);
+                    const checked = orderIdx >= 0;
+                    return (
+                      <div
+                        key={ch.chapterId}
+                        className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] ${
+                          checked
+                            ? 'border-pcc-action bg-pcc-surface dark:border-pcc-dark-action dark:bg-pcc-dark-surface'
+                            : 'border-pcc-line bg-pcc-mat/50 dark:border-pcc-dark-line dark:bg-pcc-dark-mat/50'
+                        }`}
+                      >
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => handleToggleMultiChapter(ch.chapterId)}
+                            className="h-3.5 w-3.5 rounded"
+                          />
+                          <span className="truncate">
+                            {checked ? `[#${orderIdx + 1}] ` : ''}
+                            {ch.title} ({ch.sectionIds.length} scenes · {ch.wordCount}w)
+                          </span>
+                        </label>
+                        {checked && (
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              aria-label={`Move ${ch.title} earlier`}
+                              disabled={orderIdx === 0}
+                              onClick={() => handleMoveMultiChapter(ch.chapterId, -1)}
+                              className="rounded border border-pcc-line px-1 py-0.5 text-[10px] disabled:opacity-40"
+                            >
+                              ↑
+                            </button>
+                            <button
+                              type="button"
+                              aria-label={`Move ${ch.title} later`}
+                              disabled={orderIdx === currentChapters.length - 1}
+                              onClick={() => handleMoveMultiChapter(ch.chapterId, 1)}
+                              className="rounded border border-pcc-line px-1 py-0.5 text-[10px] disabled:opacity-40"
+                            >
+                              ↓
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {(activeSession.scopeKind === 'whole-story' ||
+              activeSession.scopeKind === 'multi-chapter') &&
+              !wholeStoryGuard.allowed && (
+                <div
+                  role="alert"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-stale-ink/40 bg-pcc-stale/60 px-3 py-2 text-pcc-stale-ink dark:border-pcc-dark-stale-ink/40 dark:bg-pcc-dark-stale/45 dark:text-pcc-dark-stale-ink"
+                >
+                  <span>{wholeStoryGuard.reason}</span>
+                  {onResetReaderBoundary && (
+                    <button
+                      type="button"
+                      onClick={onResetReaderBoundary}
+                      className={ATELIER_BTN_SECONDARY}
+                    >
+                      Switch to Author Mode
+                    </button>
+                  )}
+                </div>
+              )}
+
+            {/* Whole-Story & Multi-Chapter Bounded Segment Planner */}
+            {(activeSession.scopeKind === 'whole-story' ||
+              activeSession.scopeKind === 'multi-chapter') && (
               <div
                 data-testid="whole-story-planner-panel"
-                className="rounded-xl border border-pcc-line bg-pcc-canvas p-3.5 space-y-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                className="rounded-xl border border-pcc-line bg-pcc-canvas p-3.5 space-y-3 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <div className="font-bold">Whole-Story Bounded Expansion Plan</div>
+                    <div className="font-bold">
+                      {activeSession.scopeKind === 'multi-chapter'
+                        ? 'Multi-Chapter Bounded Expansion Plan'
+                        : 'Whole-Story Bounded Expansion Plan'}
+                    </div>
                     <div className="text-[11px] text-pcc-muted">
-                      Explicitly partitions beats &amp; word targets into bounded segments before any prose call.
+                      Edit segment beats, word targets, and prose directly; draft individual segments with AI; or stage combined segments in E3.
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <label className="flex items-center gap-1 text-[11px]">
-                      <span>Target Words:</span>
+                      <span>Total Target Words:</span>
                       <input
                         type="number"
                         min={1000}
                         max={120000}
                         step={500}
                         value={wholeStoryTargetWords}
-                        onChange={(e) => setWholeStoryTargetWords(Math.max(1000, Number(e.target.value) || 6000))}
-                        className="w-20 rounded border border-pcc-line bg-pcc-surface px-1.5 py-0.5 font-mono tabular-nums dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                        onChange={(e) =>
+                          setWholeStoryTargetWords(Math.max(1000, Number(e.target.value) || 6000))
+                        }
+                        className="w-24 rounded border border-pcc-line bg-pcc-surface px-1.5 py-0.5 font-mono tabular-nums dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
                       />
                     </label>
                     <button
@@ -636,7 +1064,10 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                       onClick={() =>
                         persistSessionUpdate({
                           ...activeSession,
-                          wholeStoryPlan: createWholeStoryExpansionPlan(sections, wholeStoryTargetWords),
+                          wholeStoryPlan: createWholeStoryExpansionPlan(
+                            scopedSections.length > 0 ? scopedSections : sections,
+                            wholeStoryTargetWords
+                          ),
                         })
                       }
                       className="whitespace-nowrap rounded border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-semibold hover:bg-pcc-canvas dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
@@ -646,31 +1077,164 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   {activeSession.wholeStoryPlan.map((seg) => (
                     <div
                       key={seg.segmentIndex}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-line bg-pcc-surface px-3 py-2 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                      data-testid={`whole-story-segment-${seg.segmentIndex}`}
+                      className="rounded-lg border border-pcc-line bg-pcc-surface p-3 space-y-2 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
                     >
-                      <div className="min-w-0 flex-1">
-                        <div className="font-semibold">
-                          Segment {seg.segmentIndex + 1}: {seg.title}{' '}
-                          <span className="font-mono text-[11px] tabular-nums text-pcc-muted">
-                            ({seg.actualWordCount} / {seg.targetWordCount} words · {seg.status})
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[200px]">
+                          <span className="font-mono text-[11px] font-bold uppercase text-pcc-muted">
+                            Seg {seg.segmentIndex + 1}
                           </span>
+                          <input
+                            type="text"
+                            aria-label={`Segment ${seg.segmentIndex + 1} title`}
+                            value={seg.title}
+                            onChange={(e) =>
+                              persistSessionUpdate(
+                                updateWholeStoryExpansionSegment(activeSession, seg.segmentIndex, {
+                                  title: e.target.value,
+                                })
+                              )
+                            }
+                            className="flex-1 rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-xs font-semibold dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                          />
+                          <label className="flex items-center gap-1 text-[11px]">
+                            <span>Target:</span>
+                            <input
+                              type="number"
+                              min={150}
+                              max={25000}
+                              step={50}
+                              aria-label={`Segment ${seg.segmentIndex + 1} target word count`}
+                              value={seg.targetWordCount}
+                              onChange={(e) =>
+                                persistSessionUpdate(
+                                  updateWholeStoryExpansionSegment(
+                                    activeSession,
+                                    seg.segmentIndex,
+                                    {
+                                      targetWordCount: Math.max(150, Number(e.target.value) || 500),
+                                    }
+                                  )
+                                )
+                              }
+                              className="w-20 rounded border border-pcc-line bg-pcc-canvas px-1.5 py-0.5 font-mono tabular-nums dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                            />
+                            <span className="font-mono text-[10px] text-pcc-muted">
+                              ({seg.actualWordCount}w · {seg.status})
+                            </span>
+                          </label>
                         </div>
-                        <div className="truncate text-[11px] text-pcc-muted">{seg.beatOutline}</div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={!aiConfigured || pendingMode !== null || !wholeStoryGuard.allowed}
+                            onClick={() => void handleRunRemoteAi(seg)}
+                            className={ATELIER_BTN_PRIMARY}
+                          >
+                            Draft Segment {seg.segmentIndex + 1} (AI)
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!seg.draftText.trim()}
+                            onClick={() => {
+                              const proposal = buildUnifiedProposalFromWholeStorySegments(
+                                project,
+                                activeSession,
+                                [seg.segmentIndex]
+                              );
+                              if (proposal) onReviewUnifiedProposal(proposal);
+                            }}
+                            className={ATELIER_BTN_SECONDARY}
+                          >
+                            Stage Seg {seg.segmentIndex + 1} in E3 →
+                          </button>
+                        </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={!aiConfigured || pendingMode !== null || !wholeStoryGuard.allowed}
-                        onClick={() => void handleRunRemoteAi(seg)}
-                        className={ATELIER_BTN_PRIMARY}
-                      >
-                        Draft Segment {seg.segmentIndex + 1} (AI)
-                      </button>
+
+                      <div className="grid gap-2 md:grid-cols-2">
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
+                            Segment Beat Outline (Editable)
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={seg.beatOutline}
+                            onChange={(e) =>
+                              persistSessionUpdate(
+                                updateWholeStoryExpansionSegment(activeSession, seg.segmentIndex, {
+                                  beatOutline: e.target.value,
+                                })
+                              )
+                            }
+                            className={`${ATELIER_INPUT} mt-1 text-[11px]`}
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
+                            Segment Draft Prose (Editable Before Staging)
+                          </label>
+                          <textarea
+                            rows={2}
+                            placeholder="Drafted segment prose..."
+                            value={seg.draftText}
+                            onChange={(e) =>
+                              persistSessionUpdate(
+                                updateWholeStoryExpansionSegment(activeSession, seg.segmentIndex, {
+                                  draftText: e.target.value,
+                                })
+                              )
+                            }
+                            className={`${ATELIER_INPUT} mt-1 font-serif text-[11px]`}
+                          />
+                        </div>
+                      </div>
                     </div>
                   ))}
+                </div>
+
+                {/* Combined Expansion Preview & Combined E3 Staging */}
+                <div className="rounded-lg border border-pcc-line bg-pcc-surface p-3 space-y-2 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-bold">Combined Expansion Preview</span>{' '}
+                      <span className="font-mono text-[11px] text-pcc-muted">
+                        ({combinedExpansionPreview.draftedSegmentCount}/
+                        {combinedExpansionPreview.totalSegmentCount} segments drafted ·{' '}
+                        {combinedExpansionPreview.totalActualWords} /{' '}
+                        {combinedExpansionPreview.totalTargetWords} words)
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid="whole-story-stage-all-btn"
+                      disabled={combinedExpansionPreview.draftedSegmentCount === 0}
+                      onClick={() => {
+                        const proposal = buildUnifiedProposalFromWholeStorySegments(
+                          project,
+                          activeSession
+                        );
+                        if (proposal) onReviewUnifiedProposal(proposal);
+                      }}
+                      className={ATELIER_BTN_PRIMARY}
+                    >
+                      Stage All {combinedExpansionPreview.draftedSegmentCount} Drafted Segment(s) in E3 →
+                    </button>
+                  </div>
+                  {combinedExpansionPreview.combinedProse ? (
+                    <div className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded border border-pcc-line bg-pcc-canvas p-2.5 font-serif text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+                      {combinedExpansionPreview.combinedProse}
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-pcc-muted">
+                      Draft or type prose in one or more segments above to inspect the coherent combined manuscript preview before staging.
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -727,6 +1291,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                   <label className="flex items-center gap-1.5 text-[11px]">
                     <span className="font-semibold">Target Length:</span>
                     <select
+                      data-testid="story-dev-target-length-select"
                       value={activeSession.preservationPolicy.targetLengthRange}
                       onChange={(e) =>
                         persistSessionUpdate({
@@ -741,10 +1306,37 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     >
                       <option value="tighter">Tighter / More Compressed</option>
                       <option value="match">Match Current Length</option>
-                      <option value="expanded">Expanded / Deeper Detail</option>
-                      <option value="chapter-target">Bounded Chapter Target</option>
+                      <option value="moderate-expansion">Moderate Expansion (~1.5x–2x)</option>
+                      <option value="full-expansion">Full Expansion (Multi-Page / Deep Detail)</option>
+                      <option value="custom">Custom Word Target</option>
                     </select>
                   </label>
+
+                  {(activeSession.preservationPolicy.targetLengthRange === 'custom' ||
+                    activeSession.preservationPolicy.targetLengthRange === 'moderate-expansion' ||
+                    activeSession.preservationPolicy.targetLengthRange === 'full-expansion') && (
+                    <label className="flex items-center gap-1 text-[11px]">
+                      <span className="font-semibold">Target Words:</span>
+                      <input
+                        type="number"
+                        min={50}
+                        max={120000}
+                        step={100}
+                        data-testid="story-dev-target-words-input"
+                        value={activeSession.preservationPolicy.targetWordCount ?? 2500}
+                        onChange={(e) =>
+                          persistSessionUpdate({
+                            ...activeSession,
+                            preservationPolicy: {
+                              ...activeSession.preservationPolicy,
+                              targetWordCount: Math.max(50, Number(e.target.value) || 1500),
+                            },
+                          })
+                        }
+                        className="w-24 rounded border border-pcc-line bg-pcc-surface px-2 py-1 font-mono tabular-nums dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                      />
+                    </label>
+                  )}
 
                   <div className="flex flex-1 items-center gap-1.5 min-w-[200px]">
                     <input
@@ -830,7 +1422,9 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                   disabled={
                     pendingMode !== null ||
                     !aiConfigured ||
-                    (activeSession.scopeKind === 'whole-story' && !wholeStoryGuard.allowed)
+                    ((activeSession.scopeKind === 'whole-story' ||
+                      activeSession.scopeKind === 'multi-chapter') &&
+                      !wholeStoryGuard.allowed)
                   }
                   onClick={() => void handleRunRemoteAi()}
                   className={ATELIER_BTN_PRIMARY}
@@ -909,7 +1503,9 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
               </div>
 
               {/* Before vs Editable Draft Prose */}
-              {(activeVersion.beforeSnapshotExcerpt || activeVersion.proposedProse) && (
+              {(activeVersion.beforeSnapshotExcerpt ||
+                activeVersion.proposedProse ||
+                activeVersion.executionKind === 'local-guidance') && (
                 <div className="grid gap-3 md:grid-cols-2">
                   <div className="rounded-lg border border-pcc-line bg-pcc-canvas p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
                     <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
@@ -921,11 +1517,11 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                   </div>
                   <div className="rounded-lg border border-pcc-line bg-pcc-surface p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
                     <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
-                      Proposed Prose Draft (Editable Before E3)
+                      Proposed Prose Draft (Editable &amp; Live-Synced to Hunks)
                     </div>
                     {activeVersion.executionKind === 'local-guidance' && !activeVersion.proposedProse ? (
                       <p className="mt-2 text-[11px] text-pcc-muted">
-                        Local heuristic mode intentionally leaves Proposed Prose empty so prompt instructions are never injected into manuscript text. Use Live AI or type directly below.
+                        Local heuristic mode intentionally leaves Proposed Prose empty so prompt instructions are never injected into manuscript text. Use Live AI or type directly below to create a validated hunk.
                       </p>
                     ) : null}
                     <textarea
@@ -944,21 +1540,31 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
               {activeVersion.operations.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-[11px] font-bold uppercase tracking-wide text-pcc-muted">
-                    Validated Operation Hunks ({compatibleHunkCount}/{activeVersion.operations.length} compatible)
+                    Validated Operation Hunks ({selectedCompatibleHunkCount} selected / {compatibleHunkCount} compatible of {activeVersion.operations.length})
                   </div>
                   {activeVersion.operations.map((op) => (
                     <div
                       key={op.id}
                       data-testid={`story-dev-hunk-${op.kind}`}
-                      className="rounded-lg border border-pcc-line bg-pcc-surface p-2.5 space-y-1 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                      className="rounded-lg border border-pcc-line bg-pcc-surface p-2.5 space-y-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                        <span className="font-mono font-bold uppercase">
-                          {op.kind} · {op.sectionTitle || op.targetEntityName || 'Target'}
-                          {op.startOffset !== undefined && op.endOffset !== undefined
-                            ? ` [${op.startOffset}..${op.endOffset}]`
-                            : ''}
-                        </span>
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 font-mono font-bold uppercase">
+                          <input
+                            type="checkbox"
+                            checked={op.selected !== false}
+                            onChange={(e) =>
+                              handleUpdateHunk(op.id, { selected: e.target.checked })
+                            }
+                            className="h-3.5 w-3.5 rounded"
+                          />
+                          <span>
+                            {op.kind} · {op.sectionTitle || op.targetEntityName || 'Target'}
+                            {op.startOffset !== undefined && op.endOffset !== undefined
+                              ? ` [${op.startOffset}..${op.endOffset}]`
+                              : ''}
+                          </span>
+                        </label>
                         <AtelierStatusBadge
                           tone={op.compatible ? 'canon' : 'belief'}
                           label={op.compatible ? 'Compatible with E3' : 'Draft Review Needed'}
@@ -974,9 +1580,15 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                           {op.beforeText.slice(0, 180)}
                         </div>
                       )}
-                      <div className="font-serif text-xs whitespace-pre-wrap leading-relaxed">
-                        {op.afterText}
-                      </div>
+                      <textarea
+                        rows={3}
+                        aria-label={`Edit hunk ${op.id} replacement text`}
+                        value={op.afterText}
+                        onChange={(e) =>
+                          handleUpdateHunk(op.id, { afterText: e.target.value })
+                        }
+                        className={`${ATELIER_INPUT} font-serif text-xs`}
+                      />
                     </div>
                   ))}
                 </div>
@@ -986,7 +1598,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                 <button
                   type="button"
                   data-testid="story-dev-open-e3-btn"
-                  disabled={compatibleHunkCount === 0}
+                  disabled={selectedCompatibleHunkCount === 0}
                   onClick={() => {
                     const proposal = buildUnifiedProposalFromDevelopmentVersion(
                       project,
@@ -997,7 +1609,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                   }}
                   className={ATELIER_BTN_PRIMARY}
                 >
-                  Stage {compatibleHunkCount} Compatible Hunk(s) in E3 →
+                  Stage {selectedCompatibleHunkCount} Selected Compatible Hunk(s) in E3 →
                 </button>
                 {onOpenInCreativeStudio && (
                   <button
@@ -1030,6 +1642,27 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
               </div>
               <div className="max-h-56 overflow-y-auto whitespace-pre-wrap font-serif text-xs leading-relaxed">
                 {activeSession.passageExcerpt}
+              </div>
+            </div>
+          ) : scopedSections.length > 1 ? (
+            <div className="pcc-reference-surface rounded-xl p-3.5 space-y-2">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
+                Scoped Manuscript Sections ({scopedSections.length} Scenes)
+              </div>
+              <div className="max-h-60 overflow-y-auto space-y-2">
+                {scopedSections.map((sec, idx) => (
+                  <div
+                    key={sec.id}
+                    className="rounded border border-pcc-line bg-pcc-surface/70 p-2 dark:border-pcc-dark-line dark:bg-pcc-dark-surface/70"
+                  >
+                    <div className="font-semibold text-[11px]">
+                      #{idx + 1} · {sec.title || `Scene ${idx + 1}`}
+                    </div>
+                    <div className="mt-1 line-clamp-3 font-serif text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
+                      {sec.text || '(Empty scene)'}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           ) : primarySection ? (

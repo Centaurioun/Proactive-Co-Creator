@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CreativeProject } from '../../shared/types';
 import type { QaEvidencePacketItem, QaHistoryEntry } from '../../shared/narrativeTypes';
 import type { CitationAnchorInput } from '../../lib/narrative/context/citationAnchorResolver';
@@ -72,6 +72,29 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
   const [loadingMode, setLoadingMode] = useState<'local' | 'ai' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeEntryId, setActiveEntryId] = useState<string | null>(null);
+  const qaAbortRef = useRef<AbortController | null>(null);
+
+  // Abort any in-flight AI Q&A request and fence state if project revision, Reader boundary, or scope changes
+  useEffect(() => {
+    if (qaAbortRef.current) {
+      qaAbortRef.current.abort();
+      qaAbortRef.current = null;
+    }
+    setLoadingMode(null);
+    setErrorMsg(null);
+  }, [
+    project.id,
+    project.revision,
+    effectiveProjection.scopedDigestKey,
+    scopeKind,
+    scopeTargetId,
+  ]);
+
+  useEffect(() => {
+    return () => {
+      qaAbortRef.current?.abort();
+    };
+  }, []);
 
   const rawHistory = useMemo(
     () => project.narrative?.qaHistory ?? [],
@@ -96,7 +119,7 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
   const persistEntry = (entry: QaHistoryEntry) => {
     setActiveEntryId(entry.id);
     if (onSaveQaHistory) {
-      const next = [entry, ...rawHistory.filter((h) => h.id !== entry.id)].slice(0, 30);
+      const next = [entry, ...rawHistory.filter((h) => h.id !== entry.id)];
       onSaveQaHistory(next);
     }
   };
@@ -134,6 +157,11 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
   const handleRunLiveAi = async () => {
     const trimmed = question.trim();
     if (!trimmed) return;
+    qaAbortRef.current?.abort();
+    const controller = new AbortController();
+    qaAbortRef.current = controller;
+    const expectedDigestKey = effectiveProjection.scopedDigestKey;
+    const expectedRevision = project.revision;
     setErrorMsg(null);
     setLoadingMode('ai');
     try {
@@ -143,9 +171,18 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
         question: trimmed,
         packet,
         projection: effectiveProjection,
+        signal: controller.signal,
       });
+      if (
+        controller.signal.aborted ||
+        effectiveProjection.scopedDigestKey !== expectedDigestKey ||
+        project.revision !== expectedRevision
+      ) {
+        return;
+      }
       persistEntry(entry);
     } catch (err) {
+      if (controller.signal.aborted) return;
       // Strict D-14 fail-closed error surface
       setErrorMsg(
         err instanceof Error
@@ -153,7 +190,10 @@ export const StoryQaPanel: React.FC<StoryQaPanelProps> = ({
           : 'Live AI Story Q&A request failed. Check AI Settings or run Local Canon Search.'
       );
     } finally {
-      setLoadingMode(null);
+      if (qaAbortRef.current === controller) {
+        qaAbortRef.current = null;
+        setLoadingMode(null);
+      }
     }
   };
 
