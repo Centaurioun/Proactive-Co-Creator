@@ -10,12 +10,8 @@ import AdaptivePlanWorkspace, {
   type PlanInspectorDestination,
   type WorldVisualizationTab,
 } from './components/workspace/AdaptivePlanWorkspace';
-import { MindMapWorkspaceV1 } from './components/world/MindMapWorkspaceV1';
-import { CausalityWorkspaceV3 } from './components/world/CausalityWorkspaceV3';
-import { DualTrackTimelineV4 } from './components/world/DualTrackTimelineV4';
-import { EpistemicMatrixWorkspaceV5 } from './components/world/EpistemicMatrixWorkspaceV5';
-import { ThreadsPromisesWorkspaceV6 } from './components/world/ThreadsPromisesWorkspaceV6';
 import { DualAxisScrubberBar } from './components/world/DualAxisScrubberBar';
+import { WorldCanvasHost } from './components/world/WorldCanvasHost';
 import ChunkErrorBoundary, { createRetryableLazy } from './components/workspace/ChunkErrorBoundary';
 import HistoryPanel from './components/inspector/HistoryPanel';
 import AiSettingsModal from './components/workspace/AiSettingsModal';
@@ -23,7 +19,7 @@ import CreateProjectDialog from './components/projects/CreateProjectDialog';
 import StorageAlertBanner, { type StorageConflictAlert } from './components/workspace/StorageAlertBanner';
 import OperationActivityStrip from './components/workspace/OperationActivityStrip';
 import ReviewDiffModal from './components/workspace/ReviewDiffModal';
-import BeliefGraph from './components/BeliefGraph';
+import { ResumeWorkBanner, WorkspaceNavBar } from './components/workspace/WorkspaceNavBar';
 import ContextualInspector, { type RightPanelTab } from './components/ContextualInspector';
 import DecisionInboxPanel from './components/DecisionInboxPanel';
 import Header, { type WorkspaceSection } from './components/Header';
@@ -79,11 +75,9 @@ import { createSaltLedgerSampleProject } from './lib/narrative/sample/saltLedger
 import type { OperationReportPayload, ProjectActivityPayload } from './lib/controller/useOperationActivity';
 import {
   buildContentExportEntries,
+  createProjectExportHandlers,
   downloadBinaryFile,
   downloadTextFile,
-  triggerManuscriptDocxDownload,
-  triggerManuscriptMarkdownDownload,
-  triggerManuscriptTextDownload,
   triggerProjectBackupDownload,
   triggerRefinedPromptDownload,
   triggerStoryBibleMarkdownDownload,
@@ -1015,52 +1009,21 @@ function App() {
 
   const contentExports = useMemo(() => buildContentExportEntries(activeProject), [activeProject]);
 
-  const exportManuscript = () => {
-    void triggerManuscriptMarkdownDownload(activeProject).catch((cause) =>
-      setStatusNotification(cause instanceof Error ? cause.message : 'Manuscript export failed.')
-    );
-  };
-  const exportManuscriptText = () => {
-    void triggerManuscriptTextDownload(activeProject).catch((cause) =>
-      setStatusNotification(cause instanceof Error ? cause.message : 'Manuscript export failed.')
-    );
-  };
-  const exportManuscriptDocx = () => {
-    void triggerManuscriptDocxDownload(activeProject).catch((cause) =>
-      setStatusNotification(cause instanceof Error ? cause.message : 'DOCX export failed.')
-    );
-  };
-
-  const exportContent = (id: string) => {
-    const entry = contentExports.find((item) => item.id === id);
-    if (!entry) return;
-    void import('./lib/narrative/recovery/contentExport')
-      .then(({ projectContentExport }) => {
-        const file = projectContentExport(activeProject, entry.selection);
-        downloadTextFile(file.name, file.text, file.mediaType);
-      })
-      .catch((cause) => {
-        setStatusNotification(
-          cause instanceof Error ? cause.message : 'Selected content could not be exported.'
-        );
-      });
-  };
-
-  const exportContentBundle = async (ids: string[]) => {
-    try {
-      const selections = ids
-        .map((id) => contentExports.find((item) => item.id === id))
-        .filter((entry): entry is typeof contentExports[number] => Boolean(entry))
-        .map((entry) => entry.selection);
-      const { projectContentBundle } = await import('./lib/narrative/recovery/bundleExporter');
-      const bundle = await projectContentBundle(activeProject, selections);
-      downloadBinaryFile(bundle.name, bundle.bytes, 'application/zip');
-    } catch (cause) {
-      setStatusNotification(
-        cause instanceof Error ? cause.message : 'Selected content bundle could not be exported.'
-      );
-    }
-  };
+  const {
+    exportManuscript,
+    exportManuscriptText,
+    exportManuscriptDocx,
+    exportContent,
+    exportContentBundle,
+  } = useMemo(
+    () =>
+      createProjectExportHandlers({
+        project: activeProject,
+        contentExports,
+        onError: setStatusNotification,
+      }),
+    [activeProject, contentExports]
+  );
 
   const openPlan = (
     panel: RightPanelTab,
@@ -1766,43 +1729,22 @@ function App() {
         }}
       />
 
-      {!resumeBannerDismissed &&
-        resumeBreadcrumb &&
-        resumeBreadcrumb.mode !== workspaceMode && (
-          <div
-            data-testid="resume-work-banner"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-pcc-evidence-ink/30 bg-pcc-evidence px-4 py-1.5 text-xs text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/30 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink"
-          >
-            <span>
-              <span aria-hidden="true" className="mr-1.5">↩</span>
-              Continue where you left off: <strong>{resumeBreadcrumb.label}</strong>
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  navigateWithFlush(() => {
-                    if (resumeBreadcrumb.sectionId) setFocusedSectionId(resumeBreadcrumb.sectionId);
-                    if (resumeBreadcrumb.entityId) setSelectedEntityId(resumeBreadcrumb.entityId);
-                    if (resumeBreadcrumb.sessionId) setActiveStudioSessionId(resumeBreadcrumb.sessionId);
-                    setWorkspaceMode(resumeBreadcrumb.mode);
-                    setResumeBannerDismissed(true);
-                  });
-                }}
-                className="rounded-md bg-pcc-action px-2.5 py-1 text-xs font-semibold text-pcc-action-contrast hover:bg-pcc-action-hover dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast"
-              >
-                Resume Position
-              </button>
-              <button
-                type="button"
-                onClick={() => setResumeBannerDismissed(true)}
-                className="rounded-md border border-pcc-control bg-pcc-surface px-2 py-1 text-xs font-medium text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
-              >
-                Dismiss
-              </button>
-            </div>
-          </div>
-        )}
+      <ResumeWorkBanner
+        workspaceMode={workspaceMode}
+        resumeBreadcrumb={resumeBreadcrumb}
+        dismissed={resumeBannerDismissed}
+        onResume={() => {
+          if (!resumeBreadcrumb) return;
+          navigateWithFlush(() => {
+            if (resumeBreadcrumb.sectionId) setFocusedSectionId(resumeBreadcrumb.sectionId);
+            if (resumeBreadcrumb.entityId) setSelectedEntityId(resumeBreadcrumb.entityId);
+            if (resumeBreadcrumb.sessionId) setActiveStudioSessionId(resumeBreadcrumb.sessionId);
+            setWorkspaceMode(resumeBreadcrumb.mode);
+            setResumeBannerDismissed(true);
+          });
+        }}
+        onDismiss={() => setResumeBannerDismissed(true)}
+      />
 
       <CreateProjectDialog
         open={createProjectOpen}
@@ -1834,183 +1776,71 @@ function App() {
         onDismissOperation={handleDismissOperation}
       />
 
-      {/* M6 Workspace Navigation: Projects Anchor Left + 5 Intent Workspaces + Utility & Companion Triggers */}
-      <nav
-        aria-label="Narrative workspace"
-        className="flex flex-col gap-1 border-b border-pcc-line bg-pcc-surface px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface sm:flex-row sm:flex-wrap sm:items-center sm:gap-1.5 sm:px-5 sm:py-2"
-      >
-        <div className="flex max-w-full flex-wrap items-center gap-1.5">
-          {!readerProjection.isReaderScoped && <button
-            type="button"
-            data-testid="nav-projects-anchor-btn"
-            aria-current={workspaceMode === 'projects' ? 'page' : undefined}
-            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md border border-pcc-control bg-pcc-canvas px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-pcc-ink transition-colors hover:bg-pcc-mat aria-[current=page]:border-pcc-action aria-[current=page]:bg-pcc-action aria-[current=page]:text-pcc-action-contrast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-control dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink dark:aria-[current=page]:border-pcc-dark-action dark:aria-[current=page]:bg-pcc-dark-action dark:aria-[current=page]:text-pcc-dark-action-contrast"
-            onClick={() => navigateWithFlush(() => setWorkspaceMode('projects'))}
-          >
-            Projects
-          </button>}
-
-          <div
-            className="inline-flex max-w-full flex-wrap rounded-lg border border-pcc-line bg-pcc-mat p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-mat"
-            role="group"
-            aria-label="Workspace mode"
-          >
-            {([
-              ['write', 'Write'],
-              ['world', 'World'],
-              ['studio', 'Creative Studio'],
-              ['develop', 'Story Development'],
-              ['review', 'Review'],
-            ] as const).map(([modeKey, label]) => {
-              const isCurrent =
-                modeKey === 'world' ? isWorldWorkspace : workspaceMode === modeKey;
-              return (
-                <button
-                  type="button"
-                  key={modeKey}
-                  data-testid={`nav-workspace-${modeKey}`}
-                  aria-current={isCurrent ? 'page' : undefined}
-                  className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-pcc-secondary transition-colors hover:text-pcc-ink aria-[current=page]:bg-pcc-surface aria-[current=page]:font-semibold aria-[current=page]:text-pcc-action aria-[current=page]:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:text-pcc-dark-ink dark:aria-[current=page]:bg-pcc-dark-surface dark:aria-[current=page]:text-pcc-dark-action"
-                  onClick={() => {
-                    if (isCurrent) return;
-                    navigateWithFlush(() => {
-                      setAdoptArtifactId(undefined);
-                      setWorkspaceMode(modeKey);
-                    });
-                  }}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="flex max-w-full flex-wrap items-center gap-1 sm:ml-auto">
-          <select
-            aria-label="Workspace layout preset"
-            data-testid="workspace-preset-select"
-            value=""
-            onChange={(e) => {
-              if (e.target.value) handleApplyWorkspacePreset(e.target.value);
-            }}
-            className="hidden sm:inline-block min-h-8 sm:min-h-10 shrink-0 rounded-md border border-pcc-control bg-pcc-surface px-2 text-xs font-medium text-pcc-secondary hover:text-pcc-ink dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary"
-          >
-            <option value="">Presets…</option>
-            {BUILTIN_WORKSPACE_PRESETS.map((preset) => (
-              <option key={preset.id} value={preset.id}>
-                {preset.name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            data-testid="toggle-qa-companion-btn"
-            aria-pressed={companionState.kind === 'qa'}
-            className={`min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md border px-2 sm:px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
-              companionState.kind === 'qa'
-                ? 'border-pcc-evidence-ink/50 bg-pcc-evidence text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/50 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink'
-                : 'border-pcc-control bg-pcc-surface text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat'
-            }`}
-            onClick={() =>
-              setCompanionState((prev) => ({
-                ...prev,
-                kind: prev.kind === 'qa' ? 'none' : 'qa',
-              }))
+      <WorkspaceNavBar
+        view={{
+          workspaceMode,
+          isWorldWorkspace,
+          disclosureMode,
+          companionKind: companionState.kind,
+          isReaderScoped: readerProjection.isReaderScoped,
+        }}
+        commands={{
+          onOpenProjects: () => navigateWithFlush(() => setWorkspaceMode('projects')),
+          onSelectWorkspaceMode: (modeKey) =>
+            navigateWithFlush(() => {
+              setAdoptArtifactId(undefined);
+              setWorkspaceMode(modeKey);
+            }),
+          onApplyPreset: handleApplyWorkspacePreset,
+          onToggleQaCompanion: () =>
+            setCompanionState((prev) => ({
+              ...prev,
+              kind: prev.kind === 'qa' ? 'none' : 'qa',
+            })),
+          onToggleCompanionPane: () =>
+            setCompanionState((prev) => ({
+              ...prev,
+              kind: prev.kind === 'none' ? 'entity' : 'none',
+            })),
+          onOpenSearch: () => {
+            if (
+              shouldAllowNonDestructiveOverlay({
+                isCompositionPending: () => compositionPendingRef.current,
+                notify: setStatusNotification,
+              })
+            ) {
+              setShowSearchModal(true);
             }
-          >
-            Story Q&amp;A
-          </button>
-          <button
-            type="button"
-            data-testid="toggle-dual-pane-companion-btn"
-            aria-pressed={companionState.kind !== 'none'}
-            className={`min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md border px-2 sm:px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
-              companionState.kind !== 'none'
-                ? 'border-pcc-action bg-pcc-surface font-semibold text-pcc-action dark:border-pcc-dark-action dark:bg-pcc-dark-surface dark:text-pcc-dark-action'
-                : 'border-pcc-control bg-pcc-surface text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat'
-            }`}
-            onClick={() =>
-              setCompanionState((prev) => ({
-                ...prev,
-                kind: prev.kind === 'none' ? 'entity' : 'none',
-              }))
+          },
+          onOpenContextInspector: () => {
+            if (
+              shouldAllowNonDestructiveOverlay({
+                isCompositionPending: () => compositionPendingRef.current,
+                notify: setStatusNotification,
+              })
+            ) {
+              setShowContextInspector(true);
             }
-          >
-            Companion
-          </button>
-          <button
-            type="button"
-            data-testid="open-narrative-search-btn"
-            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
-            onClick={() => {
-              if (
-                shouldAllowNonDestructiveOverlay({
-                  isCompositionPending: () => compositionPendingRef.current,
-                  notify: setStatusNotification,
-                })
-              ) {
-                setShowSearchModal(true);
-              }
-            }}
-            aria-haspopup="dialog"
-          >
-            Search
-          </button>
-          {!readerProjection.isReaderScoped && <button
-            type="button"
-            data-testid="open-context-inspector-btn"
-            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
-            onClick={() => {
-              if (
-                shouldAllowNonDestructiveOverlay({
-                  isCompositionPending: () => compositionPendingRef.current,
-                  notify: setStatusNotification,
-                })
-              ) {
-                setShowContextInspector(true);
-              }
-            }}
-            aria-haspopup="dialog"
-          >
-            Context Inspector
-          </button>}
-          {!readerProjection.isReaderScoped && <button
-            type="button"
-            data-testid="open-unified-proposal-engine-btn"
-            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
-            onClick={() => {
-              if (
-                !shouldAllowNonDestructiveOverlay({
-                  isCompositionPending: () => compositionPendingRef.current,
-                  notify: setStatusNotification,
-                })
-              ) {
-                return;
-              }
-              if (!activeUnifiedProposal && stagedBatchPreview) {
-                const converted = buildUnifiedProposalFromBatchEdit(activeProject, stagedBatchPreview);
-                handleSaveProposalDraft(converted);
-                setUnifiedProposalInitialTab('diff');
-              }
-              setShowUnifiedProposalModal(true);
-            }}
-            aria-haspopup="dialog"
-          >
-            Proposals &amp; Locks (E3)
-          </button>}
-          {disclosureMode === 'deep' && (
-            <button
-              type="button"
-              className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
-              onClick={openAiSettingsModal}
-              aria-haspopup="dialog"
-            >
-              AI settings
-            </button>
-          )}
-        </div>
-      </nav>
+          },
+          onOpenProposalsAndLocks: () => {
+            if (
+              !shouldAllowNonDestructiveOverlay({
+                isCompositionPending: () => compositionPendingRef.current,
+                notify: setStatusNotification,
+              })
+            ) {
+              return;
+            }
+            if (!activeUnifiedProposal && stagedBatchPreview) {
+              const converted = buildUnifiedProposalFromBatchEdit(activeProject, stagedBatchPreview);
+              handleSaveProposalDraft(converted);
+              setUnifiedProposalInitialTab('diff');
+            }
+            setShowUnifiedProposalModal(true);
+          },
+          onOpenAiSettings: openAiSettingsModal,
+        }}
+      />
 
       {/* Main Split Workspace + Optional Dual-Pane Companion */}
       <div className={`flex min-h-0 flex-1 overflow-y-auto xl:overflow-hidden ${companionSwapped && showCompanionPane ? 'lg:flex-row-reverse' : ''}`}>
@@ -2509,146 +2339,72 @@ function App() {
             />
           }
           graphCanvas={
-            <div className="flex h-full min-h-0 flex-col gap-2.5 p-2.5 sm:p-3">
-              <div className="flex min-h-0 flex-1 flex-col">
-                {worldView === 'story-map' && (
-                  <BeliefGraph
-                    key={activeProject.id}
-                    data={{
-                      prompt: readerProjection.isReaderScoped ? '' : snapshot.originalIdea,
-                      entities: readerProjection.permittedEntities,
-                      relationships: readerProjection.permittedRelationships,
-                    }}
-                    isLoading={isGraphLoading}
-                    error={analysisError}
-                    selectedEntity={visibleSelectedEntity}
-                    selectedRelationship={visibleSelectedRelationship}
-                    onSelectEntity={(entity) => {
-                      setSelectedEntityId(entity ? (entity.id ?? entity.name) : null);
-                      if (entity) {
-                        setSelectedRelationshipId(null);
-                        setRightPanelTab('inspector');
-                      }
-                    }}
-                    onSelectRelationship={(relationship: Relationship | null) => {
-                      setSelectedRelationshipId(relationship?.id ?? null);
-                      if (relationship) {
-                        setSelectedEntityId(null);
-                        setRightPanelTab('inspector');
-                      }
-                    }}
-                    onRelationshipChange={planHandlers.handleUpsertRelationship}
-                    onAttributeChange={planHandlers.handleAttributeChange}
-                    onOpenChecks={() => {
-                      setRightPanelTab('consistency');
-                      setMobileTab('inspector');
-                    }}
-                    currentPrompt={snapshot.originalIdea}
-                    consistencyIssues={consistencyIssues}
-                    relationshipProjection={relationshipProjection}
-                  />
-                )}
-
-                {worldView === 'mind-map' && (
-                  <MindMapWorkspaceV1
-                    project={activeProject}
-                    allowedEntityIds={
-                      readerProjection.isReaderScoped ? readerProjection.permittedEntityIds : undefined
-                    }
-                    readOnly={readerProjection.isReaderScoped}
-                    onSaveMindMapState={(next) => handleSaveCreativeData({ mindMapState: next })}
-                    onSelectEntity={(entity) => {
-                      setSelectedEntityId(entity.id ?? entity.name);
-                      setSelectedRelationshipId(null);
-                      setRightPanelTab('inspector');
-                      setMobileTab('inspector');
-                    }}
-                    onInspectStoryField={(field) => {
-                      setFocusedStoryBibleField({ field, seq: Date.now() });
-                      setRightPanelTab('story-bible');
-                      setMobileTab('inspector');
-                    }}
-                    onJumpToSection={navigateToSection}
-                    onSendNodeToStudio={(node) => {
-                      const session = createCreativeSession(activeProject, {
-                        title: `Mind Map Branch: ${node.label}`,
-                        mode: 'discover',
-                        scope: {
-                          kind: node.linkedEntityId ? 'entity' : 'project',
-                          entityIds: node.linkedEntityId ? [node.linkedEntityId] : [],
-                          sectionIds: [],
-                        },
-                        goal: `Develop narrative possibilities around "${node.label}"`,
-                      });
-                      const existing = activeProject.narrative?.creativeSessions ?? [];
-                      handleSaveCreativeData({ creativeSessions: [session, ...existing] });
-                      setActiveStudioSessionId(session.id);
-                      navigateWithFlush(() => setWorkspaceMode('studio'));
-                    }}
-                  />
-                )}
-
-                {worldView === 'causality' && (
-                  <CausalityWorkspaceV3
-                    project={activeProject}
-                    allowedSectionIds={
-                      readerProjection.isReaderScoped ? readerProjection.permittedSectionIds : undefined
-                    }
-                    readOnly={readerProjection.isReaderScoped}
-                    onSaveCausalEdges={(next) => handleSaveCreativeData({ causalEdges: next })}
-                    onJumpToSection={navigateToSection}
-                  />
-                )}
-
-                {worldView === 'timeline' && (
-                  <DualTrackTimelineV4
-                    project={activeProject}
-                    allowedSectionIds={
-                      readerProjection.isReaderScoped ? readerTimelineAllowedSectionIds : undefined
-                    }
-                    readOnly={readerProjection.isReaderScoped}
-                    onSaveChronology={(records, edges) =>
-                      handleSaveCreativeData({
-                        chronologyRecords: records,
-                        ...(edges ? { relativeTemporalEdges: edges } : {}),
-                      })
-                    }
-                    onJumpToSection={navigateToSection}
-                  />
-                )}
-
-                {worldView === 'epistemic' && (
-                  <EpistemicMatrixWorkspaceV5
-                    project={activeProject}
-                    readerCutoffOrder={readerProjection.state.readerCutoffOrder}
-                    readerCutoffCharOffset={readerProjection.state.readerCutoffCharOffset}
-                    allowedEntityIds={
-                      readerProjection.isReaderScoped ? readerProjection.permittedEntityIds : undefined
-                    }
-                    readOnly={readerProjection.isReaderScoped}
-                    onSaveEpistemicAssertions={(next) =>
-                      handleSaveCreativeData({ epistemicAssertions: next })
-                    }
-                    onJumpToSection={navigateToSection}
-                  />
-                )}
-
-                {worldView === 'threads' && (
-                  <ThreadsPromisesWorkspaceV6
-                    project={activeProject}
-                    allowedSectionIds={
-                      readerProjection.isReaderScoped ? readerProjection.permittedSectionIds : undefined
-                    }
-                    allowedEntityIds={
-                      readerProjection.isReaderScoped ? readerProjection.permittedEntityIds : undefined
-                    }
-                    readOnly={readerProjection.isReaderScoped}
-                    onSaveThreads={(next) => handleSaveCreativeData({ narrativeThreads: next })}
-                    onJumpToSection={navigateToSection}
-                  />
-                )}
-              </div>
-            </div>
+            <WorldCanvasHost
+              view={{
+                worldView,
+                activeProject,
+                snapshot,
+                isGraphLoading,
+                analysisError,
+                visibleSelectedEntity,
+                visibleSelectedRelationship,
+                consistencyIssues,
+                relationshipProjection,
+                readerProjection,
+                readerTimelineAllowedSectionIds,
+              }}
+              commands={{
+                onSelectEntityFromGraph: (entity) => {
+                  setSelectedEntityId(entity ? (entity.id ?? entity.name) : null);
+                  if (entity) {
+                    setSelectedRelationshipId(null);
+                    setRightPanelTab('inspector');
+                  }
+                },
+                onSelectRelationshipFromGraph: (relationship) => {
+                  setSelectedRelationshipId(relationship?.id ?? null);
+                  if (relationship) {
+                    setSelectedEntityId(null);
+                    setRightPanelTab('inspector');
+                  }
+                },
+                onRelationshipChange: planHandlers.handleUpsertRelationship,
+                onAttributeChange: planHandlers.handleAttributeChange,
+                onOpenChecks: () => {
+                  setRightPanelTab('consistency');
+                  setMobileTab('inspector');
+                },
+                onSelectEntityFromMindMap: (entity) => {
+                  setSelectedEntityId(entity.id ?? entity.name);
+                  setSelectedRelationshipId(null);
+                  setRightPanelTab('inspector');
+                  setMobileTab('inspector');
+                },
+                onInspectStoryField: (field) => {
+                  setFocusedStoryBibleField({ field, seq: Date.now() });
+                  setRightPanelTab('story-bible');
+                  setMobileTab('inspector');
+                },
+                onJumpToSection: navigateToSection,
+                onSendMindMapNodeToStudio: (node) => {
+                  const session = createCreativeSession(activeProject, {
+                    title: `Mind Map Branch: ${node.label}`,
+                    mode: 'discover',
+                    scope: {
+                      kind: node.linkedEntityId ? 'entity' : 'project',
+                      entityIds: node.linkedEntityId ? [node.linkedEntityId] : [],
+                      sectionIds: [],
+                    },
+                    goal: `Develop narrative possibilities around "${node.label}"`,
+                  });
+                  const existing = activeProject.narrative?.creativeSessions ?? [];
+                  handleSaveCreativeData({ creativeSessions: [session, ...existing] });
+                  setActiveStudioSessionId(session.id);
+                  navigateWithFlush(() => setWorkspaceMode('studio'));
+                },
+                onSaveCreativeData: handleSaveCreativeData,
+              }}
+            />
           }
           generatedOutput={
             readerProjection.isReaderScoped ? (
