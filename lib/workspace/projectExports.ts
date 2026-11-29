@@ -167,3 +167,66 @@ export function triggerRefinedPromptDownload(project: CreativeProject): void {
     'text/plain;charset=utf-8'
   );
 }
+
+export interface ProjectExportHandlers {
+  exportManuscript: () => void;
+  exportManuscriptText: () => void;
+  exportManuscriptDocx: () => void;
+  exportContent: (id: string) => void;
+  exportContentBundle: (ids: string[]) => Promise<void>;
+}
+
+export function createProjectExportHandlers(params: {
+  project: CreativeProject;
+  contentExports: readonly ContentExportEntry[];
+  onError: (message: string) => void;
+}): ProjectExportHandlers {
+  const { project, contentExports, onError } = params;
+
+  return {
+    exportManuscript: () => {
+      void triggerManuscriptMarkdownDownload(project).catch((cause) =>
+        onError(cause instanceof Error ? cause.message : 'Manuscript export failed.')
+      );
+    },
+    exportManuscriptText: () => {
+      void triggerManuscriptTextDownload(project).catch((cause) =>
+        onError(cause instanceof Error ? cause.message : 'Manuscript export failed.')
+      );
+    },
+    exportManuscriptDocx: () => {
+      void triggerManuscriptDocxDownload(project).catch((cause) =>
+        onError(cause instanceof Error ? cause.message : 'DOCX export failed.')
+      );
+    },
+    exportContent: (id: string) => {
+      const entry = contentExports.find((item) => item.id === id);
+      if (!entry) return;
+      void import('../narrative/recovery/contentExport')
+        .then(({ projectContentExport }) => {
+          const file = projectContentExport(project, entry.selection);
+          downloadTextFile(file.name, file.text, file.mediaType);
+        })
+        .catch((cause) => {
+          onError(
+            cause instanceof Error ? cause.message : 'Selected content could not be exported.'
+          );
+        });
+    },
+    exportContentBundle: async (ids: string[]) => {
+      try {
+        const selections = ids
+          .map((id) => contentExports.find((item) => item.id === id))
+          .filter((entry): entry is ContentExportEntry => Boolean(entry))
+          .map((entry) => entry.selection);
+        const { projectContentBundle } = await import('../narrative/recovery/bundleExporter');
+        const bundle = await projectContentBundle(project, selections);
+        downloadBinaryFile(bundle.name, bundle.bytes, 'application/zip');
+      } catch (cause) {
+        onError(
+          cause instanceof Error ? cause.message : 'Selected content bundle could not be exported.'
+        );
+      }
+    },
+  };
+}
