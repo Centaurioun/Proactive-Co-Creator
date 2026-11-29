@@ -406,7 +406,9 @@ export function guardActionUnderReaderScope(
     | 'alternative-project'
     | 'alternative-compare'
     | 'selective-transfer'
-    | 'advanced-creative-toolbelt',
+    | 'advanced-creative-toolbelt'
+    | 'project-overview'
+    | 'recovery-assistant',
   state: ReaderPerspectiveState
 ): { allowed: boolean; reason?: string } {
   if (state.mode !== 'reader') return { allowed: true };
@@ -444,6 +446,18 @@ export function guardActionUnderReaderScope(
     return {
       allowed: false,
       reason: 'Cross-manuscript Connection Discovery, Story Seeds, Foreshadowing, and Mystery tools inspect full canon. Exit Reader Mode to Author Mode to avoid spoiler-boundary mismatch.',
+    };
+  }
+  if (actionKind === 'project-overview') {
+    return {
+      allowed: false,
+      reason: 'Full Project Overview summarizes all chapters, locks, threads, and alternatives across the entire manuscript. Exit Reader Mode to Author Mode to inspect full project metrics.',
+    };
+  }
+  if (actionKind === 'recovery-assistant') {
+    return {
+      allowed: false,
+      reason: 'Recovery Assistant and full-project encrypted backups inspect and package complete manuscript revisions. Exit Reader Mode to Author Mode first.',
     };
   }
   return { allowed: true };

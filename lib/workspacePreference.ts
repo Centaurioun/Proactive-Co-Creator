@@ -38,6 +38,32 @@ export interface CompanionPaneState {
   widthPercent: number;
 }
 
+export type LaunchBehaviorPreference = 'resume-last' | 'open-library';
+
+export type LocalActivityEventType =
+  | 'durable-save'
+  | 'proposal-applied'
+  | 'backup-created'
+  | 'r2-snapshot-uploaded'
+  | 'r2-snapshot-verified'
+  | 'restore-copy'
+  | 'alternative-created'
+  | 'session-saved'
+  | 'sample-opened'
+  | 'import-completed';
+
+export interface LocalActivityRecord {
+  id: string;
+  timestamp: number;
+  projectId: string;
+  revision: number;
+  eventType: LocalActivityEventType;
+  /** Brief factual summary — must never contain raw manuscript prose or credentials. */
+  summary: string;
+  targetMode?: WorkspaceMode;
+  targetId?: string;
+}
+
 export interface WorkspaceResumeBreadcrumb {
   projectId: string;
   mode: WorkspaceMode;
@@ -45,7 +71,26 @@ export interface WorkspaceResumeBreadcrumb {
   sectionId?: string;
   entityId?: string;
   sessionId?: string;
+  developmentSessionId?: string;
+  sandboxId?: string;
+  pendingProposalId?: string;
+  analysisRunId?: string;
+  cursorOffset?: number;
+  selectionEnd?: number;
+  companionKind?: CompanionPaneKind;
+  companionTargetId?: string;
+  revision?: number;
   timestamp: number;
+}
+
+export interface ResumeTargetValidationResult {
+  valid: boolean;
+  staleReasons: string[];
+  resolvedMode: WorkspaceMode;
+  resolvedSectionId?: string;
+  resolvedEntityId?: string;
+  resolvedSessionId?: string;
+  resolvedSandboxId?: string;
 }
 
 export interface WorkspacePreferenceStorage {
@@ -58,6 +103,8 @@ export const WORKSPACE_DISCLOSURE_KEY = 'proactive_co_creator_workspace_disclosu
 export const WORKSPACE_COMPANION_KEY = 'proactive_co_creator_workspace_companion_v1';
 export const WORKSPACE_RESUME_KEY = 'proactive_co_creator_workspace_resume_v1';
 export const WORKSPACE_PRESETS_KEY = 'proactive_co_creator_workspace_presets_v1';
+export const WORKSPACE_LAUNCH_BEHAVIOR_KEY = 'proactive_co_creator_launch_behavior_v1';
+export const WORKSPACE_LOCAL_ACTIVITY_KEY = 'proactive_co_creator_local_activity_v1';
 export const GENERAL_CREATIVE_DNA_KEY = 'proactive_co_creator_general_creative_dna_v1';
 
 function browserPreferenceStorage(): WorkspacePreferenceStorage | null {
@@ -292,3 +339,160 @@ export function writeBrowserCustomWorkspacePresets(presets: WorkspacePresetRecor
     return false;
   }
 }
+
+export function readLaunchBehaviorPreference(
+  storage: WorkspacePreferenceStorage | null | undefined = browserPreferenceStorage()
+): LaunchBehaviorPreference {
+  if (!storage) return 'resume-last';
+  try {
+    const raw = storage.getItem(WORKSPACE_LAUNCH_BEHAVIOR_KEY);
+    return raw === 'open-library' ? 'open-library' : 'resume-last';
+  } catch {
+    return 'resume-last';
+  }
+}
+
+export function writeLaunchBehaviorPreference(
+  behavior: LaunchBehaviorPreference,
+  storage: WorkspacePreferenceStorage | null | undefined = browserPreferenceStorage()
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(WORKSPACE_LAUNCH_BEHAVIOR_KEY, behavior);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const MAX_LOCAL_ACTIVITY_RECORDS = 40;
+
+export function readProjectLocalActivity(
+  projectId: string,
+  storage: WorkspacePreferenceStorage | null | undefined = browserPreferenceStorage()
+): LocalActivityRecord[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(`${WORKSPACE_LOCAL_ACTIVITY_KEY}:${projectId}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (item): item is LocalActivityRecord =>
+          Boolean(
+            item &&
+              typeof item === 'object' &&
+              typeof item.id === 'string' &&
+              item.projectId === projectId &&
+              typeof item.timestamp === 'number' &&
+              typeof item.summary === 'string'
+          )
+      )
+      .slice(0, MAX_LOCAL_ACTIVITY_RECORDS);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Records a bounded non-secret, non-prose meaningful local activity milestone for a project.
+ */
+export function appendProjectLocalActivity(
+  record: Omit<LocalActivityRecord, 'id' | 'timestamp'> & { timestamp?: number },
+  storage: WorkspacePreferenceStorage | null | undefined = browserPreferenceStorage()
+): LocalActivityRecord[] {
+  const ts = typeof record.timestamp === 'number' ? record.timestamp : Date.now();
+  const sanitizedSummary = record.summary.replace(/[\r\n]+/g, ' ').trim().slice(0, 180);
+  const entry: LocalActivityRecord = {
+    ...record,
+    timestamp: ts,
+    id: `act_${ts}_${Math.random().toString(36).slice(2, 8)}`,
+    summary: sanitizedSummary,
+  };
+  const existing = readProjectLocalActivity(record.projectId, storage);
+  const next = [entry, ...existing].slice(0, MAX_LOCAL_ACTIVITY_RECORDS);
+  if (storage) {
+    try {
+      storage.setItem(`${WORKSPACE_LOCAL_ACTIVITY_KEY}:${record.projectId}`, JSON.stringify(next));
+    } catch {
+      // Ignore quota failures; activity log is auxiliary and never blocks durable saves
+    }
+  }
+  return next;
+}
+
+export interface ProjectResumeValidationSnapshot {
+  id: string;
+  sectionIds: ReadonlySet<string>;
+  entityIds: ReadonlySet<string>;
+  sessionIds: ReadonlySet<string>;
+  sandboxIds: ReadonlySet<string>;
+}
+
+/**
+ * Validates a persisted WorkspaceResumeBreadcrumb against the actual loaded project
+ * so stale/deleted targets or cross-project mismatches never crash or silently misroute.
+ */
+export function validateResumeBreadcrumbAgainstProject(
+  crumb: WorkspaceResumeBreadcrumb | null,
+  project: ProjectResumeValidationSnapshot
+): ResumeTargetValidationResult & { resolved: WorkspaceResumeBreadcrumb | null } {
+  if (!crumb) {
+    return {
+      valid: false,
+      staleReasons: ['No prior workspace position recorded.'],
+      resolvedMode: 'write',
+      resolved: null,
+    };
+  }
+  if (crumb.projectId !== project.id) {
+    return {
+      valid: false,
+      staleReasons: ['Saved resume breadcrumb belongs to a different project and was ignored.'],
+      resolvedMode: 'write',
+      resolved: null,
+    };
+  }
+  const staleReasons: string[] = [];
+  let resolvedSectionId = crumb.sectionId;
+  if (resolvedSectionId && !project.sectionIds.has(resolvedSectionId)) {
+    staleReasons.push('Previously open chapter or scene no longer exists.');
+    resolvedSectionId = undefined;
+  }
+  let resolvedEntityId = crumb.entityId;
+  if (resolvedEntityId && !project.entityIds.has(resolvedEntityId)) {
+    staleReasons.push('Previously selected story element was removed or renamed.');
+    resolvedEntityId = undefined;
+  }
+  let resolvedSessionId = crumb.sessionId;
+  if (resolvedSessionId && !project.sessionIds.has(resolvedSessionId)) {
+    staleReasons.push('Previously active Creative Studio session is no longer present.');
+    resolvedSessionId = undefined;
+  }
+  let resolvedSandboxId = crumb.sandboxId;
+  if (resolvedSandboxId && !project.sandboxIds.has(resolvedSandboxId)) {
+    staleReasons.push('Previously open Story Lab sandbox was archived or removed.');
+    resolvedSandboxId = undefined;
+  }
+  const resolvedMode = isPersistableWorkspaceMode(crumb.mode) ? crumb.mode : 'write';
+  const resolved: WorkspaceResumeBreadcrumb = {
+    ...crumb,
+    mode: resolvedMode,
+    sectionId: resolvedSectionId,
+    entityId: resolvedEntityId,
+    sessionId: resolvedSessionId,
+    sandboxId: resolvedSandboxId,
+  };
+  return {
+    valid: staleReasons.length === 0,
+    staleReasons,
+    resolvedMode,
+    resolvedSectionId,
+    resolvedEntityId,
+    resolvedSessionId,
+    resolvedSandboxId,
+    resolved,
+  };
+}
+

@@ -5,6 +5,14 @@
 
 import type { InFlightTicketsMap } from '../projectController';
 
+export type OperationActivityCategory =
+  | 'ai'
+  | 'backup'
+  | 'recovery'
+  | 'r2'
+  | 'import'
+  | 'index';
+
 export type OperationActivityPhase =
   | 'waiting'
   | 'running'
@@ -12,12 +20,16 @@ export type OperationActivityPhase =
   | 'completed'
   | 'partial'
   | 'cancelled'
+  | 'interrupted'
+  | 'uncertain'
   | 'failed';
 
 export interface OperationActivityRecord {
   id: string;
   label: string;
+  category?: OperationActivityCategory;
   projectId: string;
+  projectName?: string;
   revision: number;
   phase: OperationActivityPhase;
   startedAt: number;
@@ -26,6 +38,10 @@ export interface OperationActivityRecord {
   totalUnits?: number;
   unitLabel?: string;
   detail?: string;
+  estimatedTokens?: number;
+  reportedTokens?: number;
+  durableSaved?: boolean;
+  recoveryHint?: string;
   cancellable: boolean;
 }
 
@@ -52,10 +68,13 @@ export type OperationActivityAction =
   | {
       type: 'SETTLE';
       id: string;
-      phase: 'completed' | 'partial' | 'cancelled' | 'failed';
+      phase: 'completed' | 'partial' | 'cancelled' | 'interrupted' | 'uncertain' | 'failed';
       detail?: string;
       completedUnits?: number;
       totalUnits?: number;
+      durableSaved?: boolean;
+      recoveryHint?: string;
+      reportedTokens?: number;
       now: number;
     }
   | {
@@ -82,6 +101,8 @@ export function operationActivityReducer(
           item.phase === 'completed' ||
           item.phase === 'partial' ||
           item.phase === 'cancelled' ||
+          item.phase === 'interrupted' ||
+          item.phase === 'uncertain' ||
           item.phase === 'failed'
         ) {
           return item;
@@ -116,6 +137,9 @@ export function operationActivityReducer(
           detail: action.detail ?? item.detail,
           completedUnits: action.completedUnits ?? item.completedUnits,
           totalUnits: action.totalUnits ?? item.totalUnits,
+          durableSaved: action.durableSaved ?? item.durableSaved,
+          recoveryHint: action.recoveryHint ?? item.recoveryHint,
+          reportedTokens: action.reportedTokens ?? item.reportedTokens,
           cancellable: false,
           updatedAt: action.now,
         };
@@ -143,6 +167,12 @@ export function formatOperationProgress(
   }
   if (record.phase === 'cancelled') {
     return record.detail || 'Cancelled';
+  }
+  if (record.phase === 'interrupted') {
+    return record.detail || 'Interrupted across reload — not automatically replayed';
+  }
+  if (record.phase === 'uncertain') {
+    return record.detail || 'Uncertain remote state — reconcile before retrying';
   }
   if (record.phase === 'failed') {
     return record.detail || 'Failed';
@@ -178,6 +208,86 @@ export function filterOperationsForProject(
   return records.filter((item) => item.projectId === projectId);
 }
 
+export const OPERATION_CENTER_STORAGE_KEY = 'pcc-operation-center-history-v1';
+const MAX_PERSISTED_OPERATIONS = 30;
+
+/**
+ * Persists bounded non-secret operation summaries. Never stores secrets or raw prose.
+ */
+export function persistOperationCenterHistory(
+  records: readonly OperationActivityRecord[],
+  storage: Pick<Storage, 'setItem'> | null | undefined = typeof localStorage !== 'undefined' ? localStorage : null
+): void {
+  if (!storage) return;
+  try {
+    const trimmed = records.slice(0, MAX_PERSISTED_OPERATIONS).map((op) => ({
+      ...op,
+      detail: op.detail?.slice(0, 220),
+      recoveryHint: op.recoveryHint?.slice(0, 220),
+    }));
+    storage.setItem(OPERATION_CENTER_STORAGE_KEY, JSON.stringify(trimmed));
+  } catch {
+    // Non-fatal
+  }
+}
+
+/**
+ * Restores persisted operation summaries after reload.
+ * Any previously in-flight ('waiting' | 'running' | 'cancel-requested') operation is NEVER
+ * shown as active or auto-replayed — it is explicitly marked 'interrupted' (or 'uncertain' for R2).
+ */
+export function restoreOperationCenterHistoryOnLaunch(
+  storage: Pick<Storage, 'getItem'> | null | undefined = typeof localStorage !== 'undefined' ? localStorage : null,
+  nowMs = Date.now()
+): OperationActivityRecord[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(OPERATION_CENTER_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const out: OperationActivityRecord[] = [];
+    for (const item of parsed.slice(0, MAX_PERSISTED_OPERATIONS)) {
+      if (!item || typeof item !== 'object' || typeof item.id !== 'string' || typeof item.label !== 'string') {
+        continue;
+      }
+      const rec = item as OperationActivityRecord;
+      const wasActive =
+        rec.phase === 'waiting' || rec.phase === 'running' || rec.phase === 'cancel-requested';
+      if (wasActive) {
+        const isR2 = rec.category === 'r2';
+        out.push({
+          ...rec,
+          phase: isR2 ? 'uncertain' : 'interrupted',
+          cancellable: false,
+          updatedAt: nowMs,
+          detail: isR2
+            ? 'App reloaded while R2 operation was in flight — remote state is uncertain. Use Reconcile (HEAD) instead of blind retry.'
+            : 'App reloaded before operation settled — marked interrupted and NOT automatically replayed.',
+        });
+      } else {
+        out.push({ ...rec, cancellable: false });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Hides full-project/author-only operation entries while Reader Mode is active.
+ */
+export function filterOperationsForReaderScope(
+  records: readonly OperationActivityRecord[],
+  readerModeActive: boolean
+): OperationActivityRecord[] {
+  if (!readerModeActive) return [...records];
+  return records.filter(
+    (op) => op.category !== 'r2' && op.category !== 'backup' && op.category !== 'recovery'
+  );
+}
+
 const TICKET_ACTION_LABELS: Record<string, string> = {
   analyze: 'Analyzing story idea',
   clarify: 'Refreshing clarifications',
@@ -208,6 +318,7 @@ export function deriveTicketOperationActivities(
     results.push({
       id: key,
       label,
+      category: 'ai',
       projectId: ticket.projectId,
       revision: ticket.baseRevision ?? activeRevision,
       phase: isCancelRequested ? 'cancel-requested' : 'running',

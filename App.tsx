@@ -71,6 +71,9 @@ import {
 } from './lib/narrative/readerScope';
 import { manuscriptSections, manuscriptText } from './lib/narrative/manuscriptModel';
 import { parseProjectBackup, registryReport, safeFilename } from './lib/narrative/recovery';
+import { prepareFullFidelityRestoreCopy } from './lib/narrative/recovery/fullFidelityRecovery';
+import { createSaltLedgerSampleProject } from './lib/narrative/sample/saltLedgerSample';
+import type { OperationReportPayload } from './components/workspace/hub/EncryptedAndR2BackupSection';
 import {
   buildContentExportEntries,
   downloadBinaryFile,
@@ -84,11 +87,14 @@ import {
 } from './lib/workspace/projectExports';
 import { getSavePresentation } from './lib/workspace/savePresentation';
 import {
+  appendProjectLocalActivity,
   BUILTIN_WORKSPACE_PRESETS,
   readBrowserCompanionState,
   readBrowserDisclosurePreference,
   readBrowserResumeBreadcrumb,
   readBrowserWorkspacePreference,
+  readLaunchBehaviorPreference,
+  validateResumeBreadcrumbAgainstProject,
   writeBrowserCompanionState,
   writeBrowserDisclosurePreference,
   writeBrowserResumeBreadcrumb,
@@ -113,7 +119,13 @@ import {
   type DraftFlushResult,
 } from './lib/controller/navigationFlush';
 import { useProviderHubStatus } from './lib/controller/useProviderHubStatus';
-import { deriveTicketOperationActivities } from './lib/controller/useOperationActivity';
+import {
+  deriveTicketOperationActivities,
+  filterOperationsForReaderScope,
+  persistOperationCenterHistory,
+  restoreOperationCenterHistoryOnLaunch,
+  type OperationActivityRecord,
+} from './lib/controller/useOperationActivity';
 import { createSampleProject } from './lib/canonicalModel';
 import { evaluateProjectConsistency } from './lib/consistencyChecker';
 import {
@@ -205,9 +217,16 @@ function App() {
   const [focusedSectionId, setFocusedSectionId] = useState<string>();
   const [historyTarget, setHistoryTarget] = useState<{ id: string; sequence: number } | null>(null);
   const [resumedProposalReview, setResumedProposalReview] = useState<PendingProposalReview>();
-  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(readBrowserWorkspacePreference);
+  const [workspaceMode, setWorkspaceMode] = useState<WorkspaceMode>(() =>
+    readLaunchBehaviorPreference() === 'open-library'
+      ? 'projects'
+      : readBrowserWorkspacePreference()
+  );
   const lastStableWorkspaceModeRef = useRef<'write' | 'plan'>(
     workspaceMode === 'write' || workspaceMode === 'plan' ? workspaceMode : 'write'
+  );
+  const [recordedOperations, setRecordedOperations] = useState<OperationActivityRecord[]>(() =>
+    restoreOperationCenterHistoryOnLaunch()
   );
   const [disclosureMode, setDisclosureMode] = useState<WorkspaceDisclosureMode>(
     readBrowserDisclosurePreference
@@ -811,7 +830,48 @@ function App() {
   const isGenerating = isProjectActionLoading(inFlightTickets, activeProject.id, 'generate');
   const isPolishingPrompt = isProjectActionLoading(inFlightTickets, activeProject.id, 'polish');
 
-  const activeOperations = useMemo(
+  useEffect(() => {
+    persistOperationCenterHistory(recordedOperations);
+  }, [recordedOperations]);
+
+  const handleReportOperation = useCallback((op: OperationReportPayload) => {
+    const now = Date.now();
+    const current = activeProjectRef.current;
+    setRecordedOperations((prev) => {
+      const existing = prev.find((item) => item.id === op.id);
+      const nextRecord: OperationActivityRecord = {
+        id: op.id,
+        projectId: current.id,
+        revision: current.revision,
+        label: op.label,
+        category: op.category,
+        phase: op.phase,
+        detail: op.detail,
+        cancellable: false,
+        startedAt: existing?.startedAt ?? now,
+        updatedAt: now,
+        durableSaved: op.durableSaved ?? existing?.durableSaved,
+        recoveryHint: op.recoveryHint,
+      };
+      return [nextRecord, ...prev.filter((item) => item.id !== op.id)].slice(0, 30);
+    });
+  }, []);
+
+  const handleDismissOperation = useCallback((operationId: string) => {
+    setRecordedOperations((prev) => prev.filter((item) => item.id !== operationId));
+  }, []);
+
+  const handleRecordProjectActivity = useCallback((summary: string) => {
+    const current = activeProjectRef.current;
+    appendProjectLocalActivity({
+      projectId: current.id,
+      type: 'backup',
+      summary,
+      revision: current.revision,
+    });
+  }, []);
+
+  const ticketOperations = useMemo(
     () =>
       deriveTicketOperationActivities(
         inFlightTickets,
@@ -822,6 +882,31 @@ function App() {
         0
       ),
     [inFlightTickets, activeProject.id, activeProject.revision, cancelRequestedTicketKeys]
+  );
+
+  const activeOperations = useMemo(() => {
+    const projectRecorded = recordedOperations.filter(
+      (op) =>
+        op.projectId === activeProject.id &&
+        (op.phase === 'running' ||
+          op.phase === 'waiting' ||
+          op.phase === 'interrupted' ||
+          op.phase === 'uncertain' ||
+          op.phase === 'failed')
+    );
+    return filterOperationsForReaderScope(
+      [...ticketOperations, ...projectRecorded],
+      readerPerspectiveState.mode === 'reader'
+    );
+  }, [ticketOperations, recordedOperations, activeProject.id, readerPerspectiveState.mode]);
+
+  const allOperationHistory = useMemo(
+    () =>
+      filterOperationsForReaderScope(
+        [...ticketOperations, ...recordedOperations],
+        readerPerspectiveState.mode === 'reader'
+      ),
+    [ticketOperations, recordedOperations, readerPerspectiveState.mode]
   );
 
   const handleCancelActiveOperation = useCallback(
@@ -1222,6 +1307,103 @@ function App() {
     [canWriteWorkspace, flushProjectDurably, readerPerspectiveState]
   );
 
+  const handleExploreSaltLedgerSample = useCallback(async (): Promise<{
+    ok: boolean;
+    error?: string;
+    projectName?: string;
+  }> => {
+    if (!canWriteWorkspace()) {
+      return {
+        ok: false,
+        error: 'Workspace storage is not ready or is blocked. Wait before creating the sample project.',
+      };
+    }
+    const existingIds = new Set(savedProjectsRef.current.map((p) => p.id));
+    const sampleProject = await createSaltLedgerSampleProject(existingIds);
+    const saveResult = await flushProjectDurably(sampleProject, {
+      expectedBaseProject: null,
+    });
+    if (!saveResult.saved) {
+      return {
+        ok: false,
+        error: saveResult.error || 'Could not save optional sample project durably.',
+      };
+    }
+    const persisted = saveResult.storedProject ?? {
+      ...sampleProject,
+      persistedRevision: saveResult.persistedRevision ?? sampleProject.revision,
+    };
+    const nextSaved = [
+      persisted,
+      ...savedProjectsRef.current.filter((p) => p.id !== persisted.id),
+    ];
+    savedProjectsRef.current = nextSaved;
+    setSavedProjects(nextSaved);
+    const nextUndo = createUndoRedoState(persisted.snapshot, persisted.revisions, persisted.undoHistory);
+    selectProject(persisted, nextUndo);
+    setFocusedSectionId(manuscriptSections(persisted)[0]?.id);
+    setWorkspaceMode('write');
+    appendProjectLocalActivity({
+      projectId: persisted.id,
+      type: 'sample-opened',
+      summary: 'Opened optional sample story (The Salt Ledger / Tuz Defteri)',
+      revision: persisted.revision,
+    });
+    setStatusNotification(
+      `Opened optional sample project "${persisted.name}". Your existing projects were not modified.`
+    );
+    return { ok: true, projectName: persisted.name };
+  }, [canWriteWorkspace, flushProjectDurably, selectProject]);
+
+  const handleRestoreVerifiedProjectCopy = useCallback(
+    async (
+      sourceRestoredProject: CreativeProject,
+      label: string
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (!canWriteWorkspace()) {
+        return {
+          ok: false,
+          error: 'Workspace storage is not ready or is blocked. Wait before restoring.',
+        };
+      }
+      const remapped = prepareFullFidelityRestoreCopy(
+        sourceRestoredProject,
+        new Set(savedProjectsRef.current.map((p) => p.id))
+      );
+      const saveResult = await flushProjectDurably(remapped, {
+        expectedBaseProject: null,
+        selectProject: false,
+      });
+      if (!saveResult.saved) {
+        return {
+          ok: false,
+          error: saveResult.error || 'Could not persist restored project copy durably.',
+        };
+      }
+      const persisted = saveResult.storedProject ?? {
+        ...remapped,
+        persistedRevision: saveResult.persistedRevision ?? remapped.revision,
+      };
+      const nextSaved = [
+        persisted,
+        ...savedProjectsRef.current.filter((p) => p.id !== persisted.id),
+      ];
+      savedProjectsRef.current = nextSaved;
+      setSavedProjects(nextSaved);
+      appendProjectLocalActivity({
+        projectId: persisted.id,
+        type: 'restore',
+        summary: `Restored full-fidelity copy from ${label}`,
+        revision: persisted.revision,
+      });
+      setStatusNotification(
+        `Restored "${persisted.name}" as an independent copy without altering "${activeProjectRef.current.name}".`
+      );
+      return { ok: true };
+    },
+    [canWriteWorkspace, flushProjectDurably]
+  );
+
   const handleApplyWorkspacePreset = useCallback(
     (presetId: string) => {
       const preset = BUILTIN_WORKSPACE_PRESETS.find((p) => p.id === presetId);
@@ -1354,10 +1536,22 @@ function App() {
     [handleSaveCreativeData, navigateWithFlush]
   );
 
-  const resumeBreadcrumb = useMemo<WorkspaceResumeBreadcrumb | null>(
+  const rawResumeBreadcrumb = useMemo<WorkspaceResumeBreadcrumb | null>(
     () => readBrowserResumeBreadcrumb(activeProject.id),
     [activeProject.id]
   );
+  const resumeValidation = useMemo(
+    () =>
+      validateResumeBreadcrumbAgainstProject(rawResumeBreadcrumb, {
+        id: activeProject.id,
+        sectionIds: new Set(manuscriptSections(activeProject).map((s) => s.id)),
+        entityIds: new Set(activeProject.snapshot.entities.map((e) => e.id)),
+        sessionIds: new Set((activeProject.narrative?.creativeSessions ?? []).map((s) => s.id)),
+        sandboxIds: new Set((activeProject.narrative?.storyLabSandboxes ?? []).map((s) => s.id)),
+      }),
+    [rawResumeBreadcrumb, activeProject]
+  );
+  const resumeBreadcrumb = resumeValidation.resolved;
 
   useEffect(() => {
     if (workspaceMode === 'projects' || workspaceMode === 'import') return;
@@ -1500,6 +1694,7 @@ function App() {
         operations={activeOperations}
         activeRevision={activeProject.revision}
         onCancelOperation={handleCancelActiveOperation}
+        onDismissOperation={handleDismissOperation}
       />
 
       {/* M6 Workspace Navigation: Projects Anchor Left + 5 Intent Workspaces + Utility & Companion Triggers */}
@@ -1965,7 +2160,14 @@ function App() {
                   setWorkspaceMode('write');
                 });
               }}
+              onJumpToWorkspaceMode={(targetMode) =>
+                navigateWithFlush(() => setWorkspaceMode(targetMode))
+              }
               onCreateNewProject={handleCreateNewProject}
+              onExploreSaltLedgerSample={handleExploreSaltLedgerSample}
+              onRestoreVerifiedProjectCopy={handleRestoreVerifiedProjectCopy}
+              onReportOperation={handleReportOperation}
+              onRecordActivity={handleRecordProjectActivity}
               hydrationGate={hydrationGate}
               hasStorageAlert={Boolean(storageAlert && storageAlert.projectId === activeProject.id)}
               onExportJsonBackup={() =>
@@ -2937,7 +3139,11 @@ function App() {
           returnLabel="Close"
         >
           <Suspense fallback={<LazyViewFallback label="AI settings" />}>
-            <AiConnectionsPanel project={activeProject} />
+            <AiConnectionsPanel
+              project={activeProject}
+              operationHistory={allOperationHistory}
+              onDismissOperation={handleDismissOperation}
+            />
           </Suspense>
         </ChunkErrorBoundary>
       </AiSettingsModal>

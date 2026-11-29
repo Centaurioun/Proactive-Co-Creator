@@ -16,7 +16,14 @@ const __dirname = path.dirname(__filename);
 export function createApp(routerOptions: ApiRouterOptions = {}) {
   const app = express();
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '1mb' }));
+  const defaultJsonParser = express.json({ limit: '1mb' });
+  app.use((req, res, next) => {
+    if (req.path === '/api/backup/r2/upload') {
+      next();
+      return;
+    }
+    defaultJsonParser(req, res, next);
+  });
   app.use('/api', createApiRouter(undefined, routerOptions));
   return app;
 }

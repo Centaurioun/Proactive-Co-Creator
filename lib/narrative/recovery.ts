@@ -1,6 +1,10 @@
 import type { CreativeProject } from '../../shared/types.ts';
 import { migrateProjectPayload } from '../storageEngine.ts';
 import { recordProjectRevision } from '../historyEngine.ts';
+import {
+  inspectAndVerifyBackupPayload,
+  prepareFullFidelityRestoreCopy,
+} from './recovery/fullFidelityRecovery.ts';
 
 const prefix = 'pcc-narrative-backup:';
 
@@ -148,25 +152,12 @@ export async function deleteBackup(backup: ProjectBackup): Promise<void> {
 }
 
 export function prepareBackupCopy(project: CreativeProject): CreativeProject {
-  const id = crypto.randomUUID();
-  return {
-    ...project,
-    id,
-    name: `${project.name} (restored copy)`,
-    updatedAt: Date.now(),
-    persistedRevision: undefined,
-    artifacts: project.artifacts.map(artifact => ({ ...artifact, projectId: id })),
-  };
+  return prepareFullFidelityRestoreCopy(project);
 }
 
 export async function parseProjectBackup(rawJson: string): Promise<CreativeProject> {
-  const parsed = JSON.parse(rawJson) as unknown;
-  const project = parsed && typeof parsed === 'object' && 'format' in parsed
-    ? verifyBackup(parsed as ProjectBackup)
-    : Promise.resolve(migrateProjectPayload(parsed));
-  const verified = await project;
-  await verifyRetainedOriginalBytes(verified);
-  return verified;
+  const result = await inspectAndVerifyBackupPayload(rawJson);
+  return result.project;
 }
 
 export function prepareBackupReplacement(current: CreativeProject, backup: CreativeProject): CreativeProject {

@@ -45,6 +45,7 @@ const OperationActivityStrip: React.FC<OperationActivityStripProps> = ({
       role="status"
       aria-live="polite"
       aria-label="Active operations"
+      data-testid="operation-activity-strip"
       className="flex flex-wrap items-center gap-2 border-b border-pcc-line bg-pcc-canvas px-3 py-1.5 text-xs text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink sm:px-5"
     >
       {operations.map((op) => {
@@ -66,17 +67,35 @@ const OperationActivityStrip: React.FC<OperationActivityStripProps> = ({
               className={`h-2 w-2 rounded-full ${
                 op.phase === 'failed'
                   ? 'bg-red-500'
-                  : op.phase === 'partial' || op.phase === 'cancel-requested'
+                  : op.phase === 'partial' ||
+                      op.phase === 'cancel-requested' ||
+                      op.phase === 'interrupted' ||
+                      op.phase === 'uncertain'
                     ? 'bg-amber-500'
                     : op.phase === 'completed'
                       ? 'bg-emerald-600'
                       : 'bg-pcc-action'
               }`}
             />
+            {op.category && (
+              <span className="rounded bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide dark:bg-white/10">
+                {op.category}
+              </span>
+            )}
             <span className="font-semibold">{op.label}</span>
             <span className="text-pcc-muted dark:text-pcc-dark-muted">
               {progressLabel}
             </span>
+            {op.durableSaved && (
+              <span className="text-emerald-700 dark:text-emerald-300">
+                · Saved
+              </span>
+            )}
+            {op.recoveryHint && (
+              <span className="text-amber-800 dark:text-amber-300">
+                · {op.recoveryHint}
+              </span>
+            )}
             {staleRevision && (
               <span className="text-amber-700 dark:text-amber-300">
                 (started on r{op.revision})

@@ -35,6 +35,10 @@ import { ModelPreferencesSection } from './ModelPreferencesSection';
 import { OperationOverridesSection } from './OperationOverridesSection';
 import { EmbeddingsSearchSettingsTab } from './EmbeddingsSearchSettingsTab';
 import type { CreativeProject } from '../../shared/types';
+import {
+  formatOperationProgress,
+  type OperationActivityRecord,
+} from '../../lib/controller/useOperationActivity';
 
 const BASE = '/api/ai/provider-hub';
 const VALID_CONNECTION_IDS = new Set<AiConnectionId>(['gemini-managed', 'gemini-personal', 'chatgpt-plan', 'openai-api']);
@@ -81,9 +85,15 @@ function readLocalStoredPreferences(fallback: ProviderPreferences): ProviderPref
 
 export interface AiConnectionsPanelProps {
   project?: CreativeProject | null;
+  operationHistory?: readonly OperationActivityRecord[];
+  onDismissOperation?: (operationId: string) => void;
 }
 
-export default function AiConnectionsPanel({ project }: AiConnectionsPanelProps) {
+export default function AiConnectionsPanel({
+  project,
+  operationHistory = [],
+  onDismissOperation,
+}: AiConnectionsPanelProps) {
   const [activeTab, setActiveTab] = useState<AiSettingsTabId>('overview');
   const [status, setStatus] = useState<ProviderHubStatus | null>(null);
   const [loading, setLoading] = useState(true);
@@ -805,6 +815,50 @@ export default function AiConnectionsPanel({ project }: AiConnectionsPanelProps)
                   </div>
                 ))}
               </dl>
+            </div>
+
+            <div className="space-y-2 border-t border-gray-200 pt-3 dark:border-gray-700" data-testid="operation-center-history">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                Unified Operation Center History
+              </h4>
+              {operationHistory.length > 0 ? (
+                <ul className="space-y-1.5 text-xs">
+                  {operationHistory.slice(0, 10).map((op) => (
+                    <li
+                      key={op.id}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-gray-200 px-3 py-2 dark:border-gray-700"
+                    >
+                      <div className="min-w-0">
+                        <span className="mr-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase dark:bg-gray-800">
+                          {op.category ?? 'ai'}
+                        </span>
+                        <span className="font-medium text-gray-900 dark:text-gray-100">{op.label}</span>
+                        <span className="ml-2 text-gray-600 dark:text-gray-400">
+                          {formatOperationProgress(op)}
+                        </span>
+                        {op.recoveryHint && (
+                          <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-300">
+                            {op.recoveryHint}
+                          </p>
+                        )}
+                      </div>
+                      {onDismissOperation && (
+                        <button
+                          type="button"
+                          onClick={() => onDismissOperation(op.id)}
+                          className="text-[11px] text-gray-500 hover:underline dark:text-gray-400"
+                        >
+                          Dismiss
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-gray-600 dark:text-gray-400">
+                  No recent AI, indexing, backup, or R2 operations recorded in this browser session yet.
+                </p>
+              )}
             </div>
 
             <p className="text-xs leading-relaxed text-gray-600 dark:text-gray-300">

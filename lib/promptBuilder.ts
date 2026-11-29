@@ -359,8 +359,8 @@ function synthesizeRefinedPromptCore(
     sections.push(`Do NOT include (Explicit Exclusions): ${allExclusions.join(', ')}.`);
   }
 
-  if (snapshot.freeformNotes.trim()) {
-    sections.push(`Additional Author Notes:\n${snapshot.freeformNotes.trim()}`);
+  if ((snapshot.freeformNotes ?? '').trim()) {
+    sections.push(`Additional Author Notes:\n${(snapshot.freeformNotes ?? '').trim()}`);
   }
 
   return sections.join('\n\n');

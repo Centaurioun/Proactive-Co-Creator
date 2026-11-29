@@ -6,14 +6,20 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { CreativeProject } from '../../shared/types';
 import { listBackups, type ProjectBackup } from '../../lib/narrative/recovery';
+import { listBrowserBackupsWithDiagnostics } from '../../lib/narrative/recovery/fullFidelityRecovery';
 import type { ArchiveRestoreSequenceResult } from '../../lib/narrative/recovery/allProjectsArchive';
 import { runGuardedBackupOperation } from './hub/backupOperations';
 import { ProjectLibrarySection } from './hub/ProjectLibrarySection';
 import { ExportAndArchiveSection } from './hub/ExportAndArchiveSection';
 import { BrowserBackupsSection } from './hub/BrowserBackupsSection';
 import { RecoveryAssistantSection } from './hub/RecoveryAssistantSection';
+import {
+  EncryptedAndR2BackupSection,
+  type OperationReportPayload,
+} from './hub/EncryptedAndR2BackupSection';
 import type { HydrationWriteGate } from '../../lib/controller/projectListSync';
 import type { UnifiedProposal } from '../../shared/unifiedProposalTypes';
+import type { WorkspaceMode } from '../../lib/workspacePreference';
 import {
   DEFAULT_READER_PERSPECTIVE_STATE,
   type ReaderPerspectiveState,
@@ -27,6 +33,10 @@ interface Props {
   openExport: () => void;
   openImport: () => void;
   restore: (payload: string, replace?: boolean) => Promise<{ ok: boolean; error?: string }>;
+  onRestoreVerifiedProjectCopy?: (
+    restoredProject: CreativeProject,
+    label: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   restoreArchiveProjects?: (projects: CreativeProject[]) => Promise<ArchiveRestoreSequenceResult<CreativeProject>>;
   downloadBackup: (backup: ProjectBackup) => void;
   onExportManuscriptDocx?: () => void;
@@ -39,11 +49,15 @@ interface Props {
   onToggleAutoBackup?: (enabled: boolean) => void;
   onResumeWorkspace?: () => void;
   onOpenProject?: (projectId: string) => void;
+  onJumpToWorkspaceMode?: (mode: WorkspaceMode) => void;
   onCreateNewProject?: (
     name: string,
     initialPrompt: string,
     options?: { includeStarterExcerpt?: boolean }
   ) => Promise<boolean>;
+  onExploreSaltLedgerSample?: () => Promise<{ ok: boolean; error?: string; projectName?: string }>;
+  onReportOperation?: (op: OperationReportPayload) => void;
+  onRecordActivity?: (summary: string) => void;
   historyContent?: ReactNode;
   hydrationGate?: HydrationWriteGate;
   hasStorageAlert?: boolean;
@@ -74,6 +88,7 @@ export default function ProjectHub({
   openExport,
   openImport,
   restore,
+  onRestoreVerifiedProjectCopy,
   restoreArchiveProjects,
   downloadBackup,
   onExportManuscriptDocx,
@@ -86,7 +101,11 @@ export default function ProjectHub({
   onToggleAutoBackup,
   onResumeWorkspace,
   onOpenProject,
+  onJumpToWorkspaceMode,
   onCreateNewProject,
+  onExploreSaltLedgerSample,
+  onReportOperation,
+  onRecordActivity,
   historyContent,
   hydrationGate,
   hasStorageAlert,
@@ -99,6 +118,7 @@ export default function ProjectHub({
   onStageTransferProposalForTarget,
 }: Props) {
   const [backups, setBackups] = useState<ProjectBackup[]>([]);
+  const [corruptBackupCount, setCorruptBackupCount] = useState(0);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [retentionEnabled, setRetentionEnabled] = useState(false);
@@ -125,9 +145,12 @@ export default function ProjectHub({
   useEffect(() => {
     activeProjectIdRef.current = project.id;
     let cancelled = false;
-    void listBackups(project.id).then(
-      (records) => {
-        if (!cancelled && mountedRef.current) setBackups(records);
+    void listBrowserBackupsWithDiagnostics(project.id).then(
+      (diag) => {
+        if (!cancelled && mountedRef.current) {
+          setBackups(diag.verified as ProjectBackup[]);
+          setCorruptBackupCount(diag.corrupt.length);
+        }
       },
       () => {
         if (!cancelled && mountedRef.current) setMessage('Browser backups could not be read.');
@@ -196,11 +219,20 @@ export default function ProjectHub({
           <ProjectLibrarySection
             project={project}
             savedProjects={savedProjects}
+            backups={backups}
+            corruptBackupCount={corruptBackupCount}
+            hydrationGate={hydrationGate}
+            hasStorageAlert={hasStorageAlert}
+            readerPerspectiveState={readerPerspectiveState}
+            onExitReaderMode={onExitReaderMode}
             openProjects={openProjects}
             openImport={openImport}
             onResumeWorkspace={onResumeWorkspace}
             onOpenProject={onOpenProject}
+            onJumpToWorkspaceMode={onJumpToWorkspaceMode}
+            onOpenRecoveryTab={() => setActiveHubView('recovery')}
             onCreateNewProject={onCreateNewProject}
+            onExploreSaltLedgerSample={onExploreSaltLedgerSample}
           />
         )}
 
@@ -231,8 +263,20 @@ export default function ProjectHub({
               backupCount={backups.length}
               hydrationGate={hydrationGate}
               hasStorageAlert={hasStorageAlert}
+              readerPerspectiveState={readerPerspectiveState}
+              onExitReaderMode={onExitReaderMode}
               onExportJsonBackup={onExportJsonBackup}
               onOpenReviewSync={onOpenReviewSync}
+              onRestoreBackupPayload={restore}
+              onAfterBackupOrRestore={onRecordActivity}
+            />
+            <EncryptedAndR2BackupSection
+              project={project}
+              readerPerspectiveState={readerPerspectiveState}
+              onExitReaderMode={onExitReaderMode}
+              onRestoreVerifiedProjectCopy={onRestoreVerifiedProjectCopy}
+              onReportOperation={onReportOperation}
+              onRecordActivity={onRecordActivity}
             />
             <ExportAndArchiveSection
               projectId={project.id}
