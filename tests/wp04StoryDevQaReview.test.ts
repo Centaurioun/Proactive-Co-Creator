@@ -11,12 +11,15 @@ import {
 } from '../lib/narrative/manuscriptModel';
 import {
   buildLocalCraftGuidanceVersion,
+  buildCombinedWholeStoryPreview,
+  buildUnifiedProposalFromWholeStorySegments,
   buildUnifiedProposalFromDevelopmentVersion,
   createDevelopmentSession,
   createWholeStoryExpansionPlan,
   DEVELOPMENT_LENS_CATALOG,
   executeRemoteStoryDevelopment,
   resolveValidatedDevelopmentHunks,
+  updateWholeStoryExpansionSegment,
 } from '../lib/narrative/development/storyDevelopmentEngine';
 import {
   buildPermittedQaEvidencePacket,
@@ -214,6 +217,58 @@ test('C1 Story Development covers all 5 lens families / 18 subactions, plans bou
   });
   assert.ok(proposal);
   assert.equal(proposal.manuscriptHunks[0].operation, 'replace');
+});
+
+test('FQ01 Story Development preview has one typed contract and multi-section drafts cannot stage destructively', () => {
+  const project = makeProseProject();
+  const sections = manuscriptSections(project);
+  const emptyPreview = buildCombinedWholeStoryPreview([], []);
+  assert.equal(emptyPreview.combinedProse, '');
+  assert.equal(emptyPreview.draftedSegmentsCount, 0);
+  assert.equal(emptyPreview.totalSegmentsCount, 0);
+
+  const plan = createWholeStoryExpansionPlan(sections, 4000);
+  const editedPlan = updateWholeStoryExpansionSegment(plan, 0, {
+    title: 'Edited segment',
+    draftText: 'A new scene draft with several carefully chosen words.',
+  });
+  assert.equal(editedPlan[0].title, 'Edited segment');
+  assert.equal(editedPlan[0].actualWordCount, 9);
+  assert.equal(editedPlan[1].title, plan[1].title);
+
+  const preview = buildCombinedWholeStoryPreview(sections, editedPlan);
+  assert.equal(preview.draftedSegmentsCount, 1);
+  assert.equal(preview.totalSegmentsCount, 2);
+  assert.equal(preview.segmentPreviews[0].text, editedPlan[0].draftText);
+
+  const session = createDevelopmentSession(project, {
+    lensFamily: 'expand-continue',
+    subAction: 'expand-chapter',
+    scopeKind: 'whole-story',
+  });
+  const multiSectionDraft = {
+    ...session,
+    wholeStoryPlan: [{
+      ...editedPlan[0],
+      sectionIds: ['sec-1', 'sec-2'],
+    }],
+  };
+  assert.equal(
+    buildUnifiedProposalFromWholeStorySegments(project, multiSectionDraft),
+    null,
+    'a combined segment draft must not replace just its first manuscript section'
+  );
+
+  const singleSectionDraft = {
+    ...session,
+    wholeStoryPlan: [{ ...editedPlan[0], sectionIds: ['sec-1'] }],
+  };
+  const proposal = buildUnifiedProposalFromWholeStorySegments(project, singleSectionDraft);
+  assert.ok(proposal);
+  assert.equal(proposal.manuscriptHunks.length, 1);
+  assert.equal(proposal.manuscriptHunks[0].sectionId, 'sec-1');
+  assert.equal(proposal.manuscriptHunks[0].expectedText, sections[0].text);
+  assert.equal(proposal.manuscriptHunks[0].replacementText, editedPlan[0].draftText);
 });
 
 test('D-14 Story Development & Story Q&A fail closed on remote network/provider error without synthesizing mock success', async () => {

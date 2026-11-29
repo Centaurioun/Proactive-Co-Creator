@@ -440,8 +440,6 @@ export interface CombinedWholeStoryPreview {
   combinedProse: string;
   draftedSegmentsCount: number;
   totalSegmentsCount: number;
-  draftedSegmentCount: number;
-  totalSegmentCount: number;
   totalTargetWords: number;
   totalActualWords: number;
   segmentPreviews: Array<{
@@ -458,32 +456,13 @@ export interface CombinedWholeStoryPreview {
 
 /**
  * Builds a coherent combined preview across all segments in a Whole-Story / Multi-Chapter expansion plan (`K1`).
- * Accepts either:
- * - `(session: StoryDevelopmentSession, sections?: readonly ManuscriptSection[])`
- * - `(sections: readonly ManuscriptSection[], plan?: readonly WholeStoryExpansionSegmentPlan[])`
  */
 export function buildCombinedWholeStoryPreview(
-  sessionOrSections: StoryDevelopmentSession | readonly ManuscriptSection[],
-  planOrSections?: readonly WholeStoryExpansionSegmentPlan[] | readonly ManuscriptSection[]
+  sections: readonly ManuscriptSection[],
+  plan: readonly WholeStoryExpansionSegmentPlan[]
 ): CombinedWholeStoryPreview {
-  let sections: readonly ManuscriptSection[] = [];
-  let plan: readonly WholeStoryExpansionSegmentPlan[] = [];
-
-  if (Array.isArray(sessionOrSections)) {
-    sections = sessionOrSections;
-    if (Array.isArray(planOrSections)) {
-      plan = planOrSections as readonly WholeStoryExpansionSegmentPlan[];
-    }
-  } else if (sessionOrSections && typeof sessionOrSections === 'object') {
-    const session = sessionOrSections as StoryDevelopmentSession;
-    plan = Array.isArray(session.wholeStoryPlan) ? session.wholeStoryPlan : [];
-    if (Array.isArray(planOrSections)) {
-      sections = planOrSections as readonly ManuscriptSection[];
-    }
-  }
-
-  const safeSections = Array.isArray(sections) ? sections : [];
-  const safePlan = Array.isArray(plan) ? plan : [];
+  const safeSections: readonly ManuscriptSection[] = Array.isArray(sections) ? sections : [];
+  const safePlan: readonly WholeStoryExpansionSegmentPlan[] = Array.isArray(plan) ? plan : [];
   const sectionById = new Map(safeSections.map((s) => [s.id, s]));
   let totalTargetWords = 0;
   let totalActualWords = 0;
@@ -493,7 +472,7 @@ export function buildCombinedWholeStoryPreview(
     const isDrafted = Boolean(seg.draftText.trim());
     if (isDrafted) draftedSegmentsCount += 1;
     const fallbackOriginal = seg.sectionIds
-      .map((id) => sectionById.get(id)?.text ?? '')
+      .map((id: string) => sectionById.get(id)?.text ?? '')
       .filter(Boolean)
       .join('\n\n');
     const text = isDrafted ? seg.draftText.trim() : fallbackOriginal;
@@ -523,8 +502,6 @@ export function buildCombinedWholeStoryPreview(
     combinedProse,
     draftedSegmentsCount,
     totalSegmentsCount: safePlan.length,
-    draftedSegmentCount: draftedSegmentsCount,
-    totalSegmentCount: safePlan.length,
     totalTargetWords,
     totalActualWords,
     segmentPreviews,
@@ -550,9 +527,13 @@ export function buildUnifiedProposalFromWholeStorySegments(
   );
   if (targetSegments.length === 0) return null;
 
+  // A segment draft is one undivided prose block. Until the author can review
+  // an exact per-section split, never apply that block to only its first section.
+  if (targetSegments.some((segment) => segment.sectionIds.length !== 1)) return null;
+
   const manuscriptHunks: UnifiedManuscriptHunk[] = [];
   for (const seg of targetSegments) {
-    const primarySectionId = seg.sectionIds[0] ?? sections[0]?.id;
+    const primarySectionId = seg.sectionIds[0];
     const sec = primarySectionId ? sectionById.get(primarySectionId) : undefined;
     if (!sec) continue;
 
@@ -1379,7 +1360,7 @@ export async function executeRemoteStoryDevelopment(params: {
   transitionContextInspectorReportStage(
     sentReport,
     'completed',
-    response.usage?.inputTokens
+    response.usage?.providerInputTokens ?? response.usage?.actualPromptTokens
   );
 
   // Scope validation uses the active segment or batch sections

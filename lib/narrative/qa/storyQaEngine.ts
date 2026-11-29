@@ -432,7 +432,7 @@ export async function executeRemoteStoryQa(params: {
   transitionContextInspectorReportStage(
     sentReport,
     'completed',
-    response.usage?.inputTokens
+    response.usage?.providerInputTokens ?? response.usage?.actualPromptTokens
   );
   const verifiedClaims = validateQaResponseClaims(response, packet);
 
