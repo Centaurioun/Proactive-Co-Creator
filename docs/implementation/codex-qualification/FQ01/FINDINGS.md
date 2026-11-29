@@ -85,6 +85,21 @@
 - **Affected file:** `components/workspace/StoryDevelopmentWorkspace.tsx`
 - **Status:** Recovery is manual: the author reviews the current manuscript, creates a fresh development session and manually carries over/copies prose for revalidation. No automatic transfer or rebase is implemented. Exact revalidation and per-section target mapping remain deferred.
 
+## Architect-deferred requirements
+
+The Project Architect's final review accepted FQ01 and recorded these requirements for future coordinated assignments. They are not additional R2 defects or permission to start overlapping implementation:
+
+- **SD-D01 / FQ02:** Verify that every supported canonical mutation advances the revision used by proposal freshness; elevate the residual same-revision drift concern if that invariant fails.
+- **SD-D02 / FQ03:** Bind each draft target to its source version and digest using existing anchor/version contracts.
+- **SD-D03 / FQ03:** Define safe compatibility for legacy sessions missing required provenance.
+- **SD-D04 / FQ03:** Provide explicit author-controlled revalidation/rebase while retaining drafts; no silent refresh.
+- **SD-D05 / FQ03:** Map multi-section draft prose to exact per-section targets and hunks.
+- **SD-D06 / FQ03:** Keep persisted scope, generated expansion plan, actual source context and staged targets consistent.
+- **SD-D07 / FQ03:** Investigate Rebuild Plan and preserve authored prose unless the author explicitly discards it.
+- **SD-D08 / FQ03:** Verify browser UI save/reload, stale recovery and revalidation.
+
+The architect also observed that switching to whole-story mode can leave a prior narrower `sectionIds` selection while constructing a broader expansion plan; R2 correctly rejects targets outside persisted scope. Review this as part of SD-D06. Release approval remains not granted.
+
 ## Recorded limitation
 
 Story Lab view initialization was documented from `StoryLabWorkspace`: saved active sandboxes are selected; a project with none gets local form defaults; mount does not call the persistence callback; clicking `Create Sandbox` creates and saves the first sandbox. The prior manual smoke's “default local session created on open” note cannot distinguish an existing sample sandbox from a new write and is not treated as a verified mount-time mutation.

@@ -3,7 +3,8 @@
 **Assignment:** `PCC-CODEX-FQ01`, with Architect-authorized continuations `PCC-CODEX-FQ01-R1` and `PCC-CODEX-FQ01-R2`
 **Baseline:** `d96a80b571746a0116ba7ac6c07a1c67ffd8ffe6`
 **Branch:** `codex/fq01-baseline-stabilization`
-**Code commit:** `15527cf`
+**R1 code commit:** `15527cf`
+**R2 code commit:** `3d296e1729ce09732c298ad5a3e0b65fb4dbeb3d`
 **Runtime matrix:** Node 22.13.0, 22.23.5, 24.22.3, and 26.12.1
 **Updated:** 2026-11-29
 
@@ -15,7 +16,7 @@ FQ01-R1 closed the baseline typecheck errors, restored the nine browser smoke sc
 
 FQ01-R2 rejects stale or foreign Story Development sessions before E3 proposal construction and fails closed for ambiguous, duplicate, missing, or out-of-scope aggregate targets. Draft text remains editable and is retained when staging is blocked. The UI explains the block and the author can manually copy prose into a fresh session for review; it does not automatically transfer or revalidate the old draft. The available section digest covers only the first scoped section, and older sessions may have no digest; the independent reviewer accepted these as documented limitations relying on the project revision contract. Same-revision changes outside that digest and persisted target reassignment within a broad scope lack per-target provenance and remain follow-up work tracked for FQ02/FQ03. The reviewer accepted R2 with these limitations and authorized a local commit. Current-host verification passes: 673/673 tests, typecheck, lint, build, and all nine credential-free browser smoke scenarios. The R1 runtime matrix remains historical evidence at 672 tests per runtime; the matrix was not repeated for this bounded change.
 
-This is local engineering and source-review evidence for an isolated branch. It does not imply remote publication, merge, deployment, or release approval.
+The Project Architect accepted FQ01, including R1 and R2, for its bounded local engineering scope after inspecting the R2 source diff and qualification records. This is not release qualification or owner release approval. No remote publication, merge, deployment, or release approval occurred.
 
 ## Changes
 
@@ -67,7 +68,7 @@ During repeated development smoke attempts, the shared local server briefly retu
 - **FQ01-R2-01 — Stale saved sessions could receive a fresh proposal base:** corrected by requiring project identity, base revision and available source digest compatibility before staging; saved drafts are retained and the UI explains revalidation.
 - **FQ01-R2-02 — Aggregate staging could omit unresolved or duplicate targets:** corrected to fail closed on missing, duplicate or out-of-scope section targets and duplicate, invalid or unresolved segment identities.
 - **FQ01-R2-03 — Multi-section expansion staging remains incomplete:** safe containment remains in place; exact per-section mapping is deferred FQ03 functionality.
-- **FQ01-R2-04 — Per-target source provenance is incomplete:** the session digest covers only its first scoped section and can be absent in legacy saved sessions. The project base revision blocks ordinary intervening canonical edits; same-revision edits outside the anchor and persisted target reassignment within a broad scope are not independently detected. The Project Architect reviewed these cases and accepted them as documented limitations, tracked for FQ02/FQ03. No staging-time source revision or draft is silently refreshed.
+- **FQ01-R2-04 — Per-target source provenance is incomplete:** the session digest covers only its first scoped section and can be absent in legacy saved sessions. The project base revision blocks ordinary intervening canonical edits; same-revision edits outside the anchor and persisted target reassignment within a broad scope are not independently detected. The Project Architect accepted these as documented limitations: canonical revision integrity is follow-up SD-D01/FQ02; exact per-target source binding is SD-D02/FQ03; legacy-session policy is SD-D03/FQ03. No staging-time source revision or draft is silently refreshed.
 ## Limitations and next work
 
 The prior supplied patch inventory was 20 paths: 15 non-documentation paths and five documentation paths. The exact R2 inventory is recorded in `CHECKPOINT.md`.
@@ -79,6 +80,23 @@ The prior supplied patch inventory was 20 paths: 15 non-documentation paths and 
 5. npm 11's install-script allow-list notice appeared during clean installs under Node 24 and Node 26; the checks and build passed with those installs. No approval was granted to alter npm's script policy.
 6. Existing bundle-size warnings remain; bundle decomposition was not part of R1 or R2.
 7. Story Development recovery from a stale saved draft is manual: the author can read, edit, and copy its prose, but must create a fresh session and manually revalidate/carry the prose. Automatic draft transfer/rebase is not implemented. Exact target provenance and per-section mapping are follow-up FQ02/FQ03 work.
+
+## Architect-deferred Story Development register
+
+These are requirements recorded at final FQ01 acceptance, not additional R2 defects or implementation authorization:
+
+| ID | Deferred requirement | Follow-up |
+|---|---|---|
+| SD-D01 | Verify canonical revision advancement across supported mutation paths. If supported manuscript edits can avoid advancing the relevant revision, elevate the freshness limitation to a safety defect. | FQ02 |
+| SD-D02 | Bind each drafted target to exact source digest and version, reusing existing source-anchor/version contracts where possible. | FQ03 |
+| SD-D03 | Define conservative compatibility for legacy sessions without sufficient provenance. | FQ03 |
+| SD-D04 | Implement explicit author-controlled draft revalidation/rebasing; preserve drafts and avoid silent refresh. | FQ03 |
+| SD-D05 | Implement exact per-section prose mapping and staging for multi-section expansion. | FQ03 |
+| SD-D06 | Keep persisted session scope, generated plan, actual source context, and staged targets consistent. | FQ03 |
+| SD-D07 | Investigate Rebuild Plan behavior and prevent discarding authored drafts without explicit intent. | FQ03 |
+| SD-D08 | Exercise Story Development save, reload, stale-session recovery, and revalidation in browser UI. | FQ03 |
+
+These deferred requirements do not authorize overlapping FQ02 implementation before a coordinated engineering assignment. The separate PCC-APP-01 assignment remains outside this report and follows its existing isolated-worktree and integration rules.
 
 The initial FQ01 CodeScene register remains a qualified set of historical leads, not a replacement for source evidence. No live provider operation, credential handling, paid external operation, push, merge, deployment, or release approval occurred.
 
