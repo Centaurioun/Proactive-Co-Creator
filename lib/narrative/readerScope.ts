@@ -462,3 +462,227 @@ export function guardActionUnderReaderScope(
   }
   return { allowed: true };
 }
+
+/**
+ * Builds an allowlisted Reader-scoped CreativeProject view (`D-18`).
+ * Never leaves unscoped `narrative` arrays or spoiler `storyBible` fields exposed when Reader Mode
+ * or Story-World-Time filtering is active.
+ */
+export function buildReaderScopedProjectView(
+  project: CreativeProject,
+  projection: ReaderScopedProjection
+): CreativeProject {
+  if (!projection.isReaderScoped && !projection.isWorldTimeFiltered) {
+    return project;
+  }
+
+  const permittedSectionIds = projection.permittedSectionIds;
+  const permittedEntityIds = projection.permittedEntityIds;
+  const cutoffOrder = projection.state.readerCutoffOrder ?? projection.permittedSections.length;
+  const cutoffChar = projection.state.readerCutoffCharOffset;
+  const cutoffSectionId =
+    projection.permittedSections[projection.permittedSections.length - 1]?.id ?? null;
+
+  const scopedStoryBible: StoryBible = { ...project.snapshot.storyBible };
+  for (const key of Object.keys(scopedStoryBible) as Array<keyof StoryBible>) {
+    const field = scopedStoryBible[key];
+    if (!field) continue;
+    if (!(key in projection.permittedStoryBible)) {
+      scopedStoryBible[key] = {
+        ...field,
+        value: '',
+      };
+    }
+  }
+
+  const permittedSceneEntities = project.snapshot.entities.filter(
+    (e) => e.category === 'scene' && e.id && permittedSectionIds.has(e.id)
+  );
+
+  const scopedSessions = filterCreativeSessionsForReaderScope(
+    project.narrative?.creativeSessions ?? [],
+    projection
+  );
+  const permittedSessionIds = new Set(scopedSessions.map((s) => s.id));
+
+  const narrative = project.narrative;
+  if (!narrative) {
+    return {
+      ...project,
+      snapshot: {
+        ...project.snapshot,
+        storyBible: scopedStoryBible,
+        entities: [...projection.permittedEntities, ...permittedSceneEntities],
+        relationships: projection.permittedRelationships,
+      },
+    };
+  }
+
+  const permittedSectionById = new Map(
+    projection.permittedSections.map((sec) => [sec.id, sec])
+  );
+
+  const scopedSectionVersions = narrative.sectionVersions
+    .filter((sv) => permittedSectionById.has(sv.section.id))
+    .map((sv) => ({
+      ...sv,
+      section: permittedSectionById.get(sv.section.id)!,
+    }));
+  const permittedSectionVersionIds = new Set(scopedSectionVersions.map((sv) => sv.id));
+
+  const scopedVersions = narrative.versions.map((ver) => ({
+    ...ver,
+    sectionVersionIds: ver.sectionVersionIds.filter((id) =>
+      permittedSectionVersionIds.has(id)
+    ),
+  }));
+
+  const scopedIdeas = (narrative.creativeIdeas ?? []).filter((idea) => {
+    if (!permittedSessionIds.has(idea.sessionId)) {
+      return false;
+    }
+    return idea.versions.every((ver) => {
+      if (
+        ver.patchBlueprint?.targetSectionId &&
+        !permittedSectionIds.has(ver.patchBlueprint.targetSectionId)
+      ) {
+        return false;
+      }
+      return ver.sourceRefs.every((ref) => {
+        if (ref.sourceKind === 'manuscript-section') {
+          return permittedSectionIds.has(ref.sourceId);
+        }
+        if (ref.sourceKind === 'entity') {
+          return permittedEntityIds.has(ref.sourceId);
+        }
+        return true;
+      });
+    });
+  });
+
+  const scopedMarginNotes = (narrative.readingMarginNotes ?? []).filter((note) => {
+    if (!permittedSectionIds.has(note.sectionId)) return false;
+    if (
+      projection.isReaderScoped &&
+      cutoffChar !== null &&
+      cutoffSectionId &&
+      note.sectionId === cutoffSectionId &&
+      note.endOffset > cutoffChar
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const scopedChronology = (narrative.chronologyRecords ?? []).filter((rec) =>
+    permittedSectionIds.has(rec.sectionId)
+  );
+
+  const scopedEpistemic = (narrative.epistemicAssertions ?? []).filter((assertion) => {
+    if (assertion.sectionId && !permittedSectionIds.has(assertion.sectionId)) {
+      return false;
+    }
+    if (
+      assertion.asOfPresentationOrder !== undefined &&
+      assertion.asOfPresentationOrder > cutoffOrder
+    ) {
+      return false;
+    }
+    if (!permittedEntityIds.has(assertion.holderId)) {
+      return false;
+    }
+    return true;
+  });
+
+  const scopedThreads = (narrative.narrativeThreads ?? [])
+    .map((thread) => {
+      const setupAnchors = (thread.setupAnchors ?? []).filter((a) =>
+        permittedSectionIds.has(a.sectionId)
+      );
+      const reminderAnchors = (thread.reminderAnchors ?? []).filter((a) =>
+        permittedSectionIds.has(a.sectionId)
+      );
+      const payoffAnchors = (thread.payoffAnchors ?? []).filter((a) =>
+        permittedSectionIds.has(a.sectionId)
+      );
+      if (setupAnchors.length === 0 && reminderAnchors.length === 0 && payoffAnchors.length === 0) {
+        return null;
+      }
+      const hadPayoff = (thread.payoffAnchors ?? []).length > 0;
+      const status =
+        hadPayoff &&
+        payoffAnchors.length === 0 &&
+        (thread.status === 'paid-off' || thread.status === 'resolved')
+          ? ('open' as const)
+          : thread.status;
+      return {
+        ...thread,
+        status,
+        setupAnchors,
+        reminderAnchors,
+        payoffAnchors,
+      };
+    })
+    .filter((t): t is NonNullable<typeof t> => t !== null);
+
+  const scopedClaims = (narrative.claims ?? []).filter((claim) => {
+    const anchors = claim.anchors ?? [];
+    if (anchors.length === 0) return false;
+    return anchors.every((a) => !a.sourceId || permittedSectionIds.has(a.sourceId));
+  });
+
+  const scopedIssues = (narrative.issues ?? []).filter((issue) => {
+    const anchors = issue.anchors ?? [];
+    if (anchors.length === 0) return false;
+    return anchors.every((a) => !a.sourceId || permittedSectionIds.has(a.sourceId));
+  });
+
+  const scopedQaHistory = filterQaHistoryForReaderScope(
+    narrative.qaHistory ?? [],
+    projection.state,
+    project.revision
+  );
+
+  const scopedDevelopmentSessions = (narrative.developmentSessions ?? []).filter((ds) => {
+    const hasScopedTarget =
+      ds.sectionIds.length > 0 || Boolean(ds.chapterId) || Boolean(ds.entityId);
+    if (!hasScopedTarget || ds.scopeKind === 'whole-story') {
+      return false;
+    }
+    const sectionsOk = ds.sectionIds.every((id) => permittedSectionIds.has(id));
+    const chapterOk = !ds.chapterId || permittedSectionIds.has(ds.chapterId);
+    const entityOk = !ds.entityId || permittedEntityIds.has(ds.entityId);
+    return sectionsOk && chapterOk && entityOk;
+  });
+
+  const scopedPinnedElements = (narrative.pinnedElements ?? []).filter(
+    (pin) => permittedSectionIds.has(pin.targetId) || permittedEntityIds.has(pin.targetId)
+  );
+
+  return {
+    ...project,
+    snapshot: {
+      ...project.snapshot,
+      storyBible: scopedStoryBible,
+      entities: [...projection.permittedEntities, ...permittedSceneEntities],
+      relationships: projection.permittedRelationships,
+    },
+    narrative: {
+      ...narrative,
+      versions: scopedVersions,
+      sectionVersions: scopedSectionVersions,
+      claims: scopedClaims,
+      issues: scopedIssues,
+      creativeSessions: scopedSessions,
+      creativeIdeas: scopedIdeas,
+      readingMarginNotes: scopedMarginNotes,
+      chronologyRecords: scopedChronology,
+      epistemicAssertions: scopedEpistemic,
+      narrativeThreads: scopedThreads,
+      qaHistory: scopedQaHistory,
+      developmentSessions: scopedDevelopmentSessions,
+      pinnedElements: scopedPinnedElements,
+      storyLabSandboxes: [],
+    },
+  };
+}

@@ -428,9 +428,21 @@ export function prepareFullFidelityRestoreCopy(
         ...note,
         projectId: remapPid(note.projectId),
       })),
-      unifiedProposals: remappedNarrative.unifiedProposals?.map((prop) => ({
-        ...prop,
-        projectId: remapPid(prop.projectId),
+      unifiedProposals: remappedNarrative.unifiedProposals?.map((prop) => {
+        const expectedDigest = computeProjectBaseSnapshotDigest(cloned);
+        const isDigestMatched = prop.baseSnapshotDigest === expectedDigest;
+        const nextStatus =
+          (prop.status === 'draft' || prop.status === 'ready') && !isDigestMatched
+            ? 'stale'
+            : prop.status;
+        return {
+          ...prop,
+          projectId: remapPid(prop.projectId),
+          status: nextStatus,
+        };
+      }),
+      appliedProposalReceipts: remappedNarrative.appliedProposalReceipts?.map((receipt) => ({
+        ...receipt,
       })),
       analysisRuns: remappedNarrative.analysisRuns?.map((run) => ({
         ...run,

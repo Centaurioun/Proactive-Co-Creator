@@ -132,17 +132,19 @@ export function deleteIdbProject(factory: IDBFactory, projectId: string): Promis
     }
     if (stores.includes(NARRATIVE_VECTOR_STORE)) {
       const vecStore = tx.objectStore(NARRATIVE_VECTOR_STORE);
-      const cursorReq = vecStore.openCursor();
-      cursorReq.onsuccess = () => {
-        const cursor = cursorReq.result;
-        if (cursor) {
-          const val = cursor.value as { projectId?: string; id?: string };
-          if (val?.projectId === projectId || (typeof val?.id === 'string' && val.id.startsWith(`${projectId}::`))) {
-            cursor.delete();
+      if (typeof vecStore.openCursor === 'function') {
+        const cursorReq = vecStore.openCursor();
+        cursorReq.onsuccess = () => {
+          const cursor = cursorReq.result;
+          if (cursor) {
+            const val = cursor.value as { projectId?: string; id?: string };
+            if (val?.projectId === projectId || (typeof val?.id === 'string' && val.id.startsWith(`${projectId}::`))) {
+              cursor.delete();
+            }
+            cursor.continue();
           }
-          cursor.continue();
-        }
-      };
+        };
+      }
     }
     request.onerror = () => fail(request.error, 'Could not delete the IndexedDB project.');
     tx.onerror = tx.onabort = () => fail(tx.error, 'IndexedDB delete transaction failed.');

@@ -311,16 +311,22 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
               <button
                 type="button"
                 data-testid={`inspect-issue-citation-${issue.id}-${index}`}
-                onClick={() =>
+                onClick={() => {
+                  const isImmutableSource = (project.narrative?.sources ?? []).some(
+                    (s) => s.id === anchor.sourceId
+                  );
                   onInspectCitation({
-                    sourceId: anchor.sourceId,
-                    sectionId: anchor.sourceId,
-                    excerpt: anchor.excerpt,
+                    id: `issue-anchor-${issue.id}-${index}`,
+                    label: issue.title,
+                    sourceKind: isImmutableSource ? 'immutable-source' : 'manuscript',
+                    targetId: anchor.sourceId,
+                    anchoredRevision: issue.detectedAtRevision,
                     startOffset: anchor.start,
                     endOffset: anchor.end,
-                    claimLabel: issue.title,
-                  })
-                }
+                    archivedQuote: anchor.excerpt,
+                    expectedDigest: anchor.digest,
+                  });
+                }}
                 className="font-semibold text-pcc-inference-ink underline hover:opacity-80 dark:text-pcc-dark-inference-ink"
               >
                 Inspect Citation Diff

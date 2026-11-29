@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, type Request, type Response } from 'express';
 import {
   cloudflareCredentialsInputSchema,
   embeddingBatchRequestSchema,
@@ -6,8 +6,8 @@ import {
   embeddingTestRequestSchema,
   geminiEmbeddingConfigInputSchema,
   lmStudioConfigInputSchema,
-} from '../../shared/embeddingSchema';
-import { defaultEmbeddingHubRuntime, EmbeddingHubRuntime } from './embeddingRuntime';
+} from '../../shared/embeddingSchema.ts';
+import { defaultEmbeddingHubRuntime, EmbeddingHubRuntime } from './embeddingRuntime.ts';
 
 export function createEmbeddingRouter(runtime: EmbeddingHubRuntime = defaultEmbeddingHubRuntime): Router {
   const router = Router();

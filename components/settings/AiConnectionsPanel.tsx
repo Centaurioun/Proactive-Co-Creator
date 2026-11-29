@@ -315,18 +315,43 @@ export default function AiConnectionsPanel({
     setError('');
     setMessage('');
     try {
-      await requestJson(params.path, { method: 'POST', body: JSON.stringify({ apiKey: params.keyValue }) });
+      const atomicResult = await requestJson<{
+        acceptedForThisSession: boolean;
+        verified: boolean;
+        state: string;
+        models: AiModelDescriptor[];
+        error?: { message?: string };
+      }>('/connections/save-and-verify', {
+        method: 'POST',
+        body: JSON.stringify({
+          connectionId: params.connectionId,
+          apiKey: params.keyValue,
+        }),
+      });
       invalidateAiProviderRequests();
       params.clearInput();
       await refresh(false);
-      const models = await refreshModels(params.connectionId);
-      if (catalogPhasesRef.current[params.connectionId] === 'fresh') {
+      if (atomicResult.verified) {
+        const currentStatus = statusRef.current;
+        if (currentStatus) {
+          publishStatus({
+            ...currentStatus,
+            connections: currentStatus.connections.map((item) =>
+              item.id === params.connectionId
+                ? { ...item, models: atomicResult.models, state: 'connected' }
+                : item
+            ),
+          });
+        }
+        updateCatalogPhases((current) => ({ ...current, [params.connectionId]: 'fresh' }));
+        window.dispatchEvent(new Event('pcc:ai-preferences-changed'));
         setMessage(
-          `${params.label} saved for this session and verified via metadata-only catalog lookup (${models.length} model${models.length === 1 ? '' : 's'} listed; no inference call was made).`
+          `${params.label} saved for this session and verified via metadata-only catalog lookup (${atomicResult.models.length} model${atomicResult.models.length === 1 ? '' : 's'} listed; no inference call was made).`
         );
       } else {
+        updateCatalogPhases((current) => ({ ...current, [params.connectionId]: 'failed' }));
         setMessage(
-          `${params.label} saved for this session, but the metadata catalog lookup failed. Check the key or retry Refresh model catalog.`
+          `${params.label} saved for this session, but the metadata catalog lookup failed${atomicResult.error?.message ? ` (${atomicResult.error.message})` : ''}. Check the key or retry Refresh model catalog.`
         );
       }
     } catch (cause) {

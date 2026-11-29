@@ -75,6 +75,7 @@ interface AdvancedCreativeToolbeltProps {
   }) => void;
   onStageProposalForReview: (proposal: UnifiedProposal) => void;
   onOpenStoryLabWithPremise?: (premise: string) => void;
+  onJumpToSection?: (sectionId: string) => void;
 }
 
 const LINK_CATEGORIES: Array<{ id: ConnectionLinkCategory; label: string }> = [

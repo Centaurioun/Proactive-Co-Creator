@@ -84,7 +84,8 @@ test('EmbeddingHubRuntime enforces Off-by-default, per-project external consent,
   const vecLm = [0, 1, 0, 0, 0, 0, 0, 0];
   const vecGm = [0, 0, 1, 0, 0, 0, 0, 0];
 
-  const mockFetch = async (url: string): Promise<Response> => {
+  const mockFetch = async (input: string | URL): Promise<Response> => {
+    const url = String(input);
     fetchCalls += 1;
     if (url.includes('api.cloudflare.com')) {
       if (shouldCloudflareFail) {
@@ -138,7 +139,7 @@ test('EmbeddingHubRuntime enforces Off-by-default, per-project external consent,
   const offResult = await runtime.embedBatch({
     projectId: 'proj-1',
     projectRevision: 1,
-    taskType: 'document',
+    taskType: 'passage',
     taskInstruction: 'narrative-passage',
     items: [{ id: 'c1', chunkDigest: 'd1', text: 'Sample text' }],
   });
@@ -178,7 +179,7 @@ test('EmbeddingHubRuntime enforces Off-by-default, per-project external consent,
   const noConsentBatch = await runtime.embedBatch({
     projectId: 'proj-1',
     projectRevision: 1,
-    taskType: 'document',
+    taskType: 'passage',
     taskInstruction: 'narrative-passage',
     items: [{ id: 'c1', chunkDigest: 'd1', text: 'Local only text' }],
   });
@@ -201,7 +202,7 @@ test('EmbeddingHubRuntime enforces Off-by-default, per-project external consent,
   const priorityBatch = await runtime.embedBatch({
     projectId: 'proj-1',
     projectRevision: 1,
-    taskType: 'document',
+    taskType: 'passage',
     taskInstruction: 'narrative-passage',
     items: [{ id: 'c1', chunkDigest: 'd1', text: 'Cloudflare priority text' }],
   });
@@ -214,7 +215,7 @@ test('EmbeddingHubRuntime enforces Off-by-default, per-project external consent,
   const failedPriorityBatch = await runtime.embedBatch({
     projectId: 'proj-1',
     projectRevision: 1,
-    taskType: 'document',
+    taskType: 'passage',
     taskInstruction: 'narrative-passage',
     items: [{ id: 'c1', chunkDigest: 'd1', text: 'Should fail without silent fallback' }],
   });
@@ -229,7 +230,7 @@ test('EmbeddingHubRuntime enforces Off-by-default, per-project external consent,
   const allBatch = await runtime.embedBatch({
     projectId: 'proj-1',
     projectRevision: 1,
-    taskType: 'document',
+    taskType: 'passage',
     taskInstruction: 'narrative-passage',
     items: [{ id: 'c1', chunkDigest: 'd1', text: 'Multi-provider text' }],
   });

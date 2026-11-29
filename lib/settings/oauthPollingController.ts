@@ -19,6 +19,20 @@ export interface ChatGptOAuthState {
   error?: string;
 }
 
+export interface OAuthCoordinationMessage {
+  senderId: string;
+  phase: ChatGptOAuthPhase;
+  message: string;
+  error?: string;
+}
+
+export interface OAuthCoordinationBus {
+  publish: (msg: OAuthCoordinationMessage) => void;
+  subscribe: (listener: (msg: OAuthCoordinationMessage) => void) => () => void;
+}
+
+export const OAUTH_COORDINATION_CHANNEL_NAME = 'pcc:chatgpt-oauth-coordination';
+
 export interface OAuthPollingControllerDeps {
   fetchStatus: () => Promise<ProviderHubStatus>;
   refreshChatGptCatalog: () => Promise<{ ok: boolean; modelCount?: number; error?: string }>;
@@ -29,6 +43,7 @@ export interface OAuthPollingControllerDeps {
   now?: () => number;
   setIntervalFn?: (fn: () => void, ms: number) => ReturnType<typeof setInterval>;
   clearIntervalFn?: (handle: ReturnType<typeof setInterval>) => void;
+  coordinationBus?: OAuthCoordinationBus;
 }
 
 export interface OAuthPollingController {
@@ -47,6 +62,7 @@ export function createChatGptOAuthPollingController(
   const now = deps.now ?? (() => Date.now());
   const setIntervalFn = deps.setIntervalFn ?? ((fn, ms) => globalThis.setInterval(fn, ms));
   const clearIntervalFn = deps.clearIntervalFn ?? ((handle) => globalThis.clearInterval(handle));
+  const senderId = `oauth-tab-${Math.random().toString(36).slice(2, 10)}`;
 
   let epoch = 0;
   let startedAt = 0;
@@ -54,6 +70,23 @@ export function createChatGptOAuthPollingController(
   let checkInFlight = false;
   let disposed = false;
   let state: ChatGptOAuthState = { phase: 'idle', message: '' };
+  let activeBroadcastChannel: BroadcastChannel | null = null;
+  let unsubscribeBus: (() => void) | null = null;
+
+  const closeCoordination = () => {
+    if (unsubscribeBus) {
+      unsubscribeBus();
+      unsubscribeBus = null;
+    }
+    if (activeBroadcastChannel) {
+      try {
+        activeBroadcastChannel.close();
+      } catch {
+        // ignore close errors
+      }
+      activeBroadcastChannel = null;
+    }
+  };
 
   const stopTimer = () => {
     if (timer !== null) {
@@ -62,10 +95,86 @@ export function createChatGptOAuthPollingController(
     }
   };
 
-  const publish = (next: ChatGptOAuthState) => {
+  const broadcastPhase = (next: ChatGptOAuthState) => {
+    const msg: OAuthCoordinationMessage = {
+      senderId,
+      phase: next.phase,
+      message: next.message,
+      ...(next.error ? { error: next.error } : {}),
+    };
+    if (deps.coordinationBus) {
+      deps.coordinationBus.publish(msg);
+      return;
+    }
+    if (activeBroadcastChannel) {
+      try {
+        activeBroadcastChannel.postMessage(msg);
+      } catch {
+        // ignore broadcast errors
+      }
+    }
+  };
+
+  const publish = (next: ChatGptOAuthState, broadcast = false) => {
     if (disposed) return;
     state = next;
     deps.onStateChange(next);
+    if (broadcast) {
+      broadcastPhase(next);
+    }
+  };
+
+  const handleSiblingMessage = (msg: OAuthCoordinationMessage) => {
+    if (disposed || msg.senderId === senderId) return;
+    if (state.phase !== 'waiting-authorization' && state.phase !== 'loading-models') {
+      return;
+    }
+    if (msg.phase === 'loading-models') {
+      // A sibling tab claimed the single catalog refresh; stop redundant status polling in this tab.
+      stopTimer();
+      epoch += 1;
+      checkInFlight = false;
+      publish({ phase: 'loading-models', message: msg.message }, false);
+    } else if (
+      msg.phase === 'ready' ||
+      msg.phase === 'catalog-unavailable' ||
+      msg.phase === 'idle'
+    ) {
+      stopTimer();
+      epoch += 1;
+      checkInFlight = false;
+      publish(
+        {
+          phase: msg.phase,
+          message: msg.message,
+          ...(msg.error ? { error: msg.error } : {}),
+        },
+        false
+      );
+      closeCoordination();
+    }
+  };
+
+  const openCoordination = () => {
+    closeCoordination();
+    if (deps.coordinationBus) {
+      unsubscribeBus = deps.coordinationBus.subscribe(handleSiblingMessage);
+      return;
+    }
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        const ch = new BroadcastChannel(OAUTH_COORDINATION_CHANNEL_NAME);
+        (ch as unknown as { unref?: () => void }).unref?.();
+        ch.onmessage = (ev: MessageEvent<OAuthCoordinationMessage>) => {
+          if (ev?.data && typeof ev.data === 'object') {
+            handleSiblingMessage(ev.data);
+          }
+        };
+        activeBroadcastChannel = ch;
+      } catch {
+        activeBroadcastChannel = null;
+      }
+    }
   };
 
   const triggerCheck = async (): Promise<void> => {
@@ -81,6 +190,7 @@ export function createChatGptOAuthPollingController(
         message:
           'Still waiting for authorization. Finish signing in within the opened tab, then click Check status.',
       });
+      closeCoordination();
       return;
     }
 
@@ -99,37 +209,48 @@ export function createChatGptOAuthPollingController(
             message:
               'Still waiting for authorization. Finish signing in within the opened tab, then click Check status.',
           });
+          closeCoordination();
         }
         return;
       }
 
       // Server verified connected: stop polling and perform exactly ONE targeted catalog refresh.
       stopTimer();
-      publish({
-        phase: 'loading-models',
-        message: 'ChatGPT connected. Loading your account’s available models…',
-      });
+      publish(
+        {
+          phase: 'loading-models',
+          message: 'ChatGPT connected. Loading your account’s available models…',
+        },
+        true
+      );
 
       const catalogResult = await deps.refreshChatGptCatalog();
       if (disposed || activeEpoch !== epoch) return;
 
       if (catalogResult.ok) {
         const count = catalogResult.modelCount ?? 0;
-        publish({
-          phase: 'ready',
-          message:
-            count > 0
-              ? `ChatGPT connected and ready (${count} verified model${count === 1 ? '' : 's'} loaded).`
-              : 'ChatGPT connected and ready. No eligible text models were listed for this account.',
-        });
+        publish(
+          {
+            phase: 'ready',
+            message:
+              count > 0
+                ? `ChatGPT connected and ready (${count} verified model${count === 1 ? '' : 's'} loaded).`
+                : 'ChatGPT connected and ready. No eligible text models were listed for this account.',
+          },
+          true
+        );
       } else {
-        publish({
-          phase: 'catalog-unavailable',
-          message:
-            'ChatGPT is connected, but the model catalog could not be loaded. Use Retry Catalog below.',
-          error: catalogResult.error,
-        });
+        publish(
+          {
+            phase: 'catalog-unavailable',
+            message:
+              'ChatGPT is connected, but the model catalog could not be loaded. Use Retry Catalog below.',
+            error: catalogResult.error,
+          },
+          true
+        );
       }
+      closeCoordination();
     } catch {
       // Transient status poll error while waiting: keep bounded polling until deadline.
       if (!disposed && activeEpoch === epoch && now() - startedAt >= maxDurationMs) {
@@ -139,6 +260,7 @@ export function createChatGptOAuthPollingController(
           message:
             'Still waiting for authorization. Check the local server connection and click Check status.',
         });
+        closeCoordination();
       }
     } finally {
       checkInFlight = false;
@@ -148,6 +270,7 @@ export function createChatGptOAuthPollingController(
   const start = () => {
     if (disposed) return;
     stopTimer();
+    openCoordination();
     epoch += 1;
     startedAt = now();
     checkInFlight = false;
@@ -165,12 +288,14 @@ export function createChatGptOAuthPollingController(
     stopTimer();
     epoch += 1;
     checkInFlight = false;
-    publish({ phase: 'idle', message: '' });
+    publish({ phase: 'idle', message: '' }, true);
+    closeCoordination();
   };
 
   const dispose = () => {
     disposed = true;
     stopTimer();
+    closeCoordination();
     epoch += 1;
     checkInFlight = false;
   };

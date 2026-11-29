@@ -240,7 +240,8 @@ describe('WP01 M5: Seamless ChatGPT OAuth controller & provider status pill', ()
     assert.match(panelSource, /Operation Overrides/);
     assert.match(panelSource, /Embeddings & Search/);
     assert.match(panelSource, /Usage & Limits/);
-    assert.match(panelSource, /Not yet implemented — scheduled for WP02/);
+    assert.match(panelSource, /EmbeddingsSearchSettingsTab/);
+    assert.doesNotMatch(panelSource, /Not yet implemented — scheduled for WP02/);
 
     const routesSource = fs.readFileSync(
       path.join(process.cwd(), 'server/providerHubRoutes.ts'),

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { EntityCategory } from './types';
+import { EntityCategory } from './types.ts';
 
 export const CREATIVE_LOCK_SCOPES = ['project', 'session'] as const;
 export type CreativeLockScope = (typeof CREATIVE_LOCK_SCOPES)[number];

@@ -157,7 +157,7 @@ export function operationActivityReducer(
  */
 export function formatOperationProgress(
   record: OperationActivityRecord,
-  nowMs: number
+  nowMs: number = Date.now()
 ): string {
   const elapsedSec = Math.max(0, Math.floor((nowMs - record.startedAt) / 1000));
   const elapsedText = `${elapsedSec}s elapsed`;

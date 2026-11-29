@@ -36,12 +36,9 @@ import { manuscriptSections } from '../lib/narrative/manuscriptModel.ts';
 function createMemoryStorage(): WorkspacePreferenceStorage {
   const map = new Map<string, string>();
   return {
-    getItem: (k) => map.get(k) ?? null,
-    setItem: (k, v) => {
+    getItem: (k: string) => map.get(k) ?? null,
+    setItem: (k: string, v: string) => {
       map.set(k, v);
-    },
-    removeItem: (k) => {
-      map.delete(k);
     },
   };
 }
@@ -121,10 +118,16 @@ test('E1: Library filter, sort, UI state derivation, and D-18 Reader Mode gates 
       alternativeLineage: {
         parentProjectId: base.id,
         parentProjectName: base.name,
-        parentRevision: base.revision,
-        createdFrom: 'blank-branch' as const,
+        parentBaseRevision: base.revision,
+        parentBaseDigest: 'digest_alt_1',
+        appliedPatchSummary: 'Branched test alternative',
+        copyPolicy: 'full-independent-clone' as const,
+        excludedCollections: [],
         idempotencyKey: 'alt_test_1',
-        branchedAt: new Date().toISOString(),
+        variantLockPolicyNote: 'Copied canonical project locks independently.',
+        entityIdMap: {},
+        sectionIdMap: {},
+        createdAt: new Date().toISOString(),
       },
     },
   };
@@ -201,7 +204,7 @@ test('E2: Launch preference, bounded non-prose local activity, and stale resume 
     appendProjectLocalActivity(
       {
         projectId: 'proj_a',
-        type: 'save',
+        eventType: 'durable-save',
         summary: `Saved revision #${i}`,
         revision: i,
       },

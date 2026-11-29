@@ -1,4 +1,4 @@
-import type { ApprovalStatus, EntityCategory, EpistemicKind } from './types';
+import type { ApprovalStatus, EntityCategory, EpistemicKind } from './types.ts';
 
 export const NARRATIVE_MEMORY_INDEX_VERSION = 1;
 export const NARRATIVE_CHUNKER_VERSION = 'pcc-chunker-v1';

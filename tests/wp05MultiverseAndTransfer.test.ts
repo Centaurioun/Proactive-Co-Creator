@@ -37,7 +37,7 @@ import {
 import type { CreativeProject } from '../shared/types.ts';
 
 function buildCompleteOriginProject(): CreativeProject {
-  const base = createSampleProject('Origin Harbor');
+  const base = { ...createSampleProject(), name: 'Origin Harbor' };
   const sec1 = {
     id: 'sec_orig_1',
     kind: 'scene' as const,
@@ -84,8 +84,18 @@ function buildCompleteOriginProject(): CreativeProject {
       ...seeded.snapshot,
       storyBible: {
         ...seeded.snapshot.storyBible,
-        setting: { value: 'Stormy coastal harbor with an ancient lighthouse vault.', confirmed: true },
-        tone: { value: 'Atmospheric suspense', confirmed: true },
+        setting: {
+          value: 'Stormy coastal harbor with an ancient lighthouse vault.',
+          status: 'confirmed',
+          provenance: 'user-edit',
+          updatedAt: Date.now(),
+        },
+        tone: {
+          value: 'Atmospheric suspense',
+          status: 'confirmed',
+          provenance: 'user-edit',
+          updatedAt: Date.now(),
+        },
       },
       entities: [
         {
@@ -529,7 +539,7 @@ describe('WP05 D6: Story Multiverse Lineage (Deleted-Parent Resilient), Local Co
     assert.ok(!manuscriptSections(reverted.project)[0].text.includes('Captain Mira arrived'));
 
     // 2. Unrelated projects with same entity name MUST flag 'ambiguous-name-only' and refuse silent auto-merge!
-    const unrelatedTarget = createSampleProject('Unrelated Novel');
+    const unrelatedTarget = { ...createSampleProject(), name: 'Unrelated Novel' };
     unrelatedTarget.snapshot.entities = [
       {
         id: 'ent_unrelated_elena',

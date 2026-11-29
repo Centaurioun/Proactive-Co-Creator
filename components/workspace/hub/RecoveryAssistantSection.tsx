@@ -338,9 +338,9 @@ export function RecoveryAssistantSection({
           {corruptRecords.length > 0 && (
             <ul className="list-disc space-y-1 pl-4">
               {corruptRecords.map((rec) => (
-                <li key={rec.id}>
-                  <code>{rec.id}</code> — {rec.reason}
-                  {typeof rec.rawByteEstimate === 'number' ? ` (~${rec.rawByteEstimate} bytes)` : ''}
+                <li key={rec.storageKey}>
+                  <code>{rec.id ?? rec.storageKey}</code> — {rec.reason}
+                  {typeof rec.rawBytes === 'number' ? ` (~${rec.rawBytes} bytes)` : ''}
                 </li>
               ))}
             </ul>

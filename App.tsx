@@ -64,9 +64,9 @@ import {
   type CitationAnchorInput,
 } from './lib/narrative/context/citationAnchorResolver';
 import {
+  buildReaderScopedProjectView,
   buildReaderScopedProjection,
   DEFAULT_READER_PERSPECTIVE_STATE,
-  filterCreativeSessionsForReaderScope,
   type ReaderPerspectiveState,
 } from './lib/narrative/readerScope';
 import { manuscriptSections, manuscriptText } from './lib/narrative/manuscriptModel';
@@ -797,27 +797,10 @@ function App() {
       ),
     [snapshot, readerProjection]
   );
-  const studioScopedProject = useMemo<CreativeProject>(() => {
-    if (!readerProjection.isReaderScoped) return activeProject;
-    const scopedSessions = filterCreativeSessionsForReaderScope(
-      activeProject.narrative?.creativeSessions ?? [],
-      readerProjection
-    );
-    return {
-      ...activeProject,
-      snapshot: {
-        ...activeProject.snapshot,
-        entities: readerProjection.permittedEntities,
-        relationships: readerProjection.permittedRelationships,
-      },
-      narrative: activeProject.narrative
-        ? {
-            ...activeProject.narrative,
-            creativeSessions: scopedSessions,
-          }
-        : undefined,
-    };
-  }, [activeProject, readerProjection]);
+  const studioScopedProject = useMemo<CreativeProject>(
+    () => buildReaderScopedProjectView(activeProject, readerProjection),
+    [activeProject, readerProjection]
+  );
   const resetReaderBoundary = useCallback(() => {
     setReaderPerspectiveState(DEFAULT_READER_PERSPECTIVE_STATE);
   }, []);
@@ -877,7 +860,7 @@ function App() {
     const current = activeProjectRef.current;
     appendProjectLocalActivity({
       projectId: current.id,
-      type: 'backup',
+      eventType: 'backup-created',
       summary,
       revision: current.revision,
     });
@@ -1273,7 +1256,7 @@ function App() {
         existingProjects: savedProjectsRef.current,
         readerState: readerPerspectiveState,
       });
-      if (!cloned.ok || !cloned.project) {
+      if (!cloned.ok) {
         return { ok: false, error: cloned.error || 'Could not clone Alternative Project.' };
       }
       if (cloned.idempotentHit) {
@@ -1357,7 +1340,7 @@ function App() {
     setWorkspaceMode('write');
     appendProjectLocalActivity({
       projectId: persisted.id,
-      type: 'sample-opened',
+      eventType: 'sample-opened',
       summary: 'Opened optional sample story (The Salt Ledger / Tuz Defteri)',
       revision: persisted.revision,
     });
@@ -1404,7 +1387,7 @@ function App() {
       setSavedProjects(nextSaved);
       appendProjectLocalActivity({
         projectId: persisted.id,
-        type: 'restore',
+        eventType: 'restore-copy',
         summary: `Restored full-fidelity copy from ${label}`,
         revision: persisted.revision,
       });
@@ -1445,7 +1428,7 @@ function App() {
             {
               ...pin,
               id: `pin-${pin.kind}-${pin.targetId.slice(0, 12)}-${Date.now().toString(36)}`,
-              pinnedAt: Date.now(),
+              pinnedAt: new Date().toISOString(),
             },
             ...existing,
           ].slice(0, 12);
@@ -1557,7 +1540,11 @@ function App() {
       validateResumeBreadcrumbAgainstProject(rawResumeBreadcrumb, {
         id: activeProject.id,
         sectionIds: new Set(manuscriptSections(activeProject).map((s) => s.id)),
-        entityIds: new Set(activeProject.snapshot.entities.map((e) => e.id)),
+        entityIds: new Set(
+          activeProject.snapshot.entities
+            .map((e) => e.id)
+            .filter((id): id is string => Boolean(id))
+        ),
         sessionIds: new Set((activeProject.narrative?.creativeSessions ?? []).map((s) => s.id)),
         sandboxIds: new Set((activeProject.narrative?.storyLabSandboxes ?? []).map((s) => s.id)),
       }),
@@ -3082,11 +3069,15 @@ function App() {
                         <div className="grid grid-cols-2 gap-1.5 text-[11px]">
                           <div className="pcc-canon-surface rounded-lg p-2">
                             <div className="text-pcc-muted dark:text-pcc-dark-muted">Changed Sections</div>
-                            <div className="font-bold pcc-tabular">{diff.summary.changedSections}</div>
+                            <div className="font-bold pcc-tabular">
+                              {diff.summaryCounts.modifiedSections +
+                                diff.summaryCounts.addedSections +
+                                diff.summaryCounts.removedSections}
+                            </div>
                           </div>
                           <div className="pcc-canon-surface rounded-lg p-2">
                             <div className="text-pcc-muted dark:text-pcc-dark-muted">Changed Entities</div>
-                            <div className="font-bold pcc-tabular">{diff.summary.changedEntities}</div>
+                            <div className="font-bold pcc-tabular">{diff.summaryCounts.changedEntities}</div>
                           </div>
                         </div>
                         <button

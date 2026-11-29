@@ -67,39 +67,46 @@ function createRichTestProject(id = 'wp02-test-proj'): CreativeProject {
     {
       id: 'ent-ihsan',
       name: 'İhsan',
-      type: 'character',
       category: 'character',
+      presence_in_prompt: true,
+      description: 'Baş Arşivci',
+      alternatives: null,
       aliases: ['Baş Arşivci İhsan'],
       status: 'confirmed',
-      provenance: 'user',
+      provenance: 'user-edit',
       attributes: [
         {
           name: 'Unvan',
-          value: [{ name: 'Harita Muhafızı', confidence: 'High' }],
+          presence_in_prompt: true,
+          value: [{ name: 'Harita Muhafızı' }],
           confirmedValue: 'Harita Muhafızı',
           status: 'confirmed',
-          provenance: 'user',
+          provenance: 'user-edit',
         },
       ],
     },
     {
       id: 'ent-isik',
       name: 'Işık',
-      type: 'character',
       category: 'character',
+      presence_in_prompt: true,
+      description: 'Gezgin',
+      alternatives: null,
       aliases: ['Gezgin Işık'],
       status: 'confirmed',
-      provenance: 'user',
+      provenance: 'user-edit',
       attributes: [],
     },
     {
       id: 'ent-demir',
       name: 'Kaptan Demir',
-      type: 'character',
       category: 'character',
+      presence_in_prompt: true,
+      description: 'Kaptan',
+      alternatives: null,
       aliases: ['Demir'],
       status: 'confirmed',
-      provenance: 'user',
+      provenance: 'user-edit',
       attributes: [],
     },
   ];
@@ -113,7 +120,7 @@ function createRichTestProject(id = 'wp02-test-proj'): CreativeProject {
       targetId: 'ent-isik',
       label: 'mentors in cartography',
       status: 'confirmed',
-      provenance: 'user',
+      provenance: 'user-edit',
     },
     {
       id: 'rel-2',
@@ -123,7 +130,7 @@ function createRichTestProject(id = 'wp02-test-proj'): CreativeProject {
       targetId: 'ent-ihsan',
       label: 'ambushes in cellar',
       status: 'confirmed',
-      provenance: 'user',
+      provenance: 'user-edit',
     },
   ];
 
@@ -162,9 +169,14 @@ test('Chunking preserves exact UTF-16 boundaries and reuses unchanged chunks acr
   const project = createRichTestProject('proj-chunk-reuse');
   const sections = manuscriptSections(project);
   const chunks = chunkNarrativeSection({
+    projectId: project.id,
     sourceKind: 'manuscript',
+    sourceId: project.snapshot.manuscriptVersionId ?? 'ms-v1',
+    versionId: 'sec-v1',
+    projectRevision: project.revision,
     sectionId: sections[0].id,
     sectionTitle: sections[0].title,
+    kind: 'scene',
     text: sections[0].text,
     presentationOrder: 0,
   });
@@ -193,7 +205,7 @@ test('Chunking preserves exact UTF-16 boundaries and reuses unchanged chunks acr
   };
   assert.equal(isNarrativeMemoryIndexFresh(indexR5, projectR6), false);
 
-  const indexR6 = buildNarrativeMemoryIndex(projectR6, indexR5);
+  const indexR6 = buildNarrativeMemoryIndex(projectR6, { previousIndex: indexR5 });
   const sec1ChunksR5 = indexR5.chunks.filter((c) => c.sectionId === 'sec-1');
   const sec1ChunksR6 = indexR6.chunks.filter((c) => c.sectionId === 'sec-1');
   assert.deepEqual(
@@ -207,11 +219,13 @@ test('E1 index indexes >100 entities and >110 relationships without 80/100 silen
   const manyEntities: Entity[] = Array.from({ length: 105 }, (_, i) => ({
     id: `ent-${i}`,
     name: `Character_${i}`,
-    type: 'character',
     category: 'character' as const,
+    presence_in_prompt: true,
+    description: `Character ${i}`,
+    alternatives: null,
     aliases: [`Alias_${i}`],
     status: 'confirmed' as const,
-    provenance: 'user' as const,
+    provenance: 'user-edit' as const,
     attributes: [],
   }));
   const manyRelationships: Relationship[] = Array.from({ length: 115 }, (_, i) => ({
@@ -222,7 +236,7 @@ test('E1 index indexes >100 entities and >110 relationships without 80/100 silen
     targetId: `ent-${(i + 1) % 105}`,
     label: `allied_with_${i}`,
     status: 'confirmed' as const,
-    provenance: 'user' as const,
+    provenance: 'user-edit' as const,
   }));
 
   const largeProject: CreativeProject = {
@@ -284,8 +298,11 @@ test('Hybrid retrieval fuses exact structured lookup, BM25, and namespace-isolat
   const nsLocal = {
     providerId: 'lm-studio-local' as const,
     modelId: 'Qwen3-Embedding-0.6B',
+    modelRevision: 'v1',
     dimensions: 4,
+    normalized: true,
     taskInstruction: 'narrative-passage',
+    chunkerVersion: 'pcc-chunker-v1',
     namespaceKey: buildEmbeddingNamespaceKey({
       providerId: 'lm-studio-local',
       modelId: 'Qwen3-Embedding-0.6B',
@@ -296,8 +313,11 @@ test('Hybrid retrieval fuses exact structured lookup, BM25, and namespace-isolat
   const nsCloudflare = {
     providerId: 'cloudflare-workers-ai' as const,
     modelId: '@cf/qwen/qwen3-embedding-0.6b',
+    modelRevision: 'v1',
     dimensions: 4,
+    normalized: true,
     taskInstruction: 'narrative-passage',
+    chunkerVersion: 'pcc-chunker-v1',
     namespaceKey: buildEmbeddingNamespaceKey({
       providerId: 'cloudflare-workers-ai',
       modelId: '@cf/qwen/qwen3-embedding-0.6b',
@@ -315,7 +335,11 @@ test('Hybrid retrieval fuses exact structured lookup, BM25, and namespace-isolat
       projectRevision: project.revision,
       chunkId: sec1Chunk.id,
       chunkDigest: sec1Chunk.digest,
+      sourceKind: sec1Chunk.sourceKind,
+      sourceId: sec1Chunk.sourceId,
+      sectionId: sec1Chunk.sectionId,
       namespace: nsLocal,
+      credentialEpoch: 1,
       vector: [1, 0, 0, 0],
       updatedAt: Date.now(),
     },
@@ -366,13 +390,20 @@ test('Persistence repository & project deletion purge derived index and vector r
       projectRevision: project.revision,
       chunkId: 'chunk-1',
       chunkDigest: computeDeterministicDigest('chunk-1'),
+      sourceKind: 'manuscript',
+      sourceId: 'ms-v1',
+      sectionId: 'sec-1',
       namespace: {
         providerId: 'lm-studio-local',
         modelId: 'test-model',
+        modelRevision: 'v1',
         dimensions: 4,
+        normalized: true,
         taskInstruction: 'narrative-passage',
+        chunkerVersion: 'pcc-chunker-v1',
         namespaceKey: nsKey,
       },
+      credentialEpoch: 1,
       vector: [0.5, 0.5, 0.5, 0.5],
       updatedAt: Date.now(),
     },

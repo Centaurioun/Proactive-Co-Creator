@@ -424,7 +424,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
     setR2Message('');
     try {
       const res = await testR2Connection();
-      setR2Message(res.detail);
+      setR2Message(res.message);
       setR2Status(await fetchR2RuntimeStatus());
     } catch (cause) {
       setR2Error(cause instanceof Error ? cause.message : 'R2 connection test failed.');

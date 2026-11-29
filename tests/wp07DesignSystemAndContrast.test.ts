@@ -226,9 +226,9 @@ describe('WP07 F1 — Atelier Linen & Indigo Hybrid Design System & Contrast', (
       React.createElement(
         'div',
         null,
-        React.createElement(AtelierSurfacePanel, { kind: 'canonical', showSurfaceLabel: true }, 'Canon'),
-        React.createElement(AtelierSurfacePanel, { kind: 'reference', showSurfaceLabel: true }, 'Ref'),
-        React.createElement(AtelierSurfacePanel, { kind: 'draft', showSurfaceLabel: true }, 'Draft'),
+        React.createElement(AtelierSurfacePanel, { kind: 'canonical', showSurfaceLabel: true, children: 'Canon' }),
+        React.createElement(AtelierSurfacePanel, { kind: 'reference', showSurfaceLabel: true, children: 'Ref' }),
+        React.createElement(AtelierSurfacePanel, { kind: 'draft', showSurfaceLabel: true, children: 'Draft' }),
         React.createElement(AtelierStatusBadge, { tone: 'danger', label: 'Hard Lock Conflict' }),
         React.createElement(AtelierEmptyState, {
           title: 'Empty Sheet',

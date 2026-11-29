@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { NARRATIVE_CHUNKER_VERSION } from './narrativeMemoryTypes';
+import { NARRATIVE_CHUNKER_VERSION } from './narrativeMemoryTypes.ts';
 
 export const EMBEDDING_PROVIDER_IDS = [
   'cloudflare-workers-ai',

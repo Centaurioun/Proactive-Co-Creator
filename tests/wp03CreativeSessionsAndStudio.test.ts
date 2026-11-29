@@ -354,7 +354,7 @@ test('B6: D-13 creative-session & story-development origins + session locks comp
     rationale: 'Preserves voice while deepening tension.',
     epistemicStatus: 'concrete-patch',
     patchBlueprint: {
-      targetSectionId: withSessionsProject.narrative?.versions[0]?.sections[0]?.id,
+      targetSectionId: withSessionsProject.narrative?.sectionVersions[0]?.section.id,
       targetSectionTitle: 'Opening',
       operationMode: 'append-section',
       proposedProse: 'The lantern trembled against the frost on the pane.',

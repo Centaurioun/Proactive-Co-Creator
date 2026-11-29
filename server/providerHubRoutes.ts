@@ -275,6 +275,83 @@ export function createProviderHubRouter(options: ProviderHubRouterOptions = {}):
     (key) => setOpenAiApiKey(key),
   );
 
+  router.post('/connections/save-and-verify', requireLoopback, async (req, res) => {
+    const connectionId = req.body?.connectionId;
+    const apiKey = req.body?.apiKey;
+    const rollbackOnVerifyFailure = req.body?.rollbackOnVerifyFailure === true;
+
+    if (connectionId !== 'gemini-personal' && connectionId !== 'openai-api') {
+      res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: 'Choose a supported personal API-key connection (gemini-personal or openai-api).',
+        },
+      });
+      return;
+    }
+
+    if (!isValidApiKeyInput(apiKey)) {
+      res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message:
+            connectionId === 'gemini-personal'
+              ? 'Enter a valid-looking Gemini key.'
+              : 'Enter a valid-looking OpenAI API key.',
+        },
+      });
+      return;
+    }
+
+    const trimmed = apiKey.trim();
+    const applyKey = (val: string | undefined) => {
+      if (connectionId === 'gemini-personal') {
+        setPersonalGeminiKey(val);
+        setSessionGeminiKey(val);
+      } else {
+        setOpenAiApiKey(val);
+      }
+    };
+
+    applyKey(trimmed);
+    try {
+      const models = await listProviderModels(connectionId);
+      res.json({
+        acceptedForThisSession: true,
+        persistentStorage: false,
+        connectionId,
+        verified: true,
+        state: 'connected',
+        models,
+      });
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'The model catalog could not be verified.';
+      if (rollbackOnVerifyFailure) {
+        applyKey(undefined);
+        res.status(503).json({
+          acceptedForThisSession: false,
+          persistentStorage: false,
+          connectionId,
+          verified: false,
+          state: 'unconfigured',
+          models: [],
+          error: { code: 'MODEL_CATALOG_UNAVAILABLE', message },
+        });
+        return;
+      }
+      res.json({
+        acceptedForThisSession: true,
+        persistentStorage: false,
+        connectionId,
+        verified: false,
+        state: 'verification-failed',
+        models: [],
+        error: { code: 'MODEL_CATALOG_UNAVAILABLE', message },
+      });
+    }
+  });
+
   router.post('/chatgpt/authorize', requireLoopback, (req, res) => void oauthState.handleAuthorize(req, res));
   router.get('/auth/callback', requireLoopbackOAuthCallback, (req, res) => void oauthState.handleCallback(req, res));
 

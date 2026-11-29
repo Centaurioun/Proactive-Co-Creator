@@ -460,12 +460,15 @@ export async function executeGroundedCreativeAction(
     targetCards?: CreativeIdeaCard[];
     language?: 'en' | 'tr';
     useServerAi?: boolean;
+    allowLocalFallbackOnError?: boolean;
     memoryIndex?: NarrativeMemoryIndexSnapshot | null;
   } = {}
 ): Promise<{
   response: CreativeStudioActionResponse;
   contextPacket: CreativeSessionContextPacket;
   usedLocalSynthesis: boolean;
+  provenanceLabel: 'remote-ai' | 'local-deterministic-fallback' | 'local-deterministic-requested';
+  fallbackReason?: string;
 }> {
   const { payload, contextPacket } = buildCreativeActionPayload(
     project,
@@ -481,13 +484,25 @@ export async function executeGroundedCreativeAction(
         response,
         contextPacket,
         usedLocalSynthesis: false,
+        provenanceLabel: 'remote-ai',
       };
-    } catch {
-      const fallback = synthesizeGroundedCreativeActionResponse(payload);
+    } catch (error) {
+      if (options.allowLocalFallbackOnError === false) {
+        throw error;
+      }
+      const reason =
+        error instanceof Error ? error.message : 'Remote AI provider unavailable.';
+      const rawFallback = synthesizeGroundedCreativeActionResponse(payload);
+      const taggedFallback: CreativeStudioActionResponse = {
+        ...rawFallback,
+        engineSummary: `[Local Deterministic Synthesis — Offline Fallback] ${rawFallback.engineSummary}`,
+      };
       return {
-        response: fallback,
+        response: taggedFallback,
         contextPacket,
         usedLocalSynthesis: true,
+        provenanceLabel: 'local-deterministic-fallback',
+        fallbackReason: reason,
       };
     }
   }
@@ -497,5 +512,6 @@ export async function executeGroundedCreativeAction(
     response: localResponse,
     contextPacket,
     usedLocalSynthesis: true,
+    provenanceLabel: 'local-deterministic-requested',
   };
 }

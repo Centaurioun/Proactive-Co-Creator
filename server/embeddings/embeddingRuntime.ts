@@ -3,22 +3,22 @@ import {
   DEFAULT_EMBEDDING_PRIORITY_ORDER,
   DEFAULT_GEMINI_EMBEDDING_MODEL,
   DEFAULT_LM_STUDIO_EMBEDDING_MODEL,
-  EmbeddingBatchRequest,
-  EmbeddingBatchResponse,
-  EmbeddingHubStatusResponse,
-  EmbeddingPreferencesUpdate,
-  EmbeddingProviderBatchResult,
-  EmbeddingProviderId,
-  EmbeddingProviderStatusSummary,
-  EmbeddingRoutingMode,
-} from '../../shared/embeddingSchema';
+  type EmbeddingBatchRequest,
+  type EmbeddingBatchResponse,
+  type EmbeddingHubStatusResponse,
+  type EmbeddingPreferencesUpdate,
+  type EmbeddingProviderBatchResult,
+  type EmbeddingProviderId,
+  type EmbeddingProviderStatusSummary,
+  type EmbeddingRoutingMode,
+} from '../../shared/embeddingSchema.ts';
 import {
   CloudflareEmbeddingAdapter,
-  FetchLike,
-  GeminiEmbedFn,
+  type FetchLike,
+  type GeminiEmbedFn,
   GeminiEmbeddingAdapter,
   LmStudioEmbeddingAdapter,
-} from './adapters';
+} from './adapters.ts';
 
 export interface EmbeddingRuntimeOptions {
   fetchImpl?: FetchLike;

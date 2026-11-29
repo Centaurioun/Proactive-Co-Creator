@@ -65,7 +65,7 @@ import { createApiRouter, type AiServiceHandlers } from '../server/routes.ts';
 import type { CreativeProject } from '../shared/types.ts';
 
 function buildRichWp05Project(): CreativeProject {
-  const base = createSampleProject('Clockwork Signal');
+  const base = { ...createSampleProject(), name: 'Clockwork Signal' };
   const sec1 = {
     id: 'sec_ch1',
     kind: 'scene' as const,
@@ -105,8 +105,18 @@ function buildRichWp05Project(): CreativeProject {
       originalIdea: 'A coastal archivist uncovers a conspiracy tied to a frozen 03:17 signal.',
       storyBible: {
         ...seeded.snapshot.storyBible,
-        themes: { value: 'Memory versus deliberate erasure', confirmed: true },
-        tone: { value: 'Atmospheric mystery with taut restraint', confirmed: true },
+        themes: {
+          value: 'Memory versus deliberate erasure',
+          status: 'confirmed',
+          provenance: 'user-edit',
+          updatedAt: Date.now(),
+        },
+        tone: {
+          value: 'Atmospheric mystery with taut restraint',
+          status: 'confirmed',
+          provenance: 'user-edit',
+          updatedAt: Date.now(),
+        },
       },
       entities: [
         {
@@ -325,8 +335,8 @@ describe('WP05 D2 & D3: Connection Discovery, Story Seeds, Foreshadowing, Myster
     assert.ok(scan.coverageScope.includes('3 of 3'));
     assert.ok(scan.seeds.length >= 1);
 
-    const updatedSeeds = setStorySeedStatus(scan.seeds, scan.seeds[0].id, 'saved');
-    assert.equal(updatedSeeds[0].status, 'saved');
+    const updatedSeeds = setStorySeedStatus(scan.seeds, scan.seeds[0].id, 'intentional');
+    assert.equal(updatedSeeds[0].status, 'intentional');
 
     // Forward & reverse foreshadowing plans
     const forward = buildForeshadowingPlan(project, {
@@ -520,7 +530,7 @@ describe('WP05 D5: Narrative Impact Analysis, Aggregate Compiler & Safe Selectiv
       speculativeImpacts: [
         {
           id: 'spec_1',
-          targetKind: 'arc',
+          targetKind: 'continuity',
           targetLabel: 'Harbor Evacuation',
           summary: 'Townspeople may question earlier ferry cancellations.',
           epistemicKind: 'speculative-ripple',
@@ -731,7 +741,7 @@ describe('WP05 D7: Real Express Routes Strict Zod Validation & Fail-Closed Remot
       generateClarificationsList: async () => [],
       refinePromptText: async (p) => p,
       generateStoryText: async () => '',
-      generateImagesBatch: async () => ({ images: [] }),
+      generateImagesBatch: async () => ({ images: [], requestedCount: 0, failedCount: 0, warning: null }),
       hasConfiguredGeminiKey: () => false,
       simulateStoryLabScenario: async () => {
         throw new AppApiError('INTERNAL_ERROR', 'Upstream provider unreachable', 503);

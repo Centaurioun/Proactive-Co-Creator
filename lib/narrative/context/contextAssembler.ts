@@ -31,11 +31,19 @@ export type ContextOmissionReason =
   | 'budget-cap'
   | 'excluded-entity'
   | 'locked-protected'
-  | 'duplicate-anchor';
+  | 'duplicate-anchor'
+  | 'history-window-cap';
 
 export interface ContextInspectorSpanItem {
   id: string;
-  kind: 'section' | 'chunk' | 'entity' | 'relationship' | 'story-bible' | 'creative-lock';
+  kind:
+    | 'section'
+    | 'chunk'
+    | 'entity'
+    | 'relationship'
+    | 'story-bible'
+    | 'creative-lock'
+    | 'chat-history';
   label: string;
   subtitle: string;
   excerpt: string;
@@ -56,17 +64,26 @@ export interface ContextSegmentRecord {
   measuredTokens?: number;
 }
 
+export interface ContextHistoryWindowSummary {
+  totalMessages: number;
+  includedMessages: number;
+  omittedMessages: number;
+  maxHistoryMessages: number;
+}
+
 export interface ContextInspectorReport {
   projectId: string;
   projectRevision: number;
   manuscriptVersionId: string;
   operationIntent: ContextOperationIntent;
+  executionStage: 'planned' | 'sent' | 'completed';
   scopeLabel: string;
   activeSectionId?: string;
   maxPresentationOrder?: number;
   tokenBudget: number;
   estimatedPlannedTokens: number;
   measuredSentTokens?: number;
+  historyWindow?: ContextHistoryWindowSummary;
   counts: {
     requested: number;
     eligible: number;
@@ -92,6 +109,8 @@ export interface AssembleOperationContextOptions {
   indexSnapshot?: NarrativeMemoryIndexSnapshot;
   executionStage?: 'planned' | 'sent' | 'completed';
   measuredSentTokens?: number;
+  conversationMessageCount?: number;
+  maxHistoryWindowMessages?: number;
 }
 
 /**
@@ -430,6 +449,54 @@ export function assembleOperationContext(
     });
   }
 
+  // 5. Evaluate Chat / Session History Window Cap (`D-03`, `server/aiRoutes.ts` MAX_CHAT_HISTORY_MESSAGES = 20)
+  const maxHistoryMessages = Math.max(1, options.maxHistoryWindowMessages ?? 20);
+  const latestSessionTurns =
+    (project.narrative?.qaHistory?.length ?? 0) * 2 ||
+    (project.narrative?.creativeSessions?.[0]?.questions?.length ?? 0) * 2;
+  const totalHistoryMessages =
+    options.conversationMessageCount !== undefined
+      ? Math.max(0, options.conversationMessageCount)
+      : latestSessionTurns;
+
+  let historyWindow: ContextHistoryWindowSummary | undefined;
+  if (totalHistoryMessages > 0) {
+    const includedMessages = Math.min(totalHistoryMessages, maxHistoryMessages);
+    const omittedMessages = Math.max(0, totalHistoryMessages - maxHistoryMessages);
+    historyWindow = {
+      totalMessages: totalHistoryMessages,
+      includedMessages,
+      omittedMessages,
+      maxHistoryMessages,
+    };
+    requestedCount += 1;
+    eligibleCount += 1;
+    const histTokens = includedMessages * 40;
+    plannedTokens += histTokens;
+    items.push({
+      id: 'chat_history_window_included',
+      kind: 'chat-history',
+      label: `Conversation History Window (${includedMessages} message${includedMessages === 1 ? '' : 's'})`,
+      subtitle: `Most recent ${includedMessages} of ${totalHistoryMessages} session turn(s) within server ${maxHistoryMessages}-message cap`,
+      excerpt: `Includes the latest ${includedMessages} turn(s) for conversational continuity.`,
+      estimatedTokens: histTokens,
+      disposition: stage,
+    });
+    if (omittedMessages > 0) {
+      requestedCount += 1;
+      items.push({
+        id: 'chat_history_window_omitted',
+        kind: 'chat-history',
+        label: `Truncated Earlier Conversation History (${omittedMessages} message${omittedMessages === 1 ? '' : 's'})`,
+        subtitle: `Server history window cap (${maxHistoryMessages} messages max)`,
+        excerpt: `${omittedMessages} older message(s) omitted by the server ${maxHistoryMessages}-message history window cap. Canonical facts remain grounded via E1 memory chunks and entities.`,
+        estimatedTokens: omittedMessages * 40,
+        disposition: 'omitted',
+        omissionReason: 'history-window-cap',
+      });
+    }
+  }
+
   const includedItems = items.filter((i) => i.disposition !== 'omitted');
   const omittedItems = items.filter((i) => i.disposition === 'omitted');
 
@@ -449,12 +516,14 @@ export function assembleOperationContext(
     projectRevision: index.projectRevision,
     manuscriptVersionId: index.manuscriptVersionId,
     operationIntent: options.operationIntent,
+    executionStage: stage,
     scopeLabel,
     activeSectionId: options.activeSectionId,
     maxPresentationOrder: options.maxPresentationOrder,
     tokenBudget,
     estimatedPlannedTokens: plannedTokens,
     measuredSentTokens: options.measuredSentTokens,
+    ...(historyWindow ? { historyWindow } : {}),
     counts: {
       requested: requestedCount,
       eligible: eligibleCount,
@@ -475,5 +544,43 @@ export function assembleOperationContext(
       },
     ],
     builtAt: Date.now(),
+  };
+}
+
+/**
+ * Transitions a preflight `planned` ContextInspectorReport to post-dispatch `sent` or post-response `completed`
+ * so the Context Inspector never conflates preflight planned items with actually dispatched payloads (`D-12`).
+ */
+export function transitionContextInspectorReportStage(
+  report: ContextInspectorReport,
+  executionStage: 'planned' | 'sent' | 'completed',
+  measuredSentTokens?: number
+): ContextInspectorReport {
+  const updatedItems = report.items.map((item) =>
+    item.disposition === 'omitted'
+      ? item
+      : {
+          ...item,
+          disposition: executionStage,
+        }
+  );
+  const includedCount = updatedItems.filter((i) => i.disposition !== 'omitted').length;
+  const resolvedMeasured = measuredSentTokens ?? report.measuredSentTokens;
+  return {
+    ...report,
+    executionStage,
+    ...(resolvedMeasured !== undefined ? { measuredSentTokens: resolvedMeasured } : {}),
+    counts: {
+      ...report.counts,
+      planned: includedCount,
+      sent: executionStage === 'sent' || executionStage === 'completed' ? includedCount : 0,
+      completed: executionStage === 'completed' ? includedCount : 0,
+    },
+    items: updatedItems,
+    segments: report.segments.map((seg) => ({
+      ...seg,
+      status: executionStage,
+      ...(resolvedMeasured !== undefined ? { measuredTokens: resolvedMeasured } : {}),
+    })),
   };
 }

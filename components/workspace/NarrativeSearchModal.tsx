@@ -116,7 +116,7 @@ export const NarrativeSearchModal: React.FC<NarrativeSearchModalProps> = ({
       if (item.sourceKind === 'manuscript' && item.sectionId) {
         return readerProjection.permittedSectionIds.has(item.sectionId);
       }
-      if (item.sourceKind === 'entity' && item.entityId) {
+      if (item.entityId) {
         return readerProjection.permittedEntityIds.has(item.entityId);
       }
       return true;

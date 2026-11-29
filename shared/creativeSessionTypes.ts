@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { creativeLockSchema } from './unifiedProposalTypes';
+import { creativeLockSchema } from './unifiedProposalTypes.ts';
 
 /**
  * PCC-EV-WP03 — Engine E2: Persistent CreativeSession, Idea Card Lineage,

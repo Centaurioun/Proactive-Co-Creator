@@ -217,7 +217,7 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
           .slice(0, 20)
           .map((issue) => ({
             title: issue.title,
-            category: issue.category,
+            category: issue.category ?? 'continuity',
             sectionId: issue.anchors[0]?.sourceId,
             targetId: issue.affectedTargetIds?.[0],
             description: issue.reason.slice(0, 800),

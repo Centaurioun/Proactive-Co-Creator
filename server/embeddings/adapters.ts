@@ -6,11 +6,11 @@ import {
   DEFAULT_GEMINI_EMBEDDING_MODEL,
   DEFAULT_LM_STUDIO_EMBEDDING_MODEL,
   DEFAULT_LM_STUDIO_ENDPOINT,
-  EmbeddingNamespaceDescriptor,
-  EmbeddingProviderId,
-  EmbeddingTaskType,
-} from '../../shared/embeddingSchema';
-import { NARRATIVE_CHUNKER_VERSION } from '../../shared/narrativeMemoryTypes';
+  type EmbeddingNamespaceDescriptor,
+  type EmbeddingProviderId,
+  type EmbeddingTaskType,
+} from '../../shared/embeddingSchema.ts';
+import { NARRATIVE_CHUNKER_VERSION } from '../../shared/narrativeMemoryTypes.ts';
 
 export interface ValidatedVectorsResult {
   vectors: number[][];

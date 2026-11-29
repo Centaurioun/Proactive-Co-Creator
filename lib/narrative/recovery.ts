@@ -172,7 +172,11 @@ export function prepareBackupReplacement(current: CreativeProject, backup: Creat
   }, 'Restore project backup', `Restored backup revision ${backup.revision} after creating a separate safety checkpoint.`);
 }
 
-export function safeFilename(name: string, suffix: string, extension: 'json' | 'md' | 'txt'): string {
+export function safeFilename(
+  name: string,
+  suffix: string,
+  extension: 'json' | 'md' | 'txt' | 'pccenc.json'
+): string {
   const clean = name.normalize('NFC').replace(/[^\p{L}\p{N}\p{M}_-]+/gu, '-').replace(/^-+|-+$/g, '');
   const base = Array.from(clean).slice(0, 64).join('') || 'project';
   const safeBase = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])$/i.test(base) ? 'project-' + base : base;

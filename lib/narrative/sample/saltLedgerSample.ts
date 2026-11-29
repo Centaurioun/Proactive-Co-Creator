@@ -71,26 +71,31 @@ export async function createSaltLedgerSampleProject(
   storyBible.genre = {
     value: 'Coastal Historical Mystery (Bilingual EN/TR Sample)',
     status: 'confirmed',
+    provenance: 'user-edit',
     updatedAt: now,
   };
   storyBible.setting = {
     value: 'Ayvalık & Marmara Lighthouse Pier, 1954–1968',
     status: 'confirmed',
+    provenance: 'user-edit',
     updatedAt: now,
   };
-  storyBible.premise = {
+  storyBible.themes = {
     value: 'Fourteen years after a missing cargo entry in the Tuz Defteri, Defne reopens her late uncle Kerem’s ledger.',
     status: 'confirmed',
+    provenance: 'user-edit',
     updatedAt: now,
   };
   storyBible.tone = {
     value: 'Quietly atmospheric, grounded, investigative',
     status: 'confirmed',
+    provenance: 'user-edit',
     updatedAt: now,
   };
   storyBible.centralConflict = {
     value: 'Uncovering why twelve salt crates vanished in 1954 without endangering the lighthouse witnesses.',
     status: 'confirmed',
+    provenance: 'user-edit',
     updatedAt: now,
   };
 
@@ -107,53 +112,111 @@ export async function createSaltLedgerSampleProject(
         id: entKeremId,
         name: 'Kerem',
         category: 'character',
+        presence_in_prompt: true,
+        alternatives: null,
         status: 'confirmed',
         description: 'Former harbor watchman who recorded the original 40-crate salt entry on 14 Ağustos 1954.',
         attributes: [
-          { name: 'Role', value: 'Harbor Watchman', confirmedValue: 'Harbor Watchman', status: 'confirmed' },
-          { name: 'Secret', value: 'Kept a duplicate salt tally page', confirmedValue: 'Kept a duplicate salt tally page', status: 'confirmed' },
+          {
+            name: 'Role',
+            presence_in_prompt: true,
+            value: [{ name: 'Harbor Watchman' }],
+            confirmedValue: 'Harbor Watchman',
+            status: 'confirmed',
+          },
+          {
+            name: 'Secret',
+            presence_in_prompt: true,
+            value: [{ name: 'Kept a duplicate salt tally page' }],
+            confirmedValue: 'Kept a duplicate salt tally page',
+            status: 'confirmed',
+          },
         ],
       },
       {
         id: entDefneId,
         name: 'Defne',
         category: 'character',
+        presence_in_prompt: true,
+        alternatives: null,
         status: 'confirmed',
         description: 'Archivist and Kerem’s niece investigating the discrepancy in 1968.',
         attributes: [
-          { name: 'Role', value: 'Archivist', confirmedValue: 'Archivist', status: 'confirmed' },
-          { name: 'Possession', value: 'Brass ledger key', confirmedValue: 'Brass ledger key', status: 'confirmed' },
+          {
+            name: 'Role',
+            presence_in_prompt: true,
+            value: [{ name: 'Archivist' }],
+            confirmedValue: 'Archivist',
+            status: 'confirmed',
+          },
+          {
+            name: 'Possession',
+            presence_in_prompt: true,
+            value: [{ name: 'Brass ledger key' }],
+            confirmedValue: 'Brass ledger key',
+            status: 'confirmed',
+          },
         ],
       },
       {
         id: entHalitId,
         name: 'Harbor Master Halit',
         category: 'character',
+        presence_in_prompt: true,
+        alternatives: null,
         status: 'confirmed',
         description: 'Port authority official who countersigned only 28 crates during the 1954 storm.',
         attributes: [
-          { name: 'Role', value: 'Harbor Master', confirmedValue: 'Harbor Master', status: 'confirmed' },
-          { name: 'Stance', value: 'Insists the missing 12 crates were lost to sea spray', confirmedValue: 'Insists the missing 12 crates were lost to sea spray', status: 'confirmed' },
+          {
+            name: 'Role',
+            presence_in_prompt: true,
+            value: [{ name: 'Harbor Master' }],
+            confirmedValue: 'Harbor Master',
+            status: 'confirmed',
+          },
+          {
+            name: 'Stance',
+            presence_in_prompt: true,
+            value: [{ name: 'Insists the missing 12 crates were lost to sea spray' }],
+            confirmedValue: 'Insists the missing 12 crates were lost to sea spray',
+            status: 'confirmed',
+          },
         ],
       },
       {
         id: entLensId,
         name: 'Fresnel Lantern Lens',
         category: 'object',
+        presence_in_prompt: true,
+        alternatives: null,
         status: 'confirmed',
         description: 'Old lighthouse prism lens shattered during the 1961 winter gale.',
         attributes: [
-          { name: 'Condition', value: 'Shattered in 1961 winter gale', confirmedValue: 'Shattered in 1961 winter gale', status: 'confirmed' },
+          {
+            name: 'Condition',
+            presence_in_prompt: true,
+            value: [{ name: 'Shattered in 1961 winter gale' }],
+            confirmedValue: 'Shattered in 1961 winter gale',
+            status: 'confirmed',
+          },
         ],
       },
       {
         id: entLedgerId,
         name: 'The Salt Ledger (Tuz Defteri)',
         category: 'object',
+        presence_in_prompt: true,
+        alternatives: null,
         status: 'confirmed',
         description: 'Canvas-bound port register containing the altered 14 Ağustos 1954 shipping totals.',
         attributes: [
-          { name: 'Discrepancy', value: '40 crates recorded vs 28 countersigned', confirmedValue: '40 crates recorded vs 28 countersigned', status: 'confirmed' },
+          {
+            name: 'Discrepancy',
+            presence_in_prompt: true,
+            value: [{ name: '40 crates recorded vs 28 countersigned' }],
+            confirmedValue: '40 crates recorded vs 28 countersigned',
+            status: 'confirmed',
+          },
         ],
       },
     ],
@@ -166,7 +229,7 @@ export async function createSaltLedgerSampleProject(
         targetId: entDefneId,
         status: 'confirmed',
         label: 'uncle-and-confidante',
-        description: 'Kerem entrusted the brass ledger key to Defne before his illness.',
+        evidenceExcerpt: 'Kerem entrusted the brass ledger key to Defne before his illness.',
       },
       {
         id: relKeremHalitId,
@@ -176,7 +239,7 @@ export async function createSaltLedgerSampleProject(
         targetId: entHalitId,
         status: 'confirmed',
         label: 'disputed-manifest',
-        description: 'Kerem challenged Halit’s reduced count of 28 crates.',
+        evidenceExcerpt: 'Kerem challenged Halit’s reduced count of 28 crates.',
       },
     ],
     storyBible,

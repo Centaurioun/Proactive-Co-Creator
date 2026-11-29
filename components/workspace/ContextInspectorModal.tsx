@@ -316,7 +316,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
         {/* Accounting Summary Bar */}
         <div
           data-testid="context-inspector-accounting-bar"
-          className="grid grid-cols-3 gap-2 border-b border-pcc-line bg-pcc-canvas px-5 py-3 text-center text-xs sm:grid-cols-6 sm:px-6 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+          className="grid grid-cols-3 gap-2 border-b border-pcc-line bg-pcc-canvas px-5 py-3 text-center text-xs sm:grid-cols-7 sm:px-6 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
         >
           <div className="pcc-canon-surface rounded-lg p-2">
             <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">Requested</div>
@@ -329,6 +329,12 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
           <div className="pcc-canon-surface rounded-lg p-2">
             <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">Planned</div>
             <div className="font-mono text-sm font-bold pcc-tabular text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">{report.counts.planned}</div>
+          </div>
+          <div className="pcc-canon-surface rounded-lg p-2" data-testid="context-inspector-sent-completed">
+            <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">Sent / Done</div>
+            <div className="font-mono text-sm font-bold pcc-tabular text-pcc-ink dark:text-pcc-dark-ink">
+              {report.counts.sent} / {report.counts.completed}
+            </div>
           </div>
           <div className="pcc-canon-surface rounded-lg p-2">
             <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">Omitted</div>
@@ -345,6 +351,15 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
             <div className="font-mono text-sm font-bold pcc-tabular text-pcc-stale-ink dark:text-pcc-dark-stale-ink">{report.activeLocks.length}</div>
           </div>
         </div>
+        {report.historyWindow && report.historyWindow.omittedMessages > 0 && (
+          <div
+            data-testid="context-inspector-history-cap-banner"
+            className="border-b border-pcc-line bg-pcc-stale/40 px-5 py-2 text-xs text-pcc-stale-ink dark:border-pcc-dark-line dark:bg-pcc-dark-stale/40 dark:text-pcc-dark-stale-ink sm:px-6"
+          >
+            ◐ History Window Disclosure: showing latest {report.historyWindow.includedMessages} of{' '}
+            {report.historyWindow.totalMessages} session turns ({report.historyWindow.omittedMessages} earlier turns omitted by server {report.historyWindow.maxHistoryMessages}-message cap).
+          </div>
+        )}
 
         {/* View Tabs */}
         <div className="border-b border-pcc-line px-5 py-2.5 text-xs dark:border-pcc-dark-line sm:px-6">

@@ -77,6 +77,7 @@ export class R2BackupRuntime {
   private readonly fetchImpl: typeof fetch;
   private readonly requestTimeoutMs: number;
   private state: R2SessionState | null = null;
+  private configEpoch = 0;
   private lastConnectionCheck: R2RuntimeStatus['lastConnectionCheck'];
   private classAOps = 0;
   private classBOps = 0;
@@ -86,6 +87,10 @@ export class R2BackupRuntime {
   constructor(options: R2BackupRuntimeOptions = {}) {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  }
+
+  getConfigEpoch(): number {
+    return this.configEpoch;
   }
 
   getStatus(localBoundaryAvailable: boolean): R2RuntimeStatus {
@@ -148,6 +153,7 @@ export class R2BackupRuntime {
       );
     }
 
+    this.configEpoch += 1;
     this.state = {
       enabled: input.enabled,
       accountId: input.accountId.trim().toLowerCase(),
@@ -163,6 +169,7 @@ export class R2BackupRuntime {
   }
 
   clearSession(): R2RuntimeStatus {
+    this.configEpoch += 1;
     this.state = null;
     this.lastConnectionCheck = undefined;
     return this.getStatus(true);
@@ -195,6 +202,7 @@ export class R2BackupRuntime {
     requireEnabled?: boolean;
     signal?: AbortSignal;
   }): Promise<Response> {
+    const epochBefore = this.configEpoch;
     const cfg = this.requireConfigured(params.requireEnabled ?? true);
     const signed = signR2S3Request({
       method: params.method,
@@ -230,8 +238,19 @@ export class R2BackupRuntime {
           ? { body: Buffer.from(params.bodyBytes) }
           : {}),
       };
-      return await this.fetchImpl(signed.url, init);
+      const response = await this.fetchImpl(signed.url, init);
+      if (this.configEpoch !== epochBefore) {
+        throw new R2AdapterError(
+          'R2 configuration or session changed while request was in flight; stale response discarded.',
+          409,
+          'collision'
+        );
+      }
+      return response;
     } catch (err) {
+      if (err instanceof R2AdapterError) {
+        throw err;
+      }
       const msg =
         err instanceof Error && err.name === 'AbortError'
           ? 'R2 request timed out or was cancelled.'

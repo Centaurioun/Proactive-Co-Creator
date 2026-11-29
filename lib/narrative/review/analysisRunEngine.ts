@@ -258,11 +258,73 @@ export function reconcileRunFindingsLocally(
     }
   }
 
+  // Deterministic cross-segment claim/attribute value comparison across completed segments (`D-19`)
+  const segmentBySectionId = new Map<string, number>();
+  for (const seg of completedSegs) {
+    for (const secId of seg.sectionIds) {
+      segmentBySectionId.set(secId, seg.segmentIndex);
+    }
+  }
+
+  const claimsByTarget = new Map<
+    string,
+    Array<{ statement: string; segIdx: number; sectionId: string }>
+  >();
+  for (const claim of project.narrative?.claims ?? []) {
+    const statement = (claim.authoredText ?? claim.rationale ?? '').trim();
+    if (!statement) continue;
+    for (const anchor of claim.anchors ?? []) {
+      const segIdx = anchor.sourceId ? segmentBySectionId.get(anchor.sourceId) : undefined;
+      if (segIdx === undefined || !anchor.sourceId) continue;
+      const list = claimsByTarget.get(claim.targetId) ?? [];
+      list.push({
+        statement,
+        segIdx,
+        sectionId: anchor.sourceId,
+      });
+      claimsByTarget.set(claim.targetId, list);
+    }
+  }
+
+  for (const [targetId, entries] of claimsByTarget.entries()) {
+    const distinctSegs = new Set(entries.map((e) => e.segIdx));
+    const distinctValues = new Set(entries.map((e) => e.statement.toLowerCase()));
+    if (distinctSegs.size > 1 && distinctValues.size > 1) {
+      const summary = entries
+        .map((e) => `seg #${e.segIdx + 1}="${e.statement}"`)
+        .slice(0, 3)
+        .join(' vs ');
+      crossSegmentLinks.push(
+        `Cross-segment claim/attribute divergence on "${targetId}" across segments #${Array.from(distinctSegs).map((s) => s + 1).join(', #')}: ${summary}.`
+      );
+    }
+  }
+
+  // Deterministic cross-segment chronology inversion / flash-back link check across completed segments
+  const chronoRecords = (project.narrative?.chronologyRecords ?? [])
+    .filter((rec) => segmentBySectionId.has(rec.sectionId) && Boolean(rec.isoStart))
+    .map((rec) => ({
+      sectionId: rec.sectionId,
+      segIdx: segmentBySectionId.get(rec.sectionId)!,
+      isoStart: rec.isoStart!,
+      timeLabel: rec.displayLabel || rec.isoStart!,
+    }));
+
+  for (let i = 1; i < chronoRecords.length; i += 1) {
+    const prev = chronoRecords[i - 1];
+    const curr = chronoRecords[i];
+    if (curr.segIdx > prev.segIdx && curr.isoStart < prev.isoStart) {
+      crossSegmentLinks.push(
+        `Cross-segment non-linear chronology transition between segment #${prev.segIdx + 1} (${prev.timeLabel}) and segment #${curr.segIdx + 1} (${curr.timeLabel}).`
+      );
+    }
+  }
+
   const reconciliationSummary = [
     `Run scanned ${completedSegs.length} of ${run.segments.length} bounded segment(s) at r${run.baseRevision}.`,
     crossSegmentLinks.length > 0
-      ? `Detected ${crossSegmentLinks.length} cross-segment recurring target cluster(s).`
-      : 'No duplicate target clusters found across completed segments.',
+      ? `Detected ${crossSegmentLinks.length} cross-segment recurring target or attribute/chronology link(s).`
+      : 'No duplicate target clusters or cross-segment attribute divergences found across completed segments.',
     incompleteSegs.length > 0
       ? `Partial coverage only (${incompleteSegs.length} segment(s) uncompleted).`
       : 'All planned segments completed; coverage reflects scanned regions, not an absolute proof against subtle prose ambiguities.',

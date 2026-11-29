@@ -69,16 +69,18 @@ interface FakeIDBTx {
   pendingOps: number;
   hasScheduledCompletion: boolean;
   abort: () => void;
-  objectStore: () => {
+  objectStore: (name?: string) => {
     get: (key: string) => FakeIDBRequest;
     getAll: () => FakeIDBRequest;
-    put: (val: { id: string }) => FakeIDBRequest;
+    put: (val: { id?: string; projectId?: string }) => FakeIDBRequest;
     delete: (key: string) => FakeIDBRequest;
+    openCursor: () => FakeIDBRequest;
   };
 }
 
 export class FakeIndexedDB {
   public records = new Map<string, unknown>();
+  public auxiliaryStores = new Map<string, Map<string, unknown>>();
   public failNextDelete: string | null = null;
   public failNextPut: string | null = null;
   public failNextGetAll: string | null = null;
@@ -91,6 +93,7 @@ export class FakeIndexedDB {
 
   reset(): void {
     this.records.clear();
+    this.auxiliaryStores.clear();
     this.failNextDelete = null;
     this.failNextPut = null;
     this.failNextGetAll = null;
@@ -102,14 +105,32 @@ export class FakeIndexedDB {
     this.getDelayMs = 0;
   }
 
-  private createObjectStore(tx: FakeIDBTx, scheduleCompleteIfIdle: () => void) {
+  private getStoreMap(storeName?: string): Map<string, unknown> {
+    if (!storeName || storeName === 'projects') {
+      return this.records;
+    }
+    let map = this.auxiliaryStores.get(storeName);
+    if (!map) {
+      map = new Map<string, unknown>();
+      this.auxiliaryStores.set(storeName, map);
+    }
+    return map;
+  }
+
+  private createObjectStore(
+    tx: FakeIDBTx,
+    scheduleCompleteIfIdle: () => void,
+    storeName?: string
+  ) {
+    const storeMap = this.getStoreMap(storeName);
+    const isPrimary = !storeName || storeName === 'projects';
     return {
       get: (key: string) => {
         tx.pendingOps += 1;
         const r: FakeIDBRequest = { result: undefined, error: null, onsuccess: null, onerror: null };
         setTimeout(() => {
           if (tx.aborted) return;
-          const found = this.records.get(key);
+          const found = storeMap.get(key);
           r.result = found ? structuredClone(found) : undefined;
           r.onsuccess?.();
           tx.pendingOps -= 1;
@@ -123,7 +144,7 @@ export class FakeIndexedDB {
         setTimeout(() => {
           tx.pendingOps -= 1;
           if (tx.aborted) return;
-          if (this.failNextGetAll) {
+          if (isPrimary && this.failNextGetAll) {
             const msg = this.failNextGetAll;
             this.failNextGetAll = null;
             const err = new Error(msg);
@@ -133,21 +154,22 @@ export class FakeIndexedDB {
             tx.onerror?.();
             return;
           }
-          r.result = Array.from(this.records.values()).map((v) => structuredClone(v));
+          r.result = Array.from(storeMap.values()).map((v) => structuredClone(v));
           r.onsuccess?.();
-          this.afterReadAll?.();
+          if (isPrimary) this.afterReadAll?.();
           scheduleCompleteIfIdle();
         }, 0);
         return r;
       },
-      put: (val: { id: string }) => {
-        this.putCalls += 1;
+      put: (val: { id?: string; projectId?: string }) => {
+        if (isPrimary) this.putCalls += 1;
         tx.pendingOps += 1;
-        const r: FakeIDBRequest = { result: val.id, error: null, onsuccess: null, onerror: null };
+        const recordKey = val.id ?? val.projectId ?? '';
+        const r: FakeIDBRequest = { result: recordKey, error: null, onsuccess: null, onerror: null };
         setTimeout(() => {
           tx.pendingOps -= 1;
           if (tx.aborted) return;
-          if (this.abortNextPutWithQuota) {
+          if (isPrimary && this.abortNextPutWithQuota) {
             this.abortNextPutWithQuota = false;
             const qErr = new Error('QuotaExceededError: IndexedDB disk quota reached');
             qErr.name = 'QuotaExceededError';
@@ -156,7 +178,7 @@ export class FakeIndexedDB {
             tx.onabort?.();
             return;
           }
-          if (this.failNextPut) {
+          if (isPrimary && this.failNextPut) {
             const msg = this.failNextPut;
             this.failNextPut = null;
             const err = new Error(msg);
@@ -166,8 +188,8 @@ export class FakeIndexedDB {
             tx.onerror?.();
             return;
           }
-          this.records.set(val.id, structuredClone(val));
-          this.afterPut?.();
+          storeMap.set(recordKey, structuredClone(val));
+          if (isPrimary) this.afterPut?.();
           r.onsuccess?.();
           scheduleCompleteIfIdle();
         }, 0);
@@ -179,7 +201,7 @@ export class FakeIndexedDB {
         setTimeout(() => {
           tx.pendingOps -= 1;
           if (tx.aborted) return;
-          if (this.failNextDelete) {
+          if (isPrimary && this.failNextDelete) {
             const msg = this.failNextDelete;
             this.failNextDelete = null;
             const err = new Error(msg);
@@ -189,16 +211,49 @@ export class FakeIndexedDB {
             tx.onerror?.();
             return;
           }
-          this.records.delete(key);
+          storeMap.delete(key);
           r.onsuccess?.();
           scheduleCompleteIfIdle();
         }, 0);
+        return r;
+      },
+      openCursor: () => {
+        tx.pendingOps += 1;
+        const r: FakeIDBRequest = { result: null, error: null, onsuccess: null, onerror: null };
+        const entries = Array.from(storeMap.entries());
+        let idx = 0;
+        const advance = () => {
+          setTimeout(() => {
+            if (tx.aborted) return;
+            if (idx < entries.length) {
+              const [k, v] = entries[idx++];
+              r.result = {
+                key: k,
+                value: structuredClone(v),
+                delete: () => {
+                  storeMap.delete(k);
+                },
+                continue: () => {
+                  advance();
+                },
+              };
+              r.onsuccess?.();
+            } else {
+              r.result = null;
+              r.onsuccess?.();
+              tx.pendingOps -= 1;
+              scheduleCompleteIfIdle();
+            }
+          }, 0);
+        };
+        advance();
         return r;
       },
     };
   }
 
   private createTx = (): FakeIDBTx => {
+    const storeCache = new Map<string, ReturnType<FakeIndexedDB['createObjectStore']>>();
     const tx: FakeIDBTx = {
       error: null,
       oncomplete: null,
@@ -213,7 +268,15 @@ export class FakeIndexedDB {
         tx.error = tx.error ?? new Error('Transaction aborted');
         setTimeout(() => tx.onabort?.(), 0);
       },
-      objectStore: () => storeApi,
+      objectStore: (name?: string) => {
+        const key = name ?? 'projects';
+        let api = storeCache.get(key);
+        if (!api) {
+          api = this.createObjectStore(tx, scheduleCompleteIfIdle, key);
+          storeCache.set(key, api);
+        }
+        return api;
+      },
     };
 
     const scheduleCompleteIfIdle = () => {
@@ -227,7 +290,6 @@ export class FakeIndexedDB {
       }, 0);
     };
 
-    const storeApi = this.createObjectStore(tx, scheduleCompleteIfIdle);
     return tx;
   };
 
