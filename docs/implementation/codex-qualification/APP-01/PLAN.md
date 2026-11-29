@@ -42,12 +42,12 @@
 
 | Cycle | Challenge | Evidence required | Decision/result |
 |---|---|---|---|
-| 1. Scope and inventory | Stale review lines, duplicate fixes, scope drift | Exact pinned source/doc SHA and current code/test traces | In progress; six read-only specialists dispatched. |
-| 2. Dependency order and alternatives | Small direct fix vs existing controller seam vs rewrite | Existing owners, tests, mutation path | Keep App composition root; no broad state rewrite. |
-| 3. Module and contract design | Ambiguous origin, reader scope, async authority | Typed prop/callback and durable contracts | Pending implementation and red/green checks. |
-| 4. Failure/recovery challenge | Stale target, storage failure, cross-project late completion | Deferred promises, CAS/storage tests, scope adversarial tests | Pending. |
-| 5. Usability and measured engineering | Cosmetic split or unmeasured optimization | Render behavior, journeys, profiler/build evidence | Pending. |
-| 6. Integration and independent challenge | Omitted paths, inherited failures, false completion | Full checks, Evidence and Omission findings, remote SHA | Pending. |
+| 1. Scope and inventory | Stale review lines, duplicate fixes, scope drift | Exact pinned source/doc SHA and current code/test traces | Complete; baseline and six specialist traces recorded in CHECKPOINT.md. |
+| 2. Dependency order and alternatives | Small direct fix vs existing controller seam vs rewrite | Existing owners, tests, mutation path | Complete; App remains composition root; existing navigation/ticket/persistence seams extended. |
+| 3. Module and contract design | Ambiguous origin, reader scope, async authority | Typed prop/callback and durable contracts | Complete; reader pins and project-bound async reports use typed immediate boundaries. |
+| 4. Failure/recovery challenge | Stale target, storage failure, cross-project late completion | Deferred promises, CAS/storage tests, scope adversarial tests | Complete for helper seams: stale nav, missing explicit target, storage gate, per-ticket cancel, A→B report attribution covered. Browser restore/recovery journeys remain blocked by CSS binary. |
+| 5. Usability and measured engineering | Cosmetic split or unmeasured optimization | Render behavior, journeys, profiler/build evidence | Complete with limits: typed pin strip SSR behavior characterized and extracted; App LOC 3,322→3,490 (+168), 63-line typed pin component extracted; no speculative performance rewrite; browser/profile measurement blocked. |
+| 6. Integration and independent challenge | Omitted paths, inherited failures, false completion | Full checks, Evidence and Omission findings, remote SHA | Complete locally: independent reviewers' Reader findings were closed and re-reviewed; 42 targeted tests pass. Full suite has one environment-blocked pre-discovery file; publish/remote verification pending. |
 
 ## Planned File Ownership
 
