@@ -231,6 +231,11 @@ export function buildPermittedQaEvidencePacket(params: {
   // 6. Permitted Chronology Notes
   for (const chrono of project.narrative?.chronologyRecords ?? []) {
     if (!projection.permittedSectionIds.has(chrono.sectionId)) continue;
+    if (
+      projection.isReaderScoped &&
+      projection.state.readerCutoffCharOffset !== null &&
+      chrono.sectionId === projection.state.readerCutoffSectionId
+    ) continue;
     const text = `${chrono.eventLabel || chrono.sectionId}: ${chrono.displayLabel} (${chrono.worldTimeKind})`;
     const sc = scoreMatch(text, keywords);
     if (sc > 0 || /when|date|time|timeline|ne zaman|tarih/i.test(question)) {
@@ -249,7 +254,9 @@ export function buildPermittedQaEvidencePacket(params: {
 
   candidates.sort((a, b) => b.score - a.score);
   const selected = candidates.slice(0, maxItems).map((c) => c.item);
-  const omittedCount = Math.max(0, candidates.length - selected.length) + projection.hiddenSectionCount;
+  // Count only permitted candidates omitted by the packet budget; never disclose how much content
+  // exists beyond the reader boundary.
+  const omittedCount = Math.max(0, candidates.length - selected.length);
 
   return {
     scopeKind,
@@ -327,7 +334,7 @@ export function runLocalStoryQaLookup(params: {
     claims,
     openGaps,
     conflictingAccounts: [],
-    coverageNote: `Local Index · Inspected ${packet.items.length} permitted block(s); ${packet.omittedCount} omitted/out-of-scope.`,
+    coverageNote: `Local Index · Inspected ${packet.items.length} permitted block(s); ${packet.omittedCount} permitted block(s) left outside this packet.`,
     omittedCount: packet.omittedCount,
     providerLabel: 'Local Canon & Lexical Search (No AI)',
     evidencePacket: packet.items,

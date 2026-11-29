@@ -63,6 +63,22 @@ export interface ProjectActivityPayload {
   summary: string;
 }
 
+export function bindOperationReportToProject(
+  report: Omit<OperationReportPayload, 'projectId' | 'revision'>,
+  projectId: string,
+  revision: number
+): OperationReportPayload {
+  return { ...report, projectId, revision };
+}
+
+export function bindProjectActivityToProject(
+  summary: string,
+  projectId: string,
+  revision: number
+): ProjectActivityPayload {
+  return { projectId, revision, summary };
+}
+
 export function mergeReportedOperationActivity(
   report: OperationReportPayload,
   existing: OperationActivityRecord | undefined,

@@ -16,6 +16,7 @@ interface ManuscriptHeaderBarProps {
   words: number;
   focus: boolean;
   enabled: boolean;
+  canExportDraft?: boolean;
   saving: boolean;
   adopting: boolean;
   isComposing: boolean;
@@ -42,6 +43,7 @@ const ManuscriptHeaderBar: React.FC<ManuscriptHeaderBarProps> = ({
   words,
   focus,
   enabled,
+  canExportDraft = true,
   saving,
   adopting,
   isComposing,
@@ -153,7 +155,7 @@ const ManuscriptHeaderBar: React.FC<ManuscriptHeaderBarProps> = ({
       )}
       {hasDraft && !saving && !adopting && (
         <div className="mb-3 flex flex-wrap gap-2">
-          <button type="button" className={buttonClassName} onClick={onExportDraft}>
+          <button type="button" className={buttonClassName} disabled={!canExportDraft} onClick={onExportDraft}>
             Export draft
           </button>
           <button type="button" className={buttonClassName} onClick={onDiscardDraft}>

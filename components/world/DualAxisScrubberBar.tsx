@@ -24,16 +24,33 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
 }) => {
   const sections = useMemo(() => manuscriptSections(project), [project]);
   const chrono = useMemo(() => buildDualTrackChronology(project), [project]);
+  const currentReaderSectionIds = useMemo(
+    () => {
+      const permitted = sections.slice(0, state.readerCutoffOrder ?? sections.length);
+      if (state.readerCutoffCharOffset !== null && permitted.length > 0) permitted.pop();
+      return new Set(permitted.map((section) => section.id));
+    },
+    [sections, state.readerCutoffOrder, state.readerCutoffCharOffset]
+  );
+  const visibleChronologyNodes = useMemo(
+    () =>
+      state.mode === 'reader'
+        ? [...chrono.chronologicalTrack, ...chrono.undatedOrAmbiguousLane].filter((node) =>
+            currentReaderSectionIds.has(node.sectionId)
+          )
+        : [...chrono.chronologicalTrack, ...chrono.undatedOrAmbiguousLane],
+    [chrono, currentReaderSectionIds, state.mode]
+  );
 
   const distinctWorldDates = useMemo(() => {
     const labels = new Set<string>();
-    for (const node of [...chrono.chronologicalTrack, ...chrono.undatedOrAmbiguousLane]) {
+    for (const node of visibleChronologyNodes) {
       if (node.displayLabel && node.displayLabel !== 'Undated / Unspecified') {
         labels.add(node.displayLabel);
       }
     }
     return Array.from(labels).slice(0, 24);
-  }, [chrono]);
+  }, [visibleChronologyNodes]);
 
   const activeOrder = state.readerCutoffOrder ?? Math.max(1, sections.length);
   const activeSection = sections[activeOrder - 1];
@@ -42,6 +59,12 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
     state.readerCutoffCharOffset === null
       ? maxChars
       : Math.min(maxChars, Math.max(0, state.readerCutoffCharOffset));
+  const isReaderMode = state.mode === 'reader';
+  const syncToReaderUnavailable = isReaderMode && state.readerCutoffCharOffset !== null;
+  const passageSliderMax = isReaderMode ? 100 : maxChars;
+  const passageSliderValue = isReaderMode && maxChars > 0
+    ? Math.round((currentCharOffset / maxChars) * 100)
+    : currentCharOffset;
 
   const isFiltered = projection.isReaderScoped || projection.isWorldTimeFiltered;
 
@@ -132,11 +155,14 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
                 }}
                 className="max-w-[200px] truncate rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-xs dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
               >
-                {sections.map((sec, idx) => (
+                {sections.slice(0, activeOrder).map((sec, idx) => (
                   <option key={sec.id} value={idx + 1}>
                     #{idx + 1} · {sec.title || `Scene ${idx + 1}`}
                   </option>
                 ))}
+                {activeOrder < sections.length && (
+                  <option value={activeOrder + 1}>Next scene</option>
+                )}
               </select>
             </label>
 
@@ -148,20 +174,25 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
                   aria-label="Reader passage character cutoff"
                   data-testid="scrubber-char-slider"
                   min={0}
-                  max={maxChars}
-                  step={Math.max(1, Math.floor(maxChars / 25))}
-                  value={currentCharOffset}
+                  max={passageSliderMax}
+                  step={isReaderMode ? 1 : Math.max(1, Math.floor(maxChars / 25))}
+                  value={passageSliderValue}
                   onChange={(e) => {
                     const val = Number(e.target.value);
+                    const nextOffset = isReaderMode ? Math.round((val / 100) * maxChars) : val;
                     onChangeState({
                       ...state,
-                      readerCutoffCharOffset: val >= maxChars ? null : val,
+                      readerCutoffCharOffset: nextOffset >= maxChars ? null : nextOffset,
                     });
                   }}
                   className="w-24 accent-pcc-stale-ink dark:accent-pcc-dark-stale-ink"
                 />
                 <span className="font-mono text-[11px] tabular-nums text-pcc-muted dark:text-pcc-dark-muted">
-                  {state.readerCutoffCharOffset === null ? 'End' : `${currentCharOffset}/${maxChars}`}
+                  {state.readerCutoffCharOffset === null
+                    ? 'End'
+                    : isReaderMode
+                      ? 'Partial passage'
+                      : `${currentCharOffset}/${maxChars}`}
                 </span>
               </label>
             )}
@@ -177,7 +208,7 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
             data-testid="scrubber-world-time-select"
             value={
               state.worldTimeFilter === 'all' ||
-              state.worldTimeFilter === 'sync-to-reader' ||
+              (state.worldTimeFilter === 'sync-to-reader' && !syncToReaderUnavailable) ||
               distinctWorldDates.includes(state.worldTimeFilter)
                 ? state.worldTimeFilter
                 : 'all'
@@ -192,7 +223,9 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
           >
             <option value="all">All story-world times</option>
             {state.mode === 'reader' && (
-              <option value="sync-to-reader">At or before cutoff scene world date</option>
+              <option value="sync-to-reader" disabled={syncToReaderUnavailable}>
+                At or before cutoff scene world date
+              </option>
             )}
             {distinctWorldDates.map((label) => (
               <option key={label} value={label}>
@@ -207,7 +240,9 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
         {isFiltered ? (
           <>
             <span data-testid="scrubber-hidden-summary" className="font-medium tabular-nums text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
-              Boundary active · Hidden: {projection.hiddenSectionCount} scenes / {projection.hiddenEntityCount} entities / {projection.hiddenAttributeCount} attrs
+              {state.mode === 'reader'
+                ? 'Reader boundary active · Additional story content is withheld.'
+                : `Boundary active · Hidden: ${projection.hiddenSectionCount} scenes / ${projection.hiddenEntityCount} entities / ${projection.hiddenAttributeCount} attrs`}
             </span>
             <button
               type="button"

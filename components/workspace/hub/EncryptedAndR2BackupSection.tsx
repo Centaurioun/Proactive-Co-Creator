@@ -4,7 +4,12 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { OperationReportPayload, ProjectActivityPayload } from '../../../lib/controller/useOperationActivity';
+import {
+  bindOperationReportToProject,
+  bindProjectActivityToProject,
+  type OperationReportPayload,
+  type ProjectActivityPayload,
+} from '../../../lib/controller/useOperationActivity';
 import type { CreativeProject } from '../../../shared/types';
 import type {
   KeyRecoveryDrillRecord,
@@ -84,12 +89,12 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
 }) => {
   const reportOperation = useCallback(
     (operation: Omit<OperationReportPayload, 'projectId' | 'revision'>) =>
-      onReportOperation?.({ ...operation, projectId: project.id, revision: project.revision }),
+      onReportOperation?.(bindOperationReportToProject(operation, project.id, project.revision)),
     [onReportOperation, project.id, project.revision]
   );
   const recordActivity = useCallback(
     (summary: string) =>
-      onRecordActivity?.({ projectId: project.id, revision: project.revision, summary }),
+      onRecordActivity?.(bindProjectActivityToProject(summary, project.id, project.revision)),
     [onRecordActivity, project.id, project.revision]
   );
   const readerGuard = useMemo(

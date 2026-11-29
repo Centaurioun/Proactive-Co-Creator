@@ -68,6 +68,7 @@ import {
   buildReaderScopedProjectView,
   buildReaderScopedProjection,
   DEFAULT_READER_PERSPECTIVE_STATE,
+  resetReaderBoundaryForProject,
   guardActionUnderReaderScope,
   type ReaderPerspectiveState,
 } from './lib/narrative/readerScope';
@@ -499,12 +500,14 @@ function App() {
   const undoStateRef = useRef<UndoRedoState>(undoState);
   const savedProjectsRef = useRef<CreativeProject[]>(savedProjects);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/immutability -- Durable callbacks require a synchronous latest-project ref.
     activeProjectRef.current = activeProject;
     undoStateRef.current = undoState;
     savedProjectsRef.current = savedProjects;
   }, [activeProject, undoState, savedProjects]);
 
   const publishCurrentProject = useCallback((current: CreativeProject, undo: UndoRedoState) => {
+    // eslint-disable-next-line react-hooks/immutability -- Publish ref-backed authority before React state so sequential callbacks see this commit.
     activeProjectRef.current = current;
     undoStateRef.current = undo;
     setProject(current);
@@ -810,6 +813,14 @@ function App() {
       savedProjectsRef.current = switchRes.savedProjects;
       setSavedProjects(switchRes.savedProjects);
       selectProject(nextTarget, nextUndo);
+      if (readerPerspectiveRef.current.mode === 'reader') {
+        const nextReaderState = resetReaderBoundaryForProject(
+          nextTarget,
+          readerPerspectiveRef.current
+        );
+        readerPerspectiveRef.current = nextReaderState;
+        setReaderPerspectiveState(nextReaderState);
+      }
       if (getHydrationGate() !== 'blocked-read-error') {
         setStorageAlert(null);
       }
@@ -853,6 +864,12 @@ function App() {
     () => buildReaderScopedProjection(activeProject, readerPerspectiveState),
     [activeProject, readerPerspectiveState]
   );
+  const visibleSelectedEntity = readerProjection.isReaderScoped
+    ? readerProjection.permittedEntities.find((entity) => entity.id === selectedEntityId || entity.name === selectedEntityId) ?? null
+    : selectedEntity;
+  const visibleSelectedRelationship = readerProjection.isReaderScoped
+    ? readerProjection.permittedRelationships.find((relationship) => relationship.id === selectedRelationshipId) ?? null
+    : selectedRelationship;
   const relationshipProjection = useMemo(
     () =>
       projectRelationships(
@@ -871,9 +888,22 @@ function App() {
     [activeProject, readerProjection]
   );
   const readerScopedPinStrip = readerProjection.isReaderScoped || readerProjection.isWorldTimeFiltered;
+  const displayedConsistencyIssues = useMemo(
+    () => evaluateProjectConsistency(readerProjection.isReaderScoped ? studioScopedProject.snapshot : snapshot),
+    [readerProjection.isReaderScoped, snapshot, studioScopedProject.snapshot]
+  );
   const visiblePinnedElements = readerScopedPinStrip
     ? studioScopedProject.narrative?.pinnedElements ?? []
     : activeProject.narrative?.pinnedElements ?? [];
+  const readerTimelineAllowedSectionIds = useMemo(() => {
+    const allowed = new Set(readerProjection.permittedSectionIds);
+    if (readerProjection.isReaderScoped && readerProjection.state.readerCutoffCharOffset !== null) {
+      if (readerProjection.state.readerCutoffSectionId) {
+        allowed.delete(readerProjection.state.readerCutoffSectionId);
+      }
+    }
+    return allowed;
+  }, [readerProjection]);
   const resetReaderBoundary = useCallback(() => {
     setReaderPerspectiveState(DEFAULT_READER_PERSPECTIVE_STATE);
   }, []);
@@ -1101,16 +1131,27 @@ function App() {
         : null,
   });
 
+  const guardAuthorWorkspaceWrite = useCallback(() => {
+    const guard = guardActionUnderReaderScope('author-workspace-write', readerPerspectiveState);
+    if (!guard.allowed) {
+      setStatusNotification(guard.reason ?? 'Switch to Author Perspective before saving author workspace changes.');
+      return false;
+    }
+    return true;
+  }, [readerPerspectiveState]);
+
+  const guardProjectExport = useCallback((action: () => void) => {
+    const guard = guardActionUnderReaderScope('project-export', readerPerspectiveState);
+    if (!guard.allowed) {
+      setStatusNotification(guard.reason ?? 'Switch to Author Perspective before exporting project data.');
+      return;
+    }
+    action();
+  }, [readerPerspectiveState]);
+
   const handleSaveCreativeData = useCallback(
     (updates: Parameters<typeof applyCreativeWorkspaceMetadataToProject>[1]) => {
-      const readerWriteGuard = guardActionUnderReaderScope(
-        'author-workspace-write',
-        readerPerspectiveState
-      );
-      if (!readerWriteGuard.allowed) {
-        setStatusNotification(readerWriteGuard.reason ?? 'Switch to Author Perspective to save.');
-        return false;
-      }
+      if (!guardAuthorWorkspaceWrite()) return false;
       if (!canWriteWorkspace()) {
         setStatusNotification(
           'Storage is not ready. Your workspace change was not saved; retry storage or export a backup before continuing.'
@@ -1131,7 +1172,7 @@ function App() {
       });
       return true;
     },
-    [canWriteWorkspace, flushProjectDurably, publishCurrentProject, readerPerspectiveState]
+    [canWriteWorkspace, flushProjectDurably, guardAuthorWorkspaceWrite, publishCurrentProject]
   );
 
   const handleInspectCitation = useCallback((anchor: CitationAnchorInput) => {
@@ -1148,14 +1189,7 @@ function App() {
 
   const handleSaveProposalDraft = useCallback(
     (draftProposal: UnifiedProposal) => {
-      const readerWriteGuard = guardActionUnderReaderScope(
-        'author-workspace-write',
-        readerPerspectiveState
-      );
-      if (!readerWriteGuard.allowed) {
-        setStatusNotification(readerWriteGuard.reason ?? 'Switch to Author Perspective to save.');
-        return false;
-      }
+      if (!guardAuthorWorkspaceWrite()) return false;
       if (!canWriteWorkspace()) {
         setStatusNotification('Storage is not ready. The proposal draft was not saved. Retry storage before continuing.');
         return false;
@@ -1196,7 +1230,7 @@ function App() {
       });
       return true;
     },
-    [canWriteWorkspace, flushProjectDurably, publishCurrentProject, readerPerspectiveState]
+    [canWriteWorkspace, flushProjectDurably, guardAuthorWorkspaceWrite, publishCurrentProject]
   );
 
   const handleOpenUnifiedProposalReview = useCallback(
@@ -1272,14 +1306,8 @@ function App() {
 
   const handleApplyUnifiedProposal = useCallback(
     async (proposal: UnifiedProposal): Promise<{ ok: boolean; message?: string }> => {
-      const readerWriteGuard = guardActionUnderReaderScope(
-        'author-workspace-write',
-        readerPerspectiveState
-      );
-      if (!readerWriteGuard.allowed) {
-        const message = readerWriteGuard.reason ?? 'Switch to Author Perspective before applying proposals.';
-        setStatusNotification(message);
-        return { ok: false, message };
+      if (!guardAuthorWorkspaceWrite()) {
+        return { ok: false, message: 'Switch to Author Perspective before applying proposals.' };
       }
       const targetId = proposalTargetProjectId ?? activeProjectRef.current.id;
       const isActive = targetId === activeProjectRef.current.id;
@@ -1331,7 +1359,7 @@ function App() {
       flushProjectDurably,
       proposalTargetProjectId,
       publishCurrentProject,
-      readerPerspectiveState,
+      guardAuthorWorkspaceWrite,
     ]
   );
 
@@ -1710,16 +1738,16 @@ function App() {
         isDarkMode={isDarkMode}
         toggleDarkMode={() => setIsDarkMode((prev) => !prev)}
         onShowInfo={() => setShowInfoModal(true)}
-        onLoadSampleProject={() => navigateWithFlush(handleResetSampleProject)}
+        onLoadSampleProject={() => { if (guardAuthorWorkspaceWrite()) navigateWithFlush(handleResetSampleProject); }}
         savePresentation={savePresentation}
         providerStatusPill={providerHub.pillSummary}
         onOpenAiSettings={openAiSettingsModal}
         project={activeProject}
         projects={savedProjects}
         onSwitchProject={handleSwitchProject}
-        onNewProject={() => navigateWithFlush(() => setCreateProjectOpen(true))}
-        onOpenImport={() => navigateWithFlush(() => setWorkspaceMode('import'))}
-        importDisabled={!hydrationSettled}
+        onNewProject={() => { if (guardAuthorWorkspaceWrite()) navigateWithFlush(() => setCreateProjectOpen(true)); }}
+        onOpenImport={() => { if (guardAuthorWorkspaceWrite()) navigateWithFlush(() => setWorkspaceMode('import')); }}
+        importDisabled={!hydrationSettled || readerPerspectiveState.mode === 'reader'}
         onOpenProjects={() => navigateWithFlush(() => setWorkspaceMode('projects'))}
         onOpenCommandPalette={() => setShowCommandPalette(true)}
         disclosureMode={disclosureMode}
@@ -1812,7 +1840,7 @@ function App() {
         className="flex flex-col gap-1 border-b border-pcc-line bg-pcc-surface px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface sm:flex-row sm:flex-wrap sm:items-center sm:gap-1.5 sm:px-5 sm:py-2"
       >
         <div className="flex max-w-full flex-wrap items-center gap-1.5">
-          <button
+          {!readerProjection.isReaderScoped && <button
             type="button"
             data-testid="nav-projects-anchor-btn"
             aria-current={workspaceMode === 'projects' ? 'page' : undefined}
@@ -1820,7 +1848,7 @@ function App() {
             onClick={() => navigateWithFlush(() => setWorkspaceMode('projects'))}
           >
             Projects
-          </button>
+          </button>}
 
           <div
             className="inline-flex max-w-full flex-wrap rounded-lg border border-pcc-line bg-pcc-mat p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-mat"
@@ -1929,7 +1957,7 @@ function App() {
           >
             Search
           </button>
-          <button
+          {!readerProjection.isReaderScoped && <button
             type="button"
             data-testid="open-context-inspector-btn"
             className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
@@ -1946,8 +1974,8 @@ function App() {
             aria-haspopup="dialog"
           >
             Context Inspector
-          </button>
-          <button
+          </button>}
+          {!readerProjection.isReaderScoped && <button
             type="button"
             data-testid="open-unified-proposal-engine-btn"
             className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
@@ -1970,7 +1998,7 @@ function App() {
             aria-haspopup="dialog"
           >
             Proposals &amp; Locks (E3)
-          </button>
+          </button>}
           {disclosureMode === 'deep' && (
             <button
               type="button"
@@ -1992,24 +2020,30 @@ function App() {
         className={workspaceMode === 'write' ? 'flex min-h-0 flex-1 flex-col' : undefined}
       >
         <ManuscriptEditor
-          key={activeProject.id}
-          project={activeProject}
+          key={`${activeProject.id}:${readerProjection.isReaderScoped ? 'reader' : 'author'}`}
+          project={readerProjection.isReaderScoped ? studioScopedProject : activeProject}
           isActive={workspaceMode === 'write'}
-          onSave={narrativeActions.saveManuscript}
+          canExportDraft={!readerProjection.isReaderScoped}
+          onSave={async (...args) => {
+            if (!guardAuthorWorkspaceWrite()) throw new Error('Switch to Author Perspective before saving manuscript changes.');
+            return narrativeActions.saveManuscript(...args);
+          }}
           flushDraftRef={flushDraftRef}
           hydrationGate={hydrationGate}
           initialArtifactId={adoptArtifactId}
           onDismissAdoption={() => setAdoptArtifactId(undefined)}
           focusedSectionId={focusedSectionId}
           aiConfigured={aiPlanActions.aiConfigured}
-          onSaveWritingAlternative={narrativeActions.handleSaveWritingAlternative}
-          onExportDraft={(sections) =>
+          onSaveWritingAlternative={(alternative) => {
+            if (guardAuthorWorkspaceWrite()) narrativeActions.handleSaveWritingAlternative(alternative);
+          }}
+          onExportDraft={(sections) => guardProjectExport(() =>
             downloadTextFile(
               safeFilename(activeProject.name, 'unsaved-draft', 'md'),
               manuscriptText(sections),
               'text/markdown;charset=utf-8'
             )
-          }
+          )}
           onDirty={(dirty) => {
             draftDirtyRef.current = dirty;
             setManuscriptDraftDirty(dirty);
@@ -2021,13 +2055,13 @@ function App() {
           onRedo={planHandlers.handleRedo}
           canUndo={undoState.past.length > 0}
           canRedo={undoState.future.length > 0}
-          enabled={hydrationGate === 'ready' && typeof window !== 'undefined' && Boolean(window.indexedDB)}
+          enabled={hydrationGate === 'ready' && typeof window !== 'undefined' && Boolean(window.indexedDB) && !readerProjection.isReaderScoped}
           onOpenContextInspector={(secId) => {
             if (secId) setFocusedSectionId(secId);
             setShowContextInspector(true);
           }}
           onReviewUnifiedProposal={(proposal) => handleOpenUnifiedProposalReview(proposal, 'diff')}
-          readingMarginNotes={activeProject.narrative?.readingMarginNotes ?? []}
+          readingMarginNotes={studioScopedProject.narrative?.readingMarginNotes ?? []}
           onSaveMarginNotes={(notes) => handleSaveCreativeData({ readingMarginNotes: notes })}
           onExplorePassageInStudio={handleExplorePassageInStudio}
           onOpenStoryDevelopment={(secId, selection) => {
@@ -2042,12 +2076,21 @@ function App() {
             navigateWithFlush(() => setWorkspaceMode('review'));
           }}
           onAskQaAboutPassage={(query, selection) => {
-            setQaInitialQuestion(query);
-            setFocusedPassageSelection(selection ?? null);
-            setCompanionState((prev) => ({
-              ...prev,
-              kind: 'qa',
-            }));
+            navigateWithFlush(() => {
+              const current = activeProjectRef.current;
+              const currentProjection = buildReaderScopedProjection(current, readerPerspectiveRef.current);
+              if (selection) {
+                const exists = manuscriptSections(current).some((section) => section.id === selection.sectionId);
+                const allowed = !currentProjection.isReaderScoped || currentProjection.permittedSectionIds.has(selection.sectionId);
+                if (!exists || !allowed) {
+                  setStatusNotification('That passage is no longer available in the current reader scope.');
+                  return;
+                }
+              }
+              setQaInitialQuestion(query);
+              setFocusedPassageSelection(selection ?? null);
+              setCompanionState((prev) => ({ ...prev, kind: 'qa' }));
+            });
           }}
           permittedSectionsForInsights={readerProjection.permittedSections}
           onSaveWritingMotifs={(motifs) => handleSaveCreativeData({ writingMotifs: motifs })}
@@ -2063,7 +2106,7 @@ function App() {
               project={activeProject}
               state={readerPerspectiveState}
               projection={readerProjection}
-              onChangeState={setReaderPerspectiveState}
+              onChangeState={(nextState) => navigateWithFlush(() => setReaderPerspectiveState(nextState))}
               compact
             />
           )}
@@ -2148,8 +2191,8 @@ function App() {
           <Suspense fallback={<LazyViewFallback label="Review & Diagnostics" />}>
             <NarrativeReview
               key={activeProject.id}
-              project={activeProject}
-              checks={consistencyIssues}
+              project={readerProjection.isReaderScoped ? studioScopedProject : activeProject}
+              checks={displayedConsistencyIssues}
               aiConfigured={aiPlanActions.aiConfigured}
               openChecks={() => openPlan('consistency')}
               openHistory={() => openPlan('history', 'revision-history')}
@@ -2162,18 +2205,53 @@ function App() {
                   format === 'json' ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8'
                 )
               }
-              onIssueDisposition={narrativeActions.handleIssueDisposition}
-              onRunLocalDiagnostics={narrativeActions.handleRunLocalDiagnostics}
-              onRunSemanticDiagnostics={narrativeActions.runSemanticDiagnostics}
-              onApplyDiagnosticFix={narrativeActions.handleApplyDiagnosticFix}
-              onNavigateTarget={planHandlers.handleNavigateConsistencyTarget}
-              onApplyModelSyncProposal={narrativeActions.handleApplyModelSyncProposal}
-              onApplyManuscriptSyncPatch={narrativeActions.handleApplyManuscriptSyncPatch}
-              onRecordSyncCheckpoint={narrativeActions.handleRecordSyncCheckpoint}
-              onUpdateAutomationPreferences={narrativeActions.handleUpdateAutomationPreferences}
+              onIssueDisposition={(...args) => {
+                if (guardAuthorWorkspaceWrite()) narrativeActions.handleIssueDisposition(...args);
+              }}
+              onRunLocalDiagnostics={() => {
+                if (guardAuthorWorkspaceWrite()) narrativeActions.handleRunLocalDiagnostics();
+              }}
+              onRunSemanticDiagnostics={async (...args) =>
+                guardAuthorWorkspaceWrite() ? narrativeActions.runSemanticDiagnostics(...args) : null
+              }
+              onApplyDiagnosticFix={async (...args) =>
+                guardAuthorWorkspaceWrite()
+                  ? narrativeActions.handleApplyDiagnosticFix(...args)
+                  : { ok: false, message: 'Switch to Author Perspective before applying a diagnostic fix.' }
+              }
+              onNavigateTarget={(target) => {
+                if (readerProjection.isReaderScoped) {
+                  if (target.sectionId) navigateToSection(target.sectionId);
+                  else if (target.entityId && readerProjection.permittedEntityIds.has(target.entityId)) {
+                    navigateToEntity(target.entityId);
+                  } else if (target.relationshipId && readerProjection.permittedRelationships.some((rel) => rel.id === target.relationshipId)) {
+                    planHandlers.handleNavigateConsistencyTarget(target);
+                  }
+                  return;
+                }
+                planHandlers.handleNavigateConsistencyTarget(target);
+              }}
+              onApplyModelSyncProposal={async (...args) =>
+                guardAuthorWorkspaceWrite()
+                  ? narrativeActions.handleApplyModelSyncProposal(...args)
+                  : { ok: false, message: 'Switch to Author Perspective before applying model sync.' }
+              }
+              onApplyManuscriptSyncPatch={async (...args) =>
+                guardAuthorWorkspaceWrite()
+                  ? narrativeActions.handleApplyManuscriptSyncPatch(...args)
+                  : { ok: false, message: 'Switch to Author Perspective before applying manuscript sync.' }
+              }
+              onRecordSyncCheckpoint={(...args) => {
+                if (guardAuthorWorkspaceWrite()) narrativeActions.handleRecordSyncCheckpoint(...args);
+              }}
+              onUpdateAutomationPreferences={(...args) => {
+                if (guardAuthorWorkspaceWrite()) narrativeActions.handleUpdateAutomationPreferences(...args);
+              }}
               autoAnalysisCallsUsed={autoAnalysisCallsUsed}
               resumeProposalReview={
-                resumedProposalReview?.projectId === activeProject.id ? resumedProposalReview : undefined
+                !readerProjection.isReaderScoped && resumedProposalReview?.projectId === activeProject.id
+                  ? resumedProposalReview
+                  : undefined
               }
               onClearResumedProposalReview={() => setResumedProposalReview(undefined)}
               onReturnToWriting={(target, review) => {
@@ -2181,7 +2259,8 @@ function App() {
                 setResumedProposalReview(review?.projectId === activeProject.id ? review : undefined);
                 if (
                   target?.sectionId &&
-                  manuscriptSections(activeProject).some((section) => section.id === target.sectionId)
+                    manuscriptSections(activeProject).some((section) => section.id === target.sectionId) &&
+                  (!readerProjection.isReaderScoped || readerProjection.permittedSectionIds.has(target.sectionId))
                 ) {
                   setFocusedSectionId(target.sectionId);
                 }
@@ -2199,7 +2278,11 @@ function App() {
         </ChunkErrorBoundary>
       )}
 
-      {workspaceMode === 'import' && (
+      {workspaceMode === 'import' && readerPerspectiveState.mode === 'reader' && (
+        <div role="status" className="m-6 rounded-xl border border-pcc-line p-5 text-sm">Import is available in Author Perspective.</div>
+      )}
+
+      {workspaceMode === 'import' && readerPerspectiveState.mode !== 'reader' && (
         <ChunkErrorBoundary
           resetKey={`import:${activeProject.id}`}
           viewLabel="Import Story"
@@ -2235,7 +2318,9 @@ function App() {
               readerPerspectiveState={readerPerspectiveState}
               onExitReaderMode={resetReaderBoundary}
               onCreateBlankAlternative={(sourceProj, newName) =>
-                handleSaveAsAlternativeProject(sourceProj, newName)
+                guardAuthorWorkspaceWrite()
+                  ? handleSaveAsAlternativeProject(sourceProj, newName)
+                  : Promise.resolve({ ok: false, error: 'Switch to Author Perspective before creating a project.' })
               }
               onStageTransferProposalForTarget={(targetProj, proposal) =>
                 handleOpenUnifiedProposalReview(proposal, 'diff', targetProj.id)
@@ -2252,7 +2337,9 @@ function App() {
               onJumpToWorkspaceMode={(targetMode) =>
                 navigateWithFlush(() => setWorkspaceMode(targetMode))
               }
-              onCreateNewProject={handleCreateNewProject}
+              onCreateNewProject={(...args) =>
+                guardAuthorWorkspaceWrite() ? handleCreateNewProject(...args) : Promise.resolve(false)
+              }
               onExploreSaltLedgerSample={handleExploreSaltLedgerSample}
               onRestoreVerifiedProjectCopy={handleRestoreVerifiedProjectCopy}
               onReportOperation={handleReportOperation}
@@ -2292,10 +2379,21 @@ function App() {
                 />
               }
               openProjects={() => openPlan('history', 'project-management')}
-              openExport={() => openPlan('history', 'export-content')}
-              openImport={() => navigateWithFlush(() => setWorkspaceMode('import'))}
-              restore={handleImportProjectJson}
-              restoreArchiveProjects={handleRestoreArchiveProjects}
+              openExport={() => guardProjectExport(() => openPlan('history', 'export-content'))}
+              openImport={() => { if (guardAuthorWorkspaceWrite()) navigateWithFlush(() => setWorkspaceMode('import')); }}
+              restore={async (...args) => {
+                if (!guardAuthorWorkspaceWrite()) return { ok: false, error: 'Switch to Author Perspective before importing.' };
+                return handleImportProjectJson(...args);
+              }}
+              restoreArchiveProjects={async (...args) => {
+                if (!guardAuthorWorkspaceWrite()) return {
+                  ok: false,
+                  count: 0,
+                  remainingProjects: savedProjects,
+                  error: 'Switch to Author Perspective before restoring an archive.',
+                };
+                return handleRestoreArchiveProjects(...args);
+              }}
               downloadBackup={(backup) =>
                 downloadTextFile(
                   safeFilename(activeProject.name, `r${backup.revision}-${backup.id.slice(0, 8)}-backup`, 'json'),
@@ -2341,7 +2439,7 @@ function App() {
               project={activeProject}
               state={readerPerspectiveState}
               projection={readerProjection}
-              onChangeState={setReaderPerspectiveState}
+              onChangeState={(nextState) => navigateWithFlush(() => setReaderPerspectiveState(nextState))}
             />
           }
           entities={readerProjection.permittedEntities}
@@ -2361,9 +2459,19 @@ function App() {
             setMobileTab('inspector');
           }}
           outputExpanded={showOutputDrawer}
-          onToggleOutput={() => setShowOutputDrawer((value) => !value)}
+          onToggleOutput={() => {
+            if (readerProjection.isReaderScoped) {
+              setStatusNotification('Generated output is unavailable in Reader Perspective.');
+              return;
+            }
+            setShowOutputDrawer((value) => !value);
+          }}
           decisionInbox={
-            <DecisionInboxPanel
+            readerProjection.isReaderScoped ? (
+              <div className="rounded-lg border border-pcc-line bg-pcc-surface p-3 text-xs text-pcc-secondary dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary">
+                Decision Inbox is available in Author Perspective.
+              </div>
+            ) : <DecisionInboxPanel
               key={activeProject.id}
               decisions={snapshot.decisions}
               activeProjectId={activeProject.id}
@@ -2381,7 +2489,11 @@ function App() {
             />
           }
           graphControls={
-            <PromptInput
+            readerProjection.isReaderScoped ? (
+              <div className="rounded-lg border border-pcc-line bg-pcc-surface p-3 text-xs text-pcc-secondary dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary">
+                Prompt controls are available in Author Perspective.
+              </div>
+            ) : <PromptInput
               key={activeProject.id}
               prompt={snapshot.originalIdea}
               setPrompt={planHandlers.handleSetOriginalIdea}
@@ -2403,14 +2515,14 @@ function App() {
                   <BeliefGraph
                     key={activeProject.id}
                     data={{
-                      prompt: snapshot.originalIdea,
+                      prompt: readerProjection.isReaderScoped ? '' : snapshot.originalIdea,
                       entities: readerProjection.permittedEntities,
                       relationships: readerProjection.permittedRelationships,
                     }}
                     isLoading={isGraphLoading}
                     error={analysisError}
-                    selectedEntity={selectedEntity}
-                    selectedRelationship={selectedRelationship}
+                    selectedEntity={visibleSelectedEntity}
+                    selectedRelationship={visibleSelectedRelationship}
                     onSelectEntity={(entity) => {
                       setSelectedEntityId(entity ? (entity.id ?? entity.name) : null);
                       if (entity) {
@@ -2492,7 +2604,7 @@ function App() {
                   <DualTrackTimelineV4
                     project={activeProject}
                     allowedSectionIds={
-                      readerProjection.isReaderScoped ? readerProjection.permittedSectionIds : undefined
+                      readerProjection.isReaderScoped ? readerTimelineAllowedSectionIds : undefined
                     }
                     readOnly={readerProjection.isReaderScoped}
                     onSaveChronology={(records, edges) =>
@@ -2539,7 +2651,11 @@ function App() {
             </div>
           }
           generatedOutput={
-            <OutputDisplay
+            readerProjection.isReaderScoped ? (
+              <div className="rounded-lg border border-pcc-line bg-pcc-surface p-3 text-xs text-pcc-secondary dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary">
+                Generated output is unavailable in Reader Perspective.
+              </div>
+            ) : <OutputDisplay
               key={activeProject.id}
               originalIdea={snapshot.originalIdea}
               refinedPrompt={snapshot.refinedPrompt}
@@ -2573,13 +2689,20 @@ function App() {
           }
           contextualInspector={
             <ContextualInspector
-              activeTab={rightPanelTab}
-              historyTarget={historyTarget}
-              onSelectTab={setRightPanelTab}
-              project={activeProject}
-              savedProjects={savedProjects}
-              selectedEntity={selectedEntity}
-              selectedRelationship={selectedRelationship}
+              readerMode={readerProjection.isReaderScoped}
+              activeTab={readerProjection.isReaderScoped && rightPanelTab === 'history' ? 'story-bible' : rightPanelTab}
+              historyTarget={readerProjection.isReaderScoped ? null : historyTarget}
+              onSelectTab={(tab) => {
+                if (readerProjection.isReaderScoped && tab === 'history') {
+                  setStatusNotification('Project history and exports are available in Author Perspective.');
+                  return;
+                }
+                setRightPanelTab(tab);
+              }}
+              project={readerProjection.isReaderScoped ? studioScopedProject : activeProject}
+              savedProjects={readerProjection.isReaderScoped ? [] : savedProjects}
+              selectedEntity={visibleSelectedEntity}
+              selectedRelationship={visibleSelectedRelationship}
               onSelectEntity={(entity) => {
                 setSelectedEntityId(entity ? (entity.id ?? entity.name) : null);
                 if (entity) setSelectedRelationshipId(null);
@@ -2588,49 +2711,88 @@ function App() {
                 setSelectedRelationshipId(relationship?.id ?? null);
                 if (relationship) setSelectedEntityId(null);
               }}
-              onAttributeChange={planHandlers.handleAttributeChange}
-              onRenameEntity={planHandlers.handleRenameEntity}
-              onAddEntity={planHandlers.handleAddEntity}
-              onUpsertRelationship={planHandlers.handleUpsertRelationship}
-              onUpdateRelationshipById={planHandlers.handleUpdateRelationshipById}
-              onRemoveRelationship={planHandlers.handleRemoveRelationship}
-              onUpdateStoryBible={planHandlers.handleUpdateStoryBible}
-              onConfirmPendingStoryBible={planHandlers.handleConfirmPendingStoryBible}
+              onAttributeChange={(...args) => {
+                if (guardAuthorWorkspaceWrite()) planHandlers.handleAttributeChange(...args);
+              }}
+              onRenameEntity={(...args) => {
+                if (guardAuthorWorkspaceWrite()) planHandlers.handleRenameEntity(...args);
+              }}
+              onAddEntity={(...args) => {
+                if (guardAuthorWorkspaceWrite()) planHandlers.handleAddEntity(...args);
+              }}
+              onUpsertRelationship={(...args) => {
+                if (guardAuthorWorkspaceWrite()) planHandlers.handleUpsertRelationship(...args);
+              }}
+              onUpdateRelationshipById={(...args) => {
+                if (guardAuthorWorkspaceWrite()) planHandlers.handleUpdateRelationshipById(...args);
+              }}
+              onRemoveRelationship={(...args) => {
+                if (guardAuthorWorkspaceWrite()) planHandlers.handleRemoveRelationship(...args);
+              }}
+              onUpdateStoryBible={(...args) => {
+                if (guardAuthorWorkspaceWrite()) planHandlers.handleUpdateStoryBible(...args);
+              }}
+              onConfirmPendingStoryBible={(...args) => {
+                if (guardAuthorWorkspaceWrite()) planHandlers.handleConfirmPendingStoryBible(...args);
+              }}
               storyBibleErrors={storyBibleErrors}
               focusedStoryBibleField={focusedStoryBibleField}
-              consistencyIssues={consistencyIssues}
-              onNavigateConsistencyTarget={planHandlers.handleNavigateConsistencyTarget}
-              onRestoreRevision={planHandlers.handleRestoreRevision}
+              consistencyIssues={displayedConsistencyIssues}
+              onNavigateConsistencyTarget={(target) => {
+                if (!readerProjection.isReaderScoped) {
+                  planHandlers.handleNavigateConsistencyTarget(target);
+                } else if (target.sectionId) {
+                  navigateToSection(target.sectionId);
+                } else if (target.entityId && readerProjection.permittedEntityIds.has(target.entityId)) {
+                  navigateToEntity(target.entityId);
+                }
+              }}
+              onRestoreRevision={(revisionId) => {
+                if (guardAuthorWorkspaceWrite()) planHandlers.handleRestoreRevision(revisionId);
+              }}
               onSwitchProject={handleSwitchProject}
-              onCreateNewProject={handleCreateNewProject}
-              onDeleteProject={handleDeleteProject}
-              onExportJson={() =>
-                triggerProjectBackupDownload(activeProject, `r${activeProject.revision}-backup`)
-              }
-              onExportStoryBibleMarkdown={() => triggerStoryBibleMarkdownDownload(activeProject)}
-              onExportPromptText={() => triggerRefinedPromptDownload(activeProject)}
-              onExportManuscript={snapshot.manuscriptVersionId ? exportManuscript : undefined}
+              onCreateNewProject={(...args) => {
+                if (guardAuthorWorkspaceWrite()) handleCreateNewProject(...args);
+              }}
+              onDeleteProject={(projectId) => {
+                if (guardAuthorWorkspaceWrite()) handleDeleteProject(projectId);
+              }}
+              onExportJson={() => guardProjectExport(() => triggerProjectBackupDownload(activeProject, `r${activeProject.revision}-backup`))}
+              onExportStoryBibleMarkdown={() => guardProjectExport(() => triggerStoryBibleMarkdownDownload(activeProject))}
+              onExportPromptText={() => guardProjectExport(() => triggerRefinedPromptDownload(activeProject))}
+              onExportManuscript={snapshot.manuscriptVersionId && !readerProjection.isReaderScoped ? exportManuscript : undefined}
               onExportManuscriptDocx={
-                manuscriptSections(activeProject).length > 0 ? exportManuscriptDocx : undefined
+                manuscriptSections(activeProject).length > 0 && !readerProjection.isReaderScoped ? exportManuscriptDocx : undefined
               }
               onExportManuscriptText={
-                manuscriptSections(activeProject).length > 0 ? exportManuscriptText : undefined
+                manuscriptSections(activeProject).length > 0 && !readerProjection.isReaderScoped ? exportManuscriptText : undefined
               }
               onOpenReviewDiagnostics={() => navigateWithFlush(() => setWorkspaceMode('review'))}
               onJumpToSection={navigateToSection}
               aiConfigured={aiPlanActions.aiConfigured}
-              onSendOpportunityToReview={narrativeActions.handleSendOpportunityToReview}
-              contentExports={contentExports.map(({ id, label }) => ({ id, label }))}
-              onExportContent={exportContent}
-              onExportContentBundle={exportContentBundle}
-              onCreateOpportunity={narrativeActions.handleCreateOpportunity}
-              onCreateOpportunityBatch={narrativeActions.handleCreateOpportunitiesBatch}
-              onTransitionOpportunity={narrativeActions.handleTransitionOpportunity}
-              onImportProjectJson={handleImportProjectJson}
+              onSendOpportunityToReview={(...args) => {
+                if (guardAuthorWorkspaceWrite()) narrativeActions.handleSendOpportunityToReview(...args);
+              }}
+              contentExports={readerProjection.isReaderScoped ? [] : contentExports.map(({ id, label }) => ({ id, label }))}
+              onExportContent={(id) => guardProjectExport(() => exportContent(id))}
+              onExportContentBundle={(ids) => guardProjectExport(() => exportContentBundle(ids))}
+              onCreateOpportunity={(...args) => {
+                if (guardAuthorWorkspaceWrite()) narrativeActions.handleCreateOpportunity(...args);
+              }}
+              onCreateOpportunityBatch={(...args) => {
+                if (guardAuthorWorkspaceWrite()) narrativeActions.handleCreateOpportunitiesBatch(...args);
+              }}
+              onTransitionOpportunity={(...args) => {
+                if (guardAuthorWorkspaceWrite()) narrativeActions.handleTransitionOpportunity(...args);
+              }}
+              onImportProjectJson={async (rawJson) => {
+                if (!guardAuthorWorkspaceWrite()) return { ok: false, error: 'Switch to Author Perspective before importing a project.' };
+                return handleImportProjectJson(rawJson);
+              }}
               onPreviewProjectJson={parseProjectBackup}
               isLoading={isGraphLoading}
               allowedSectionIds={
-                readerProjection.isReaderScoped ? readerProjection.permittedSectionIds : undefined
+                readerProjection.isReaderScoped ? readerTimelineAllowedSectionIds : undefined
               }
               allowedEntityIds={
                 readerProjection.isReaderScoped ? readerProjection.permittedEntityIds : undefined
@@ -2811,7 +2973,7 @@ function App() {
               />
             )}
 
-            {companionState.kind === 'citation' && (
+            {companionState.kind === 'citation' && !readerProjection.isReaderScoped && (
               <div className="space-y-3" data-testid="companion-citation-diff">
                 {(() => {
                   if (!companionCitationAnchor) {
@@ -2939,10 +3101,13 @@ function App() {
                     {readerProjection.withheldStoryBibleNotice}
                   </p>
                 )}
-                {Object.entries(snapshot.storyBible).map(([fieldKey, entry]) => {
+                {(readerProjection.isReaderScoped
+                  ? Object.entries(readerProjection.permittedStoryBible).map(([fieldKey, value]) => [fieldKey, { value }] as const)
+                  : Object.entries(snapshot.storyBible)
+                ).map(([fieldKey, entry]) => {
                   const fieldObj = entry as { value?: string };
                   const displayVal = readerProjection.isReaderScoped
-                    ? readerProjection.permittedStoryBible[fieldKey] ?? '(Withheld past Reader boundary)'
+                    ? fieldObj.value || '(Unset)'
                     : fieldObj?.value || '(Unset)';
                   return (
                     <div key={fieldKey} className="pcc-canon-surface rounded-lg border p-2.5">
@@ -3044,7 +3209,7 @@ function App() {
               </div>
             )}
 
-            {companionState.kind === 'alternative-compare' && (
+            {companionState.kind === 'alternative-compare' && !readerProjection.isReaderScoped && (
               <div className="space-y-3" data-testid="companion-alternative-compare">
                 <div className="pcc-reference-surface rounded-lg p-2.5 text-[11px]">
                   <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
@@ -3201,20 +3366,21 @@ function App() {
 
       <ContextInspectorModal
         key={inspectorCitationFocus ? `ctx-${inspectorCitationFocus.id}` : 'ctx-default'}
-        isOpen={showContextInspector}
+        isOpen={showContextInspector && !readerProjection.isReaderScoped}
         onClose={() => setShowContextInspector(false)}
         project={activeProject}
         activeSectionId={focusedSectionId ?? manuscriptSections(activeProject)[0]?.id}
         readerProjection={readerProjection}
         focusCitationAnchor={inspectorCitationFocus}
         onOpenLocksManager={() => {
+          if (readerProjection.isReaderScoped) return;
           setShowContextInspector(false);
           setUnifiedProposalInitialTab('locks');
           setShowUnifiedProposalModal(true);
         }}
       />
 
-      {showUnifiedProposalModal && proposalTargetProjectId && !proposalModalProject && (
+      {!readerProjection.isReaderScoped && showUnifiedProposalModal && proposalTargetProjectId && !proposalModalProject && (
         <div role="alert" className="fixed inset-x-4 top-4 z-[120] mx-auto max-w-xl rounded-lg border border-pcc-danger-ink/30 bg-pcc-surface p-4 text-sm shadow-lg dark:bg-pcc-dark-surface">
           <p className="font-semibold">The proposal target project is no longer available.</p>
           <p className="mt-1">The review cannot show or apply a proposal against a different project.</p>
@@ -3231,7 +3397,7 @@ function App() {
         </div>
       )}
 
-      {proposalModalProject && (
+      {!readerProjection.isReaderScoped && proposalModalProject && (
       <UnifiedProposalReviewModal
         isOpen={showUnifiedProposalModal}
         onClose={() => {

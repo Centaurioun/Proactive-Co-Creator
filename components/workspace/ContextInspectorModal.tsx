@@ -149,7 +149,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
       anchors.push(focusCitationAnchor);
     }
 
-    for (const claim of project.narrative?.claims ?? []) {
+    for (const claim of readerProjection?.isReaderScoped ? [] : project.narrative?.claims ?? []) {
       for (let i = 0; i < (claim.anchors ?? []).length; i += 1) {
         const a = claim.anchors[i];
         const targetId = a.sourceId;
@@ -170,7 +170,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
       }
     }
 
-    for (const issue of project.narrative?.issues ?? []) {
+    for (const issue of readerProjection?.isReaderScoped ? [] : project.narrative?.issues ?? []) {
       for (let i = 0; i < (issue.anchors ?? []).length; i += 1) {
         const a = issue.anchors[i];
         const targetId = a.sourceId;
@@ -353,7 +353,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
           </div>
           <div className="pcc-canon-surface rounded-lg p-2">
             <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">Omitted</div>
-            <div className="font-mono text-sm font-bold pcc-tabular text-pcc-stale-ink dark:text-pcc-dark-stale-ink">{report.counts.omitted}</div>
+            <div className="font-mono text-sm font-bold pcc-tabular text-pcc-stale-ink dark:text-pcc-dark-stale-ink">{readerProjection?.isReaderScoped ? '—' : report.counts.omitted}</div>
           </div>
           <div className="pcc-canon-surface rounded-lg p-2">
             <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">Est. Tokens</div>
@@ -366,7 +366,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
             <div className="font-mono text-sm font-bold pcc-tabular text-pcc-stale-ink dark:text-pcc-dark-stale-ink">{report.activeLocks.length}</div>
           </div>
         </div>
-        {report.historyWindow && report.historyWindow.omittedMessages > 0 && (
+        {!readerProjection?.isReaderScoped && report.historyWindow && report.historyWindow.omittedMessages > 0 && (
           <div
             data-testid="context-inspector-history-cap-banner"
             className="border-b border-pcc-line bg-pcc-stale/40 px-5 py-2 text-xs text-pcc-stale-ink dark:border-pcc-dark-line dark:bg-pcc-dark-stale/40 dark:text-pcc-dark-stale-ink sm:px-6"
@@ -397,7 +397,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
               onClick={() => setFilterTab('omitted')}
               className={ATELIER_SEGMENT_TAB(filterTab === 'omitted')}
             >
-              Omitted &amp; Reasons ({omittedItems.length})
+              Omitted &amp; Reasons{readerProjection?.isReaderScoped ? '' : ` (${omittedItems.length})`}
             </button>
             <button
               type="button"
@@ -407,7 +407,7 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
               onClick={() => setFilterTab('citations')}
               className={ATELIER_SEGMENT_TAB(filterTab === 'citations')}
             >
-              Citation Diff Cards (UIC-02) ({citationCards.length})
+              Citation Diff Cards (UIC-02){readerProjection?.isReaderScoped ? '' : ` (${citationCards.length})`}
             </button>
           </div>
         </div>
@@ -445,7 +445,13 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
               </div>
             ))}
 
-          {filterTab === 'omitted' &&
+          {filterTab === 'omitted' && readerProjection?.isReaderScoped && (
+            <div className="py-8 text-center text-xs text-pcc-muted dark:text-pcc-dark-muted">
+              Some context is withheld while Reader Boundary is active.
+            </div>
+          )}
+
+          {filterTab === 'omitted' && !readerProjection?.isReaderScoped &&
             (omittedItems.length > 0 ? (
               omittedItems.map((item) => (
                 <div
@@ -480,7 +486,13 @@ export const ContextInspectorModal: React.FC<ContextInspectorModalProps> = ({
               </div>
             ))}
 
-          {filterTab === 'citations' &&
+          {filterTab === 'citations' && readerProjection?.isReaderScoped && (
+            <div className="py-8 text-center text-xs text-pcc-muted dark:text-pcc-dark-muted">
+              Citation details are available in Author Perspective.
+            </div>
+          )}
+
+          {filterTab === 'citations' && !readerProjection?.isReaderScoped &&
             (citationCards.length > 0 ? (
               citationCards.map((card) => (
                 <div

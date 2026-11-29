@@ -57,6 +57,22 @@ export const DEFAULT_READER_PERSPECTIVE_STATE: ReaderPerspectiveState = {
   worldTimeFilter: 'all',
 };
 
+/** Start a switched project at its first passage; never reuse another project's offsets. */
+export function resetReaderBoundaryForProject(
+  project: CreativeProject,
+  current: ReaderPerspectiveState
+): ReaderPerspectiveState {
+  if (current.mode !== 'reader') return DEFAULT_READER_PERSPECTIVE_STATE;
+  const firstSection = manuscriptSections(project)[0];
+  return {
+    mode: 'reader',
+    readerCutoffSectionId: firstSection?.id ?? null,
+    readerCutoffOrder: 1,
+    readerCutoffCharOffset: 0,
+    worldTimeFilter: 'all',
+  };
+}
+
 export interface ReaderScopedProjection {
   state: ReaderPerspectiveState;
   scopedDigestKey: string;
@@ -145,10 +161,12 @@ export function buildReaderScopedProjection(
 
   // 2. Optional independent Story-World-Time axis filter
   let finalPermittedSections = readerPermittedSections;
+  const partialReaderCutoff =
+    isReaderScoped && state.readerCutoffCharOffset !== null;
   const isWorldTimeFiltered =
     state.worldTimeFilter !== 'all' &&
     state.worldTimeFilter !== '' &&
-    !(state.worldTimeFilter === 'sync-to-reader' && !isReaderScoped);
+    !(state.worldTimeFilter === 'sync-to-reader' && (!isReaderScoped || partialReaderCutoff));
 
   if (isWorldTimeFiltered) {
     const chrono = buildDualTrackChronology(project, {
@@ -354,7 +372,7 @@ export function buildReaderScopedProjection(
     permittedStoryBible,
     withheldStoryBibleNotice:
       withheldCount > 0
-        ? `${withheldCount} global Story Bible field(s) (conflict, themes, setting, continuity) withheld under Reader Boundary to prevent later-plot spoilers.`
+        ? 'Author-only Story Bible details are hidden in Reader Perspective.'
         : null,
     activeWorldTimeMatchesCount: finalPermittedSections.length,
     unsupportedPathNotice: isReaderScoped
@@ -499,6 +517,12 @@ export function guardActionUnderReaderScope(
       reason: 'Full Project Overview summarizes all chapters, locks, threads, and alternatives across the entire manuscript. Exit Reader Mode to Author Mode to inspect full project metrics.',
     };
   }
+  if (actionKind === 'project-export') {
+    return {
+      allowed: false,
+      reason: 'Project exports include material outside the current Reader boundary. Switch to Author Perspective before exporting.',
+    };
+  }
   if (actionKind === 'recovery-assistant') {
     return {
       allowed: false,
@@ -587,6 +611,9 @@ export function buildReaderScopedProjectView(
   const scopedSnapshot = {
     ...project.snapshot,
     storyBible: scopedStoryBible,
+    ...(projection.isReaderScoped
+      ? { originalIdea: '', refinedPrompt: '', freeformNotes: '', decisions: [] }
+      : {}),
     entities: [...projection.permittedEntities, ...permittedSceneEntities],
     relationships: projection.permittedRelationships,
     extractions: [],
@@ -665,8 +692,18 @@ export function buildReaderScopedProjectView(
     isAnchorWithinReaderCutoff(note.sectionId, note.endOffset, note.startOffset)
   );
 
-  const scopedChronology = (narrative.chronologyRecords ?? []).filter((rec) =>
-    permittedSectionIds.has(rec.sectionId)
+  const partialCutoffSectionId =
+    projection.isReaderScoped && projection.state.readerCutoffCharOffset !== null
+      ? projection.state.readerCutoffSectionId
+      : null;
+  const scopedChronology = (narrative.chronologyRecords ?? []).filter(
+    (rec) => permittedSectionIds.has(rec.sectionId) && rec.sectionId !== partialCutoffSectionId
+  );
+  const scopedChronologyRecordIds = new Set(scopedChronology.map((record) => record.id));
+  const scopedRelativeTemporalEdges = (narrative.relativeTemporalEdges ?? []).filter(
+    (edge) =>
+      scopedChronologyRecordIds.has(edge.sourceRecordId) &&
+      scopedChronologyRecordIds.has(edge.targetRecordId)
   );
 
   const scopedEpistemic = (narrative.epistemicAssertions ?? []).filter((assertion) => {
@@ -791,6 +828,7 @@ export function buildReaderScopedProjectView(
       creativeIdeas: scopedIdeas,
       readingMarginNotes: scopedMarginNotes,
       chronologyRecords: scopedChronology,
+      relativeTemporalEdges: scopedRelativeTemporalEdges,
       epistemicAssertions: scopedEpistemic,
       narrativeThreads: scopedThreads,
       qaHistory: scopedQaHistory,
