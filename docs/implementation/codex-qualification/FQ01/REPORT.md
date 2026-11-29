@@ -1,58 +1,71 @@
 # FQ01 — Engineering Baseline & Runtime Stabilization Report
 
-**Assignment:** `PCC-CODEX-FQ01`
+**Assignment:** `PCC-CODEX-FQ01`, with Architect-authorized continuation `PCC-CODEX-FQ01-R1`
 **Baseline:** `d96a80b571746a0116ba7ac6c07a1c67ffd8ffe6`
 **Branch:** `codex/fq01-baseline-stabilization`
-**Runtime:** Node `v26.12.1`, npm `11.20.0`
-**Date:** 2026-11-29
+**Code commit:** `15527cf`
+**Runtime matrix:** Node 22.13.0, 22.23.5, 24.22.3, and 26.12.1
+**Updated:** 2026-11-29
 
-CodeScene-informed observations from the Project Architect have been recorded in [CODESCENE-REMEDIATION.md](../CODESCENE-REMEDIATION.md), with the exact analyzed commit and some per-file change-frequency metrics explicitly marked unknown.
+CodeScene-informed observations from the Project Architect are recorded in [CODESCENE-REMEDIATION.md](../CODESCENE-REMEDIATION.md). The report keeps the analyzed commit and unavailable file-change metrics explicitly marked as unknown.
 
 ## Summary
 
-FQ01 repaired a reproducible clean-install lockfile failure and a Story Development editor/staging defect. Story Development's edited paths now typecheck, and regression tests cover preview construction, segment editing, and the multi-section staging guard. The qualification is **not fully green**: strict typecheck still reports 48 out-of-scope schema/model diagnostics; the full test suite has one unrelated failing legacy rate-limit test; and the scripted browser smoke is blocked by a stale navigation selector. No release approval is implied.
+The FQ01 continuation repaired all 48 remaining strict TypeScript diagnostics without weakening compiler settings, aligned stale persisted-field assumptions with current schemas, and strengthened Story Development proposal and persistence qualification. The full test suite and browser smoke now pass. Clean install, typecheck, tests, lint, and build also pass across the declared Node 22.13.0 minimum, current Node 22, Node 24, and supplementary Node 26.
+
+This is engineering qualification evidence for the isolated branch. It does not imply owner acceptance, merge, deployment, or release approval.
 
 ## Changes
 
-- Regenerated `package-lock.json` after clean `npm ci` failed with `EUSAGE` because npm could not find platform-specific optional dependency lock records (Tailwind Oxide, Lightning CSS, and esbuild). Resolver comparison found 45 package records added and 39 removed, with zero version changes and no `package.json` changes. A subsequent clean `npm ci --no-audit --no-fund` installed 292 packages successfully.
-- Replaced the ambiguous Story Development preview builder overload with the single `(sections, plan)` contract and removed duplicate singular count aliases.
-- Fixed Story Development's segment title, target, outline, and draft callbacks to update the persisted plan array through the session updater. Corrected chapter word count fields.
-- Prevented undivided prose for a multi-section segment from being staged as one-section replacement. The UI disables unsafe segment and aggregate staging and explains why; single-section staging remains supported.
-- Corrected token-usage field reads in Story Development and Story Q&A to use provider-reported input usage with the existing actual-prompt fallback.
-- Added targeted regression coverage in `tests/wp04StoryDevQaReview.test.ts`.
+- Regenerated `package-lock.json` in the initial FQ01 implementation after a clean `npm ci` failed with `EUSAGE` for missing platform-specific optional records. The resolver comparison added 45 package records and removed 39, with no version or `package.json` declaration changes. The repaired lock has now passed clean installs on this macOS arm64 host across all four runtime checks below.
+- Replaced the ambiguous Story Development preview builder overload with the single `(sections, plan)` contract; fixed persisted segment title, target, outline, and draft editing; and prevented undivided multi-section prose from being staged as a one-section replacement.
+- Added Story Development regressions for empty and partial previews, multi-section staging rejection, exact per-segment section targets, stale revision rejection, hard Creative Lock enforcement, canonical non-mutation after durable write failure, and a successful session save followed by simulated process restart and IndexedDB reload.
+- Cleared the remaining type mismatches by using Zod input types for requests with defaulted input fields, adding source/impact kinds already produced by Story Lab, matching Reader Scope and reconciliation code to current persisted anchor and epistemic fields, using the canonical undo-history shape, adding required fields to the Salt Ledger sample, and removing unsupported restore remappings for fields not present in strict record schemas.
+- Added Reader Mode regressions for cutoff-safe, section-only creative ideas and for current-schema epistemic assertions. The checks confirmed unsupported immutable-source data failed schema validation first, and that the prior projection could leak a later-plot idea before the cutoff correction.
+- Refreshed `scripts/e2e-browser-smoke.sh` selectors to the current M6 UI, including the `World` workspace entry, current project form names, exact undo/redo controls, and exact mobile Inspector button. The API trap continues to block all non-metadata API requests. It permits only local capability discovery and the read-only provider status GET, which reports local connection/preferences/usage metadata and does not call an AI provider.
+- Narrowed E2E-F's IndexedDB write counter to the canonical `projects` object store. The narrative memory index is a separate derived cache; counting its rebuild write had falsely failed the project-data preservation assertion. The test resets its project-store counter immediately before injecting the read fault.
+- Documented Story Lab's initialization behavior: existing active sandboxes are selected on view entry; an empty project starts with local form defaults; the `Create Sandbox` action is the point that creates and saves a sandbox. The earlier manual UI note that a default session was “created on open” was not supported by the component lifecycle and has been corrected: that observation may have been a pre-existing seeded sample sandbox. No cleanup of local sample data was performed.
 
 ## Verification evidence
 
-| Check | Result | Evidence and limits |
-|---|---|---|
-| Clean install before lock repair | FAIL, reproduced | npm `EUSAGE`, omitted platform optional package records. |
-| Clean install after lock repair | PASS | `npm ci --no-audit --no-fund`; 292 packages installed. npm emitted an install-script notice; no scripts were manually invoked. |
-| `npm run lint` | PASS | Final source state. |
-| `npm run typecheck` | FAIL, 48 diagnostics | Final source state. There are no remaining diagnostics in `StoryDevelopmentWorkspace.tsx`, `storyDevelopmentEngine.ts`, or `storyQaEngine.ts`. Remaining diagnostics are in `readerScope.ts`, `analysisRunEngine.ts`, `fullFidelityRecovery.ts`, `advancedCreativeTools.ts`, `saltLedgerSample.ts`, and `storyLabEngine.ts`; they concern cross-domain schema/model mismatches and were left for follow-up rather than broadening this assignment. |
-| Focused Story Development/QA test | PASS, 7/7 | New test failed before fix by producing a replacement against only `sec-1` from a segment targeted at `sec-1` and `sec-2`; passed after fix. |
-| Focused Story Development + WP08 tests | PASS, 15/15 | `tsx --test tests/wp04StoryDevQaReview.test.ts tests/wp08FinalIntegrationAndRemediation.test.ts`. |
-| `npm test` | FAIL, 670/671 | One existing `IA-13` rate-limit test in `tests/independentAuditRemediation.test.ts:532` received 404 where it expects 200 from legacy `/api/generate/story`. No production route changes were made in this work. The other 670 tests passed. |
-| `npm run build` | PASS | Production bundle built; existing warning remains for >500 kB chunks (main JS 1,751.29 kB). |
-| Automated browser smoke (`scripts/e2e-browser-smoke.sh`) | FAIL / incomplete | E2E-A timed out after 30 seconds looking for a `banner`-scoped `Projects` button. The running M6 shell exposes Projects as a button outside that expected banner selector. The script did not exercise the remaining flows; no page errors were recorded, and its two console 500s came from its deliberate API blockers. |
-| Manual local browser smoke | PARTIAL PASS | Chromium in the in-app browser rendered Projects, Write, World, Creative Studio, Story Development, Review, Search, AI Settings, Story Lab, and Recovery Assistant. Inspected controls/state only; no generation, backup, restore, export, provider setup, or external call was triggered. The app showed its pre-existing sample workspace and no cloud backup. Opening Story Lab created its default local session; this browser-state side effect is disclosed here. No manuscript was entered or changed. |
+All four clean installs used temporary source copies of this branch, leaving the owner checkout and this FQ01 worktree's package files unchanged. Tests use local/synthetic fixtures unless the row says otherwise.
 
-The server health endpoint was checked with a dummy `GEMINI_API_KEY=fq01-disabled-sentinel` sentinel solely to start the UI smoke server. It is not a credential. The server reports configured based on presence; this did not establish provider reachability and no AI request was made.
+| Runtime / command | Result | Evidence and limits |
+|---|---|---|
+| Node `22.13.0` / npm `10.9.2` | PASS | Clean `npm ci --no-audit --no-fund`, typecheck, all 672 tests, lint, and production build. This is the declared minimum Node runtime. |
+| Node `22.23.5` / npm `10.9.2` | PASS | Same checks; all 672 tests passed. This was the current `node@22` package resolved on 2026-11-29. |
+| Node `24.22.3` / npm `11.20.0` | PASS | Same checks; all 672 tests passed. npm printed an install-script allow-list notice for `fsevents`, `protobufjs`, and `esbuild`; no install-script exception was approved. The installed packages still supported the passing checks and build. |
+| Node `26.12.1` / npm `11.20.0` | PASS (supplementary) | Same checks; all 672 tests passed. The same npm install-script notice appeared. Node 26 is outside the declared `engines` range and is supplementary evidence only. |
+| Lockfile / manifest review | PASS | The qualification commits did not modify either package manifest or lockfile. The pre-existing FQ01 lock repair remains in place and `npm ci` succeeded in each clean runtime copy on macOS arm64. Other OS/package-manager combinations were not exercised. |
+| `npm run typecheck` | PASS | Zero diagnostics. Baseline at `d96a80b` had 61 diagnostics; after the first FQ01 Story Development work, 48 remained; R1 resolved those 48. No compiler flags or schema strictness were weakened. |
+| `npm test` | PASS, 672/672 | Includes IA-13. The earlier one-off 404 from the legacy IA-13 rate-limit test did not reproduce in focused or full reruns. No route or test expectation was changed. |
+| `npm run lint` | PASS | Passes on all four Node matrix copies and the primary worktree. |
+| `npm run build` | PASS | Passes on all four Node matrix copies and the primary worktree. The known production bundle warning remains: main JS is about 1.75 MB minified, and the PDF worker is about 1.05 MB. |
+| Story Development regression | PASS | Focused tests and the full suite cover empty/partial expansion preview, rejection of a combined segment with multiple section IDs, exact independent section targets, stale revision blocking, Creative Lock blocking, failed durable save preserving the stored project, and successful session reload from the fake IndexedDB test store after process-state reset. The Story Development session reload test uses the repository's synthetic `FakeIndexedDB`; it is not a browser UI reload test. |
+| `scripts/e2e-browser-smoke.sh` | PASS, E2E-A–I | Chromium at `http://127.0.0.1:3000`; E2E-A through E2E-I all passed with zero page errors, zero console errors, and zero blocked provider/inference requests in the final run. Browser workflows verified rapid project switching and reload, Story Bible edits, batch review/undo, IndexedDB read-error recovery, deletion quota preservation, generation-mode persistence, keyboard focus, and 390×844 mobile behavior. Metadata status/capability reads were allowed; no provider inference, credential entry, or paid call occurred. |
+| Story Lab initialization | Code review | `StoryLabWorkspace` initializes component state from saved active sandboxes or local draft defaults. `onSaveSandboxes` is invoked by explicit create/update handlers, not on mount. No new browser end-to-end Story Lab creation scenario was run in R1. |
+| Prior manual local UI inspection | PARTIAL, historical | The earlier FQ01 inspection rendered the main workspaces and Story Lab without generation or backup actions. Its note about a “default local session” being created on view entry is unverified and is not treated as evidence of a mount-time write. |
+
+During repeated development smoke attempts, the shared local server briefly returned 429 responses on metadata polling after earlier runs. The final E2E-A–I run was clean; this local rate-limiter history is not presented as production-provider evidence.
 
 ## Findings and disposition
 
-- **FQ01-01:** clean install lock omission — repaired.
-- **FQ01-02:** segment editor used an incompatible updater input — repaired with durable session update path and targeted regression.
-- **FQ01-03:** combined multi-section prose could replace only its first section — fail-closed staging guard and explanatory UI added.
-- **FQ01-04:** baseline strict typecheck failure — in-scope Story Development errors resolved; 48 cross-domain type diagnostics remain out of scope.
-- **FQ01-05:** full suite has one unrelated legacy rate-limit test failure — recorded for a separate assignment.
-- **FQ01-06:** scripted browser smoke uses a stale selector and stops at E2E-A — recorded; a manual credential-free UI pass covered the assigned visible entry points but not end-to-end persistence, provider behavior, or full scripted workflows.
+- **FQ01-01 — Clean install lock omission:** repaired in the initial FQ01 implementation; clean installs pass on the tested runtime matrix for macOS arm64.
+- **FQ01-02 — Story Development segment editor passed the wrong updater value:** repaired through the persisted plan-array updater; covered by unit regressions.
+- **FQ01-03 — Multi-section expansion could stage only the first section:** staging fails closed unless a drafted segment has exactly one section target; tests assert both rejection and exact targets for separately drafted segments.
+- **FQ01-04 — Strict typecheck failed at baseline:** resolved. Diagnostic count moved from 61 at baseline to zero on the current branch.
+- **FQ01-05 — IA-13 rate-limit test once observed 404:** not reproduced in the final full suite (672/672). No implementation or test change was needed.
+- **FQ01-06 — Browser smoke used selectors from the prior shell:** corrected. E2E-A–I passed on the final run.
+- **FQ01-07 — E2E-F counted a derived cache write as a canonical project write:** corrected the harness to measure only writes to the `projects` store; the read-error and offline-edit protections pass.
+- **FQ01-08 — Story Development durability and E3 target checks:** covered by synthetic durable-storage tests and E3 proposal preview tests. The actual browser UI session reload remains unverified.
 
 ## Limitations and next work
 
-1. Resolve the remaining 48 strict TypeScript diagnostics as a separately scoped schema/model remediation, without weakening `tsconfig` or compiler gates.
-2. Review the legacy IA-13 route expectation against the current API contract and repair the test or implementation in a separate bounded task.
-3. Update browser smoke selectors to the current M6 shell, then rerun the full browser suite; the current run is not a pass.
-4. Qualify persisted segment edits across an actual reload with dedicated browser coverage. Unit regressions cover plan mutation and unsafe staging, but this report does not claim that full browser reload scenario was exercised.
-5. Remove the default Story Lab session created during the manual feature-open smoke only if the owner explicitly wants that local test data removed.
+1. The project remains on a local, unpushed engineering branch. No merge, deployment, or release approval occurred.
+2. Story Development's session durability was verified with the repository's synthetic IndexedDB helper. Add a browser UI save/reload journey if the next qualification gate requires direct browser evidence.
+3. Story Lab initialization was checked against source and documented; no new Story Lab sandbox was created in the final browser smoke run.
+4. Clean installs ran on macOS arm64 only. Windows and Linux package resolution were not tested.
+5. npm 11's install-script allow-list notice appeared during clean installs under Node 24 and Node 26; the checks and build passed with those installs. No approval was granted to alter npm's script policy.
+6. Existing bundle-size warnings remain; bundle decomposition was not part of R1.
 
-No push, merge, deployment, live-provider call, or release approval occurred. The CodeScene register records reported metrics as historical leads because job 8653033's source SHA is not verified; the App.tsx analysis items remain follow-up hypotheses rather than confirmed FQ01 defects.
+The initial FQ01 CodeScene register remains a qualified set of historical leads, not a replacement for source evidence. No live provider operation, credential handling, paid external operation, push, merge, deployment, or release approval occurred.
