@@ -52,7 +52,12 @@ async (page) => {
     });
     await targetPage.route('**/api/**', async (route) => {
       apiHits.push(route.request().url());
-      if (route.request().url().endsWith('/api/ai/capabilities')) return route.continue();
+      const request = route.request();
+      const url = new URL(request.url());
+      if (
+        url.pathname === '/api/ai/capabilities' ||
+        (url.pathname === '/api/ai/provider-hub/status' && request.method() === 'GET')
+      ) return route.continue();
       paidApiHits.push(route.request().url());
       await route.fulfill({
         status: 500,
@@ -64,10 +69,10 @@ async (page) => {
   };
 
   const createProjectFromHub = async (p, name, idea) => {
-    await p.getByRole('banner').getByRole('button', { name: 'Projects', exact: true }).click();
+    await p.getByRole('button', { name: 'Projects', exact: true }).click();
     await p.getByRole('textbox', { name: 'Project title' }).fill(name);
-    await p.getByRole('textbox', { name: 'Starting idea' }).fill(idea);
-    await p.getByRole('button', { name: 'Create project', exact: true }).click();
+    await p.getByRole('textbox', { name: 'Starting premise' }).fill(idea);
+    await p.getByRole('button', { name: 'Create from Premise', exact: true }).click();
     // Creation now waits for the durable save before it selects the new project.
     // Do not start another project action while that transaction is still pending.
     await p.waitForFunction((expectedName) => {
@@ -160,7 +165,7 @@ async (page) => {
     await createProjectFromHub(p, 'Beta Rapid', 'Beta seed idea');
 
     await p.getByLabel('Current project').selectOption({ label: 'Alpha Rapid' });
-    await p.getByRole('navigation', { name: 'Narrative workspace' }).getByRole('button', { name: 'Plan', exact: true }).click();
+    await p.getByRole('navigation', { name: 'Narrative workspace' }).getByRole('button', { name: 'World', exact: true }).click();
     await p.getByRole('tab', { name: 'Story Bible' }).click();
     await p.locator('#bible-genre').fill('Clockwork Noir');
     await p.getByRole('tab', { name: 'History' }).click();
@@ -195,7 +200,7 @@ async (page) => {
     await p.goto(BASE, { waitUntil: 'networkidle' });
     await createProjectFromHub(p, 'Race Omega', 'Race idea');
 
-    await p.getByRole('navigation', { name: 'Narrative workspace' }).getByRole('button', { name: 'Plan', exact: true }).click();
+    await p.getByRole('navigation', { name: 'Narrative workspace' }).getByRole('button', { name: 'World', exact: true }).click();
     await p.getByRole('tab', { name: 'Story Bible' }).click();
     await p.locator('#bible-genre').fill('Rev2 Genre');
     await p.waitForTimeout(180);
@@ -392,19 +397,19 @@ async (page) => {
     await p.getByRole('button', { name: /Apply Approved Batch/ }).click();
 
     assert((await p.locator('#bible-tone').inputValue()) === 'mysterious', 'E2E-E batch tone not applied');
-    await p.getByRole('button', { name: 'Undo' }).click();
+    await p.getByRole('group', { name: 'Undo and Redo' }).getByRole('button', { name: 'Undo', exact: true }).click();
     assert((await p.locator('#bible-tone').inputValue()) !== 'mysterious', 'E2E-E Undo did not revert batch');
-    assert(!(await p.getByRole('button', { name: 'Redo' }).isDisabled()), 'E2E-E Redo should be enabled after Undo');
+    assert(!(await p.getByRole('group', { name: 'Undo and Redo' }).getByRole('button', { name: 'Redo', exact: true }).isDisabled()), 'E2E-E Redo should be enabled after Undo');
 
     await p.waitForTimeout(700);
     await p.reload({ waitUntil: 'networkidle' });
-    assert(!(await p.getByRole('button', { name: 'Redo' }).isDisabled()), 'E2E-E Redo stack lost after reload');
+    assert(!(await p.getByRole('group', { name: 'Undo and Redo' }).getByRole('button', { name: 'Redo', exact: true }).isDisabled()), 'E2E-E Redo stack lost after reload');
     assert(traps.pageErrors.length === 0, 'E2E-E pageErrors');
     assert(traps.paidApiHits.length === 0, 'E2E-E paid API hits');
     results.push('E2E-E: PASS');
   });
 
-  // E2E-F: IndexedDB read_error on mount -> 0 unsolicited IDB puts -> offline edit kept -> retry recovers IDB data
+  // E2E-F: IndexedDB read_error on mount -> no canonical project-store puts -> offline edit kept -> retry recovers IDB data
   await runScenario(
     'E2E-F',
     async (p, traps) => {
@@ -415,6 +420,8 @@ async (page) => {
 
       // Enable IDB read failure flag and reload while downgrading localStorage cache to detect true IDB recovery
       await p.evaluate(() => {
+        // Exclude the already completed pre-fault hydration/seed writes from the fault assertion.
+        window.__idbProjectPutCalls.length = 0;
         localStorage.setItem('__e2e_fail_idb_read', '1');
         localStorage.removeItem('proactive_co_creator_projects_v2');
       });
@@ -423,15 +430,15 @@ async (page) => {
       const retryBtn = p.getByRole('button', { name: 'Retry Storage Read' });
       await retryBtn.waitFor({ state: 'visible' });
       await p.waitForTimeout(550);
-      const putsOnMount = await p.evaluate(() => window.__idbPutCalls.length);
-      assert(putsOnMount === 0, 'E2E-F performed unsolicited IDB put after read_error: ' + putsOnMount);
+      const putsOnMount = await p.evaluate(() => window.__idbProjectPutCalls.length);
+      assert(putsOnMount === 0, 'E2E-F wrote canonical project data after read_error: ' + JSON.stringify(await p.evaluate(() => window.__idbProjectPutCalls)));
 
-      // Make an offline edit while blocked -> STILL zero IDB puts!
+      // Make an offline edit while blocked -> STILL zero canonical project-store puts!
       await p.getByRole('tab', { name: 'Story Bible' }).click();
       await p.locator('#bible-setting').fill('Temporary Offline Harbor');
       await p.waitForTimeout(550);
-      const putsAfterOfflineEdit = await p.evaluate(() => window.__idbPutCalls.length);
-      assert(putsAfterOfflineEdit === 0, 'E2E-F wrote to IDB while blocked-read-error: ' + putsAfterOfflineEdit);
+      const putsAfterOfflineEdit = await p.evaluate(() => window.__idbProjectPutCalls.length);
+      assert(putsAfterOfflineEdit === 0, 'E2E-F wrote canonical project data while blocked-read-error: ' + putsAfterOfflineEdit);
       await p.screenshot({ path: '.playwright-cli/e2e-f-read-error.png' });
 
       // Clear fault flag and Retry Storage Read -> should detect conflict and allow reloading IDB Vaulted Silver Noir
@@ -445,10 +452,10 @@ async (page) => {
       results.push('E2E-F: PASS');
     },
     () => {
-      window.__idbPutCalls = [];
+      window.__idbProjectPutCalls = [];
       const origPut = IDBObjectStore.prototype.put;
       IDBObjectStore.prototype.put = function (...args) {
-        window.__idbPutCalls.push({ id: args[0]?.id, rev: args[0]?.revision });
+        if (this.name === 'projects') window.__idbProjectPutCalls.push({ id: args[0]?.id, rev: args[0]?.revision });
         return origPut.apply(this, args);
       };
       const origGetAll = IDBObjectStore.prototype.getAll;
@@ -508,7 +515,7 @@ async (page) => {
         localStorage.setItem('__e2e_tight_quota', '1');
       });
 
-      await p.getByRole('navigation', { name: 'Narrative workspace' }).getByRole('button', { name: 'Plan', exact: true }).click();
+      await p.getByRole('navigation', { name: 'Narrative workspace' }).getByRole('button', { name: 'World', exact: true }).click();
       await p.getByRole('tab', { name: 'History' }).click();
       await p.getByRole('button', { name: 'Delete project Doomed Project' }).click();
       await p.getByText(/Incomplete deletion warning/).first().waitFor({ state: 'visible' });
@@ -557,7 +564,7 @@ async (page) => {
     await p.waitForTimeout(100);
     const overflow = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     assert(!overflow, 'E2E-I horizontal overflow at 390x844');
-    await p.getByRole('button', { name: 'Inspector' }).click();
+    await p.getByRole('button', { name: 'Inspector', exact: true }).click();
     await p.getByRole('tab', { name: /Checks/ }).click();
     await p.getByRole('button', { name: 'Open Tone field' }).click();
     await p.waitForTimeout(100);

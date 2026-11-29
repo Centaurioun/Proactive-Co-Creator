@@ -27,6 +27,7 @@ import {
   executeGroundedCreativeAction,
 } from '../lib/narrative/sessions/creativeActionService.ts';
 import { createCreativeSession } from '../lib/narrative/sessions/creativeSessionEngine.ts';
+import { creativeIdeaCardSchema } from '../shared/creativeSessionTypes.ts';
 import {
   buildReaderScopedProjection,
   buildReaderScopedProjectView,
@@ -495,6 +496,60 @@ describe('WP08 Final Integration, Remediation & Evidence-Based Acceptance Suite 
       worldTimeFilter: 'all',
     };
 
+    const readerScopedSession = createCreativeSession(sample, {
+      title: 'Reader cutoff safety fixture',
+      mode: 'focused',
+      scope: { kind: 'section', sectionIds: [firstSectionId] },
+    });
+    sample.narrative!.creativeSessions = [readerScopedSession];
+    const unanchoredCutoffIdea = creativeIdeaCardSchema.parse({
+      id: 'idea-unanchored-cutoff',
+      projectId: sample.id,
+      sessionId: readerScopedSession.id,
+      branchId: readerScopedSession.activeBranchId,
+      activeVersionId: 'version-unanchored-cutoff',
+      versions: [{
+        versionId: 'version-unanchored-cutoff',
+        versionNumber: 1,
+        title: 'Unanchored draft',
+        summary: 'Contains material derived from beyond the reader cutoff.',
+        patchBlueprint: {
+          targetSectionId: firstSectionId,
+          proposedProse: 'Future-only reveal: the keeper is the missing sister.',
+        },
+        createdAt: new Date().toISOString(),
+      }],
+      baseRevision: sample.revision,
+      baseSnapshotDigest: readerScopedSession.baseSnapshotDigest,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    const immutableSourceIdea = creativeIdeaCardSchema.parse({
+      id: 'idea-immutable-source',
+      projectId: sample.id,
+      sessionId: readerScopedSession.id,
+      branchId: readerScopedSession.activeBranchId,
+      activeVersionId: 'version-immutable-source',
+      versions: [{
+        versionId: 'version-immutable-source',
+        versionNumber: 1,
+        title: 'Immutable-source draft',
+        summary: 'Derived from retained source material.',
+        sourceRefs: [{
+          sourceId: 'private-import-source',
+          sourceKind: 'immutable-source',
+          label: 'Imported source excerpt',
+          excerpt: 'An unrevealed fact from the imported manuscript.',
+        }],
+        createdAt: new Date().toISOString(),
+      }],
+      baseRevision: sample.revision,
+      baseSnapshotDigest: readerScopedSession.baseSnapshotDigest,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+    sample.narrative!.creativeIdeas = [unanchoredCutoffIdea, immutableSourceIdea];
+
     const projection = buildReaderScopedProjection(sample, readerState);
     assert.equal(projection.isReaderScoped, true);
     assert.equal(projection.permittedSections.length, 1);
@@ -502,6 +557,11 @@ describe('WP08 Final Integration, Remediation & Evidence-Based Acceptance Suite 
     assert.ok(projection.permittedSections[0].text.length <= 180);
 
     const scopedView = buildReaderScopedProjectView(sample, projection);
+    assert.deepEqual(
+      (scopedView.narrative?.creativeIdeas ?? []).map((idea) => idea.id),
+      [],
+      'Reader Mode must withhold unanchored partial-section drafts and immutable-source ideas'
+    );
     // Spoiler Story Bible fields must be cleared on the scoped project view
     assert.equal(scopedView.snapshot.storyBible.centralConflict.value, '');
     assert.equal(scopedView.snapshot.storyBible.continuityRules.value, '');
@@ -593,6 +653,34 @@ describe('WP08 Final Integration, Remediation & Evidence-Based Acceptance Suite 
             ],
           },
         ],
+        epistemicAssertions: [
+          {
+            id: 'epistemic-seg0-keeper',
+            holderId: 'char-kerem',
+            holderName: 'Kerem',
+            claimKey: 'keeper-location',
+            claimLabel: 'Keeper location',
+            claimText: 'The keeper is in the east tower',
+            state: 'believes',
+            asOfSectionId: firstSectionId,
+            sectionId: firstSectionId,
+            confirmedByAuthor: true,
+            updatedAt: new Date().toISOString(),
+          },
+          {
+            id: 'epistemic-seg1-keeper',
+            holderId: 'char-kerem',
+            holderName: 'Kerem',
+            claimKey: 'keeper-location',
+            claimLabel: 'Keeper location',
+            claimText: 'The keeper is at the customs pier',
+            state: 'believes',
+            asOfSectionId: lastSectionId,
+            sectionId: lastSectionId,
+            confirmedByAuthor: true,
+            updatedAt: new Date().toISOString(),
+          },
+        ],
       },
     };
 
@@ -631,6 +719,13 @@ describe('WP08 Final Integration, Remediation & Evidence-Based Acceptance Suite 
       reconciled.crossSegmentLinks.some((link) =>
         link.includes('Cross-segment claim/attribute divergence on "ent-kerem:ledgerCustody"')
       )
+    );
+    assert.ok(
+      reconciled.crossSegmentLinks.some((link) =>
+        link.includes('Cross-segment claim/attribute divergence on "keeper-location"') &&
+        link.includes('believes (char-kerem)')
+      ),
+      'Epistemic assertions use their persisted claim, holder, state, and presentation-section fields'
     );
   });
 

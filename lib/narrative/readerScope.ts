@@ -520,13 +520,22 @@ export function buildReaderScopedProjectView(
       if (startOffset !== undefined && startOffset >= cutoffChar) {
         return false;
       }
-      if (
-        quote &&
-        quote.trim().length >= 3 &&
-        cutoffSection &&
-        !textAppearsIn(quote.slice(0, 32), cutoffSection.text)
-      ) {
-        return false;
+      if (startOffset === undefined || endOffset === undefined) {
+        const excerpt = quote?.trim();
+        if (!excerpt || excerpt.length < 3 || !cutoffSection) return false;
+        const excerptStart = cutoffSection.text.indexOf(excerpt);
+        if (
+          excerptStart < 0 ||
+          excerptStart + excerpt.length > cutoffChar ||
+          cutoffSection.text.indexOf(excerpt, excerptStart + 1) >= 0 ||
+          (startOffset !== undefined && startOffset !== excerptStart) ||
+          (endOffset !== undefined && endOffset !== excerptStart + excerpt.length)
+        ) {
+          return false;
+        }
+      } else if (quote?.trim()) {
+        const rangeText = cutoffSection?.text.slice(startOffset, endOffset) ?? '';
+        if (!rangeText.includes(quote.trim())) return false;
       }
     }
     return true;
@@ -572,7 +581,7 @@ export function buildReaderScopedProjectView(
       ...project,
       artifacts: [],
       revisions: [],
-      undoHistory: [],
+      undoHistory: { past: [], future: [] },
       snapshot: scopedSnapshot,
     };
   }
@@ -604,9 +613,7 @@ export function buildReaderScopedProjectView(
       if (
         ver.patchBlueprint?.targetSectionId &&
         !isAnchorWithinReaderCutoff(
-          ver.patchBlueprint.targetSectionId,
-          ver.patchBlueprint.endOffset,
-          ver.patchBlueprint.startOffset
+          ver.patchBlueprint.targetSectionId
         )
       ) {
         return false;
@@ -657,9 +664,9 @@ export function buildReaderScopedProjectView(
       cutoffChar !== null &&
       cutoffSectionId &&
       assertion.sectionId === cutoffSectionId &&
-      assertion.evidenceExcerpt &&
+      assertion.evidenceQuote &&
       cutoffSection &&
-      !textAppearsIn(assertion.evidenceExcerpt.slice(0, 32), cutoffSection.text)
+      !textAppearsIn(assertion.evidenceQuote.slice(0, 32), cutoffSection.text)
     ) {
       return false;
     }
@@ -701,7 +708,7 @@ export function buildReaderScopedProjectView(
     const anchors = claim.anchors ?? [];
     if (anchors.length === 0) return false;
     return anchors.every((a) =>
-      isAnchorWithinReaderCutoff(a.sourceId, a.endOffset, a.startOffset, a.quote)
+      isAnchorWithinReaderCutoff(a.sourceId, a.end, a.start, a.excerpt)
     );
   });
 
@@ -709,7 +716,7 @@ export function buildReaderScopedProjectView(
     const anchors = issue.anchors ?? [];
     if (anchors.length === 0) return false;
     return anchors.every((a) =>
-      isAnchorWithinReaderCutoff(a.sourceId, a.endOffset, a.startOffset, a.quote)
+      isAnchorWithinReaderCutoff(a.sourceId, a.end, a.start, a.excerpt)
     );
   });
 
@@ -747,7 +754,7 @@ export function buildReaderScopedProjectView(
     ...project,
     artifacts: [],
     revisions: [],
-    undoHistory: [],
+      undoHistory: { past: [], future: [] },
     snapshot: scopedSnapshot,
     narrative: {
       ...narrative,
@@ -774,7 +781,6 @@ export function buildReaderScopedProjectView(
       mysteryBoard: undefined,
       tensionAnnotations: [],
       alternativeLineage: undefined,
-      transferReceipts: [],
       storyLabSandboxes: [],
     },
   };

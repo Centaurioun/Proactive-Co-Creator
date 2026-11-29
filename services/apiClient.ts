@@ -47,7 +47,7 @@ import {
   WritingAssistRequestSchema,
   type AlternativeCompareRequest,
   type AlternativeCompareResponse,
-  type CreativeStudioActionRequest,
+  type CreativeStudioActionRequestInput,
   type CreativeStudioActionResponse,
   type DiagnosticsAnalyzeRequest,
   type DiagnosticsAnalyzeResponse,
@@ -542,7 +542,7 @@ export async function requestCreativeOpportunities(
 }
 
 export async function requestCreativeStudioAction(
-  payload: CreativeStudioActionRequest,
+  payload: CreativeStudioActionRequestInput,
   signal?: AbortSignal
 ): Promise<CreativeStudioActionResponse> {
   const validated = enforceOperationRequestBounds((v) => CreativeStudioActionRequestSchema.safeParse(v), payload);

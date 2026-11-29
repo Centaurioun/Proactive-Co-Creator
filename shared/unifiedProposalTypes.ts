@@ -116,7 +116,7 @@ export type ProposalProvenance = z.infer<typeof proposalProvenanceSchema>;
 export const proposalSpeculativeImpactSchema = z.strictObject({
   id: z.string().min(1).max(160),
   targetLabel: z.string().min(1).max(240),
-  targetKind: z.enum(['section', 'entity', 'relationship', 'theme', 'continuity']).default('continuity'),
+  targetKind: z.enum(['section', 'entity', 'relationship', 'theme', 'continuity', 'arc', 'character-arc']).default('continuity'),
   summary: z.string().min(1).max(1000),
   epistemicKind: z.enum(['deterministic-v7', 'speculative-ripple']).default('speculative-ripple'),
 });

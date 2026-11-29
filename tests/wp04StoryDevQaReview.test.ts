@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createSampleProject } from '../lib/canonicalModel';
+import { loadProjectsFromIndexedDbDetailed, persistProjectDurably, reloadLatestProjectsFromStorage, simulateBrowserProcessRestartForTesting } from '../lib/storageEngine';
 import { createUndoRedoState } from '../lib/historyEngine';
 import {
   manuscriptSections,
@@ -42,6 +43,8 @@ import { computeLocalSceneInsights } from '../components/manuscript/LocalWriting
 import {
   applyCreativeWorkspaceMetadataToProject,
 } from '../lib/narrative/sessions/creativeSessionEngine';
+import { createCreativeLockRecord } from '../lib/narrative/proposals/creativeLocks';
+import { compileUnifiedProposalPreview } from '../lib/narrative/proposals/unifiedProposalEngine';
 import {
   DiagnosticsReconcileRequestSchema,
   StoryDevelopRequestSchema,
@@ -50,6 +53,7 @@ import {
 import { narrativeSchema } from '../shared/narrativeSchemas';
 import type { CreativeProject } from '../shared/types';
 import type { ManuscriptSection } from '../shared/narrativeTypes';
+import { FakeIndexedDB, MockLocalStorage } from './helpers/mockBrowserStorage';
 
 const ROOT = path.resolve(process.cwd());
 
@@ -269,6 +273,106 @@ test('FQ01 Story Development preview has one typed contract and multi-section dr
   assert.equal(proposal.manuscriptHunks[0].sectionId, 'sec-1');
   assert.equal(proposal.manuscriptHunks[0].expectedText, sections[0].text);
   assert.equal(proposal.manuscriptHunks[0].replacementText, editedPlan[0].draftText);
+
+  const exactTargetsSession = {
+    ...session,
+    wholeStoryPlan: [
+      { ...editedPlan[0], segmentIndex: 0, sectionIds: ['sec-1'], draftText: 'Draft for section one.' },
+      { ...editedPlan[1], segmentIndex: 1, sectionIds: ['sec-2'], draftText: 'Draft for section two.' },
+    ],
+  };
+  const exactTargetsProposal = buildUnifiedProposalFromWholeStorySegments(project, exactTargetsSession);
+  assert.ok(exactTargetsProposal);
+  assert.deepEqual(
+    exactTargetsProposal.manuscriptHunks.map((hunk) => [hunk.sectionId, hunk.replacementText]),
+    [['sec-1', 'Draft for section one.'], ['sec-2', 'Draft for section two.']],
+    'each Story Development draft must retain its selected section target'
+  );
+  assert.deepEqual(exactTargetsProposal.provenance?.sourceAnchorIds, ['sec-1', 'sec-2']);
+  assert.equal(manuscriptSections(project)[0].text, sections[0].text, 'proposal preview must not mutate canonical prose');
+
+  const stalePreview = compileUnifiedProposalPreview(
+    { ...project, revision: project.revision + 1 },
+    exactTargetsProposal
+  );
+  assert.equal(stalePreview.canApply, false);
+  assert.ok(stalePreview.diagnostics.some((diagnostic) => diagnostic.code === 'STALE_BASE_REVISION'));
+
+  const lockedProject = applyCreativeWorkspaceMetadataToProject(project, {
+    creativeLocks: [createCreativeLockRecord({
+      projectId: project.id,
+      hardness: 'hard-structural',
+      targetKind: 'section',
+      targetId: 'sec-1',
+      targetLabel: 'Section One',
+      ruleText: 'Preserve the first section.',
+    })],
+  });
+  const lockedPreview = compileUnifiedProposalPreview(lockedProject, exactTargetsProposal);
+  assert.equal(lockedPreview.canApply, false);
+  assert.ok(lockedPreview.diagnostics.some((diagnostic) => diagnostic.code === 'HARD_CREATIVE_LOCK_VIOLATION'));
+});
+
+test('FQ01 Story Development sessions survive durable reload and a failed save leaves canonical records unchanged', async () => {
+  const idb = new FakeIndexedDB();
+  const local = new MockLocalStorage();
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const previousLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'window', {
+    configurable: true,
+    value: { indexedDB: idb, localStorage: local },
+  });
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: local });
+
+  try {
+    simulateBrowserProcessRestartForTesting();
+    const base = { ...createSampleProject(), id: 'fq01-story-development-durable', schemaVersion: 4, revision: 1, persistedRevision: 1 };
+    const initialSave = await persistProjectDurably(base, { forceOverwrite: true });
+    assert.equal(initialSave.saved, true);
+
+    const session = createDevelopmentSession(base, {
+      lensFamily: 'scene-dialogue',
+      subAction: 'rewrite-scene',
+      scopeKind: 'whole-story',
+      sectionIds: [],
+    });
+    const sessionProject = applyCreativeWorkspaceMetadataToProject(base, {
+      developmentSessions: [session],
+    });
+    const candidate = { ...sessionProject, revision: base.revision + 1, persistedRevision: base.revision };
+
+    idb.failNextPut = 'Simulated durable write failure';
+    const failedSave = await persistProjectDurably(candidate, {
+      expectedPersistedRevision: base.revision,
+      expectedBaseProject: base,
+    });
+    assert.equal(failedSave.saved, false);
+    assert.deepEqual(
+      (idb.records.get(base.id) as CreativeProject).narrative?.developmentSessions ?? [],
+      [],
+      'failed session save must not alter the authoritative project record'
+    );
+    assert.equal(base.narrative?.developmentSessions, undefined, 'save failure must not mutate the canonical in-memory base');
+
+    const successfulSave = await persistProjectDurably(candidate, {
+      expectedPersistedRevision: base.revision,
+      expectedBaseProject: base,
+    });
+    assert.equal(successfulSave.saved, true);
+    simulateBrowserProcessRestartForTesting();
+    const indexedDbLoad = await loadProjectsFromIndexedDbDetailed();
+    assert.equal(indexedDbLoad.status, 'ok', JSON.stringify(indexedDbLoad.corruptRecordErrors));
+    const reloaded = await reloadLatestProjectsFromStorage(base.id, { resolution: 'prefer-idb' });
+    assert.equal(reloaded.idbStatus, 'ok', reloaded.idbError ?? 'Expected reloaded IndexedDB project.');
+    assert.equal(reloaded.activeProject.narrative?.developmentSessions?.[0]?.id, session.id);
+    assert.deepEqual(reloaded.activeProject.narrative?.developmentSessions?.[0]?.sectionIds, []);
+  } finally {
+    simulateBrowserProcessRestartForTesting();
+    if (previousWindow) Object.defineProperty(globalThis, 'window', previousWindow);
+    else Reflect.deleteProperty(globalThis, 'window');
+    if (previousLocalStorage) Object.defineProperty(globalThis, 'localStorage', previousLocalStorage);
+    else Reflect.deleteProperty(globalThis, 'localStorage');
+  }
 });
 
 test('D-14 Story Development & Story Q&A fail closed on remote network/provider error without synthesizing mock success', async () => {

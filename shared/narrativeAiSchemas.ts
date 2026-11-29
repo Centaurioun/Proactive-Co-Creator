@@ -493,6 +493,9 @@ export const CreativeStudioActionResponseSchema = z.object({
 export type CreativeStudioActionRequest = z.infer<
   typeof CreativeStudioActionRequestSchema
 >;
+export type CreativeStudioActionRequestInput = z.input<
+  typeof CreativeStudioActionRequestSchema
+>;
 export type CreativeStudioActionResponse = z.infer<
   typeof CreativeStudioActionResponseSchema
 >;
