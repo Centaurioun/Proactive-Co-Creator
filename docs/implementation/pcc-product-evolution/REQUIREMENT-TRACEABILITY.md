@@ -212,7 +212,7 @@ Baseline 4bedadf0f6fb571cc40f91bbd401bf8bba8027ee. This is a planning ledger, no
 | UID-06 | Eight opportunities | 02→06 |
 | UID-07 | Settings/backup separation | 01→02→06 |
 | UID-08 | Adaptive resume | 01→06 |
-| UID2-01 | Atelier candidate / final approval | 07 |
+| UID2-01 | Atelier Linen & Indigo Hybrid approved 2026-11-29; [owner decision](./WP07/OWNER-DESIGN-DECISION.md) | 07 |
 | UID2-02 | M6 | 03 |
 | UID2-03 | AI Assist | 02→03 |
 | UID2-04 | Curated pairings | 03→05 |
