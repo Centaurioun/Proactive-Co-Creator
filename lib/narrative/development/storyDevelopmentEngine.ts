@@ -440,6 +440,8 @@ export interface CombinedWholeStoryPreview {
   combinedProse: string;
   draftedSegmentsCount: number;
   totalSegmentsCount: number;
+  draftedSegmentCount: number;
+  totalSegmentCount: number;
   totalTargetWords: number;
   totalActualWords: number;
   segmentPreviews: Array<{
@@ -456,17 +458,38 @@ export interface CombinedWholeStoryPreview {
 
 /**
  * Builds a coherent combined preview across all segments in a Whole-Story / Multi-Chapter expansion plan (`K1`).
+ * Accepts either:
+ * - `(session: StoryDevelopmentSession, sections?: readonly ManuscriptSection[])`
+ * - `(sections: readonly ManuscriptSection[], plan?: readonly WholeStoryExpansionSegmentPlan[])`
  */
 export function buildCombinedWholeStoryPreview(
-  sections: readonly ManuscriptSection[],
-  plan: readonly WholeStoryExpansionSegmentPlan[]
+  sessionOrSections: StoryDevelopmentSession | readonly ManuscriptSection[],
+  planOrSections?: readonly WholeStoryExpansionSegmentPlan[] | readonly ManuscriptSection[]
 ): CombinedWholeStoryPreview {
-  const sectionById = new Map(sections.map((s) => [s.id, s]));
+  let sections: readonly ManuscriptSection[] = [];
+  let plan: readonly WholeStoryExpansionSegmentPlan[] = [];
+
+  if (Array.isArray(sessionOrSections)) {
+    sections = sessionOrSections;
+    if (Array.isArray(planOrSections)) {
+      plan = planOrSections as readonly WholeStoryExpansionSegmentPlan[];
+    }
+  } else if (sessionOrSections && typeof sessionOrSections === 'object') {
+    const session = sessionOrSections as StoryDevelopmentSession;
+    plan = Array.isArray(session.wholeStoryPlan) ? session.wholeStoryPlan : [];
+    if (Array.isArray(planOrSections)) {
+      sections = planOrSections as readonly ManuscriptSection[];
+    }
+  }
+
+  const safeSections = Array.isArray(sections) ? sections : [];
+  const safePlan = Array.isArray(plan) ? plan : [];
+  const sectionById = new Map(safeSections.map((s) => [s.id, s]));
   let totalTargetWords = 0;
   let totalActualWords = 0;
   let draftedSegmentsCount = 0;
 
-  const segmentPreviews = plan.map((seg) => {
+  const segmentPreviews = safePlan.map((seg) => {
     const isDrafted = Boolean(seg.draftText.trim());
     if (isDrafted) draftedSegmentsCount += 1;
     const fallbackOriginal = seg.sectionIds
@@ -499,7 +522,9 @@ export function buildCombinedWholeStoryPreview(
   return {
     combinedProse,
     draftedSegmentsCount,
-    totalSegmentsCount: plan.length,
+    totalSegmentsCount: safePlan.length,
+    draftedSegmentCount: draftedSegmentsCount,
+    totalSegmentCount: safePlan.length,
     totalTargetWords,
     totalActualWords,
     segmentPreviews,

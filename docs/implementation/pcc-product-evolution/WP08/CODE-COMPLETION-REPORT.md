@@ -132,3 +132,14 @@ As instructed in `GAIS-CODE-COMPLETION.md`, the following operational areas are 
    - Full automated end-to-end browser qualification suites across all 15 journey definitions (`J-01` through `J-15`), formal WCAG accessibility audits, and benchmark performance testing.
 5. **Release Approval**:
    - Status remains explicitly **NOT GRANTED**. Formal release gate approval is reserved for independent verification by Codex and the product owner.
+
+---
+
+## 4. Post-Completion Runtime Remediation
+- **Issue**: `TypeError: sections.map is not a function` at `buildCombinedWholeStoryPreview`.
+- **Root Cause**: `StoryDevelopmentWorkspace.tsx` was passing `activeSession` directly to `buildCombinedWholeStoryPreview` which expected `(sections, plan)`.
+- **Resolution**:
+  1. Overloaded and hardened `buildCombinedWholeStoryPreview` in `lib/narrative/development/storyDevelopmentEngine.ts` to flexibly accept either `(session, sections?)` or `(sections, plan?)`, safe-guarding all input array accesses (`safeSections`, `safePlan`).
+  2. Provided property aliases `draftedSegmentCount` / `totalSegmentCount` alongside plural forms on `CombinedWholeStoryPreview`.
+  3. Updated `StoryDevelopmentWorkspace.tsx` to pass `(scopedSections.length ? scopedSections : sections, activeSession.wholeStoryPlan ?? [])` explicitly.
+- **Verification**: `npm run build` succeeded, `npm run lint` passed with zero errors/warnings, all 670 unit tests passed, and dev server restarted cleanly.

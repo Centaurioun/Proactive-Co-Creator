@@ -206,8 +206,12 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
   );
 
   const combinedExpansionPreview = useMemo(
-    () => buildCombinedWholeStoryPreview(activeSession),
-    [activeSession]
+    () =>
+      buildCombinedWholeStoryPreview(
+        scopedSections.length ? scopedSections : sections,
+        activeSession.wholeStoryPlan ?? []
+      ),
+    [scopedSections, sections, activeSession.wholeStoryPlan]
   );
 
   const wholeStoryGuard = useMemo(
