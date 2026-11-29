@@ -75,8 +75,9 @@ describe('PCC-APP-01 App boundary regressions', () => {
   });
 
   it('hides project metadata, exports, author history, citations, and proposals in Reader mode', async () => {
-    const [appSource, hubSource, contextInspectorSource] = await Promise.all([
+    const [appSource, navBarSource, hubSource, contextInspectorSource] = await Promise.all([
       readFile(new URL('../App.tsx', import.meta.url), 'utf8'),
+      readFile(new URL('../components/workspace/WorkspaceNavBar.tsx', import.meta.url), 'utf8'),
       readFile(new URL('../components/workspace/ProjectHub.tsx', import.meta.url), 'utf8'),
       readFile(new URL('../components/workspace/ContextInspectorModal.tsx', import.meta.url), 'utf8'),
     ]);
@@ -84,7 +85,8 @@ describe('PCC-APP-01 App boundary regressions', () => {
     assert.match(hubSource, /!readerMode && activeHubView === 'projects'/);
     assert.match(hubSource, /activeHubView === 'recovery' && !readerMode/);
     assert.match(hubSource, /activeHubView === 'history' && !readerMode/);
-    assert.match(appSource, /!readerProjection\.isReaderScoped && <button\s+type="button"\s+data-testid="open-unified-proposal-engine-btn"/);
+    assert.match(appSource, /<WorkspaceNavBar[\s\S]*?isReaderScoped:\s*readerProjection\.isReaderScoped/);
+    assert.match(navBarSource, /!isReaderScoped && \(\s*<button\s+type="button"\s+data-testid="open-unified-proposal-engine-btn"/);
     assert.match(appSource, /!readerProjection\.isReaderScoped && proposalModalProject/);
     assert.match(appSource, /isOpen=\{showContextInspector && !readerProjection\.isReaderScoped\}/);
     assert.match(contextInspectorSource, /filterTab === 'omitted' && readerProjection\?\.isReaderScoped/);
@@ -145,6 +147,7 @@ describe('PCC-APP-01 App boundary regressions', () => {
 
   it('wires App manuscript and review write callbacks through Reader guards and a scoped read-only editor', async () => {
     const appSource = await readFile(new URL('../App.tsx', import.meta.url), 'utf8');
+    const worldCanvasSource = await readFile(new URL('../components/world/WorldCanvasHost.tsx', import.meta.url), 'utf8');
     const saveStart = appSource.indexOf('const handleSaveCreativeData = useCallback');
     const saveEnd = appSource.indexOf('const handleInspectCitation', saveStart);
     const saveCallback = appSource.slice(saveStart, saveEnd);
@@ -167,7 +170,8 @@ describe('PCC-APP-01 App boundary regressions', () => {
     assert.match(review, /onUpdateAutomationPreferences=\{\(\.\.\.args\) =>\s*\{\s*if \(guardAuthorWorkspaceWrite\(\)\)/);
     assert.match(appSource, /readerTimelineAllowedSectionIds/);
     assert.match(appSource, /readerProjection\.isReaderScoped \? readerTimelineAllowedSectionIds : undefined/);
-    assert.ok((appSource.match(/readerProjection\.isReaderScoped \? readerTimelineAllowedSectionIds : undefined/g) ?? []).length >= 2);
+    assert.match(appSource, /<WorldCanvasHost[\s\S]*?readerTimelineAllowedSectionIds,[\s\S]*?onSaveCreativeData: handleSaveCreativeData/);
+    assert.match(worldCanvasSource, /readerProjection\.isReaderScoped \? readerTimelineAllowedSectionIds : undefined/);
 
     const bridgeStart = appSource.indexOf('onAskQaAboutPassage={(query, selection) => {');
     const bridgeEnd = appSource.indexOf('permittedSectionsForInsights=', bridgeStart);
