@@ -163,7 +163,7 @@ export const EpistemicMatrixWorkspaceV5: React.FC<EpistemicMatrixWorkspaceV5Prop
           data-testid="epistemic-hidden-count"
           className="rounded border border-pcc-stale-ink/35 bg-pcc-stale px-3 py-1.5 text-[11px] text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink"
         >
-          Reader Boundary active: {matrix.hiddenAssertionsCount} post-cutoff assertion(s) and their claims are concealed.
+          Reader Boundary active: post-cutoff assertions and their claims are concealed.
         </div>
       )}
 

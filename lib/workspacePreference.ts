@@ -570,3 +570,57 @@ export function validateResumeBreadcrumbAgainstProject(
   };
 }
 
+export interface ReaderBreadcrumbScope {
+  isReaderScoped: boolean;
+  isWorldTimeFiltered: boolean;
+  permittedSectionIds: ReadonlySet<string>;
+  permittedEntityIds: ReadonlySet<string>;
+  permittedSessionIds?: ReadonlySet<string>;
+}
+
+const READER_SAFE_MODE_LABELS: Record<WorkspaceMode, string> = {
+  write: 'Write Studio',
+  world: 'World & Canon',
+  plan: 'World & Canon',
+  studio: 'Creative Studio',
+  develop: 'Story Development',
+  review: 'Review & Sync',
+  projects: 'Projects',
+  import: 'Import',
+};
+
+/**
+ * Filters and scrubs a validated WorkspaceResumeBreadcrumb under Reader Perspective
+ * so forbidden modes, out-of-scope targets, or free-form author chapter labels never leak.
+ */
+export function scopeResumeBreadcrumbForReader(
+  crumb: WorkspaceResumeBreadcrumb | null,
+  scope: ReaderBreadcrumbScope
+): WorkspaceResumeBreadcrumb | null {
+  if (!crumb) return null;
+  if (!scope.isReaderScoped && !scope.isWorldTimeFiltered) {
+    return crumb;
+  }
+  if (crumb.mode === 'projects' || crumb.mode === 'import') {
+    return null;
+  }
+  if (crumb.sectionId && !scope.permittedSectionIds.has(crumb.sectionId)) {
+    return null;
+  }
+  if (crumb.entityId && !scope.permittedEntityIds.has(crumb.entityId)) {
+    return null;
+  }
+  if (
+    crumb.sessionId &&
+    scope.permittedSessionIds &&
+    !scope.permittedSessionIds.has(crumb.sessionId)
+  ) {
+    return null;
+  }
+  return {
+    ...crumb,
+    label: READER_SAFE_MODE_LABELS[crumb.mode] ?? 'Workspace',
+  };
+}
+
+

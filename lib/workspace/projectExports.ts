@@ -180,30 +180,74 @@ export function createProjectExportHandlers(params: {
   project: CreativeProject;
   contentExports: readonly ContentExportEntry[];
   onError: (message: string) => void;
+  canExport?: () => boolean;
+  onBlocked?: () => void;
 }): ProjectExportHandlers {
-  const { project, contentExports, onError } = params;
+  const { project, contentExports, onError, canExport, onBlocked } = params;
+  const checkAllowed = (): boolean => {
+    if (canExport && !canExport()) {
+      onBlocked?.();
+      return false;
+    }
+    return true;
+  };
 
   return {
     exportManuscript: () => {
-      void triggerManuscriptMarkdownDownload(project).catch((cause) =>
-        onError(cause instanceof Error ? cause.message : 'Manuscript export failed.')
-      );
+      if (!checkAllowed()) return;
+      void import('../narrative/recovery/contentExport')
+        .then(({ projectContentExport }) => {
+          if (!checkAllowed()) return;
+          const file = projectContentExport(project, { kind: 'manuscript', format: 'md' });
+          downloadTextFile(file.name, file.text, file.mediaType);
+        })
+        .catch((cause) =>
+          onError(cause instanceof Error ? cause.message : 'Manuscript export failed.')
+        );
     },
     exportManuscriptText: () => {
-      void triggerManuscriptTextDownload(project).catch((cause) =>
-        onError(cause instanceof Error ? cause.message : 'Manuscript export failed.')
-      );
+      if (!checkAllowed()) return;
+      void import('../narrative/recovery/contentExport')
+        .then(({ projectContentExport }) => {
+          if (!checkAllowed()) return;
+          const file = projectContentExport(project, { kind: 'manuscript', format: 'txt' });
+          downloadTextFile(file.name, file.text, file.mediaType);
+        })
+        .catch((cause) =>
+          onError(cause instanceof Error ? cause.message : 'Manuscript export failed.')
+        );
     },
     exportManuscriptDocx: () => {
-      void triggerManuscriptDocxDownload(project).catch((cause) =>
-        onError(cause instanceof Error ? cause.message : 'DOCX export failed.')
-      );
+      if (!checkAllowed()) return;
+      void import('../narrative/recovery/docxExport')
+        .then(({ buildDeterministicExportFilename, buildManuscriptDocxBytes }) => {
+          if (!checkAllowed()) return;
+          const sections = manuscriptSections(project);
+          const bytes = buildManuscriptDocxBytes(project.name, sections);
+          const filename = buildDeterministicExportFilename({
+            projectName: project.name,
+            projectId: project.id,
+            kind: 'manuscript',
+            revision: project.revision,
+            ext: 'docx',
+          });
+          downloadBinaryFile(
+            filename,
+            bytes,
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          );
+        })
+        .catch((cause) =>
+          onError(cause instanceof Error ? cause.message : 'DOCX export failed.')
+        );
     },
     exportContent: (id: string) => {
+      if (!checkAllowed()) return;
       const entry = contentExports.find((item) => item.id === id);
       if (!entry) return;
       void import('../narrative/recovery/contentExport')
         .then(({ projectContentExport }) => {
+          if (!checkAllowed()) return;
           const file = projectContentExport(project, entry.selection);
           downloadTextFile(file.name, file.text, file.mediaType);
         })
@@ -214,13 +258,16 @@ export function createProjectExportHandlers(params: {
         });
     },
     exportContentBundle: async (ids: string[]) => {
+      if (!checkAllowed()) return;
       try {
         const selections = ids
           .map((id) => contentExports.find((item) => item.id === id))
           .filter((entry): entry is ContentExportEntry => Boolean(entry))
           .map((entry) => entry.selection);
         const { projectContentBundle } = await import('../narrative/recovery/bundleExporter');
+        if (!checkAllowed()) return;
         const bundle = await projectContentBundle(project, selections);
+        if (!checkAllowed()) return;
         downloadBinaryFile(bundle.name, bundle.bytes, 'application/zip');
       } catch (cause) {
         onError(

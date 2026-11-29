@@ -80,6 +80,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   };
 
   const items = useMemo<CommandPaletteActionItem[]>(() => {
+    const isReaderScoped = Boolean(readerProjection?.isReaderScoped);
     const list: CommandPaletteActionItem[] = [
       {
         id: 'nav-write',
@@ -121,14 +122,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         keywords: 'review sync issues inceleme geçmiş',
         run: () => onNavigateWorkspace('review'),
       },
-      {
-        id: 'nav-projects',
-        group: 'Navigation',
-        title: 'Go to Projects Hub',
-        subtitle: 'Switch projects, backups & archives · Projeler',
-        keywords: 'projects hub projeler yedek',
-        run: () => onNavigateWorkspace('projects'),
-      },
+      ...(!isReaderScoped
+        ? [
+            {
+              id: 'nav-projects',
+              group: 'Navigation' as const,
+              title: 'Go to Projects Hub',
+              subtitle: 'Switch projects, backups & archives · Projeler',
+              keywords: 'projects hub projeler yedek',
+              run: () => onNavigateWorkspace('projects'),
+            },
+          ]
+        : []),
       {
         id: 'act-qa',
         group: 'Workspace Action',
@@ -145,22 +150,26 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         keywords: 'search memory index arama bellek',
         run: onOpenSearch,
       },
-      {
-        id: 'act-inspector',
-        group: 'Workspace Action',
-        title: 'Open Context Inspector',
-        subtitle: 'Inspect packed tokens, excluded sources & locks · Bağlam Denetçisi',
-        keywords: 'context inspector token locks bağlam',
-        run: onOpenContextInspector,
-      },
-      {
-        id: 'act-e3',
-        group: 'Workspace Action',
-        title: 'Open Unified Proposal Review & Creative Locks (E3)',
-        subtitle: 'Stage diffs, Visual Change Map (V7), Selective Revert & locks · Öneriler ve Kilitler',
-        keywords: 'proposal diff change map locks revert e3 öneri kilit geri al',
-        run: onOpenProposalsLocks,
-      },
+      ...(!isReaderScoped
+        ? [
+            {
+              id: 'act-inspector',
+              group: 'Workspace Action' as const,
+              title: 'Open Context Inspector',
+              subtitle: 'Inspect packed tokens, excluded sources & locks · Bağlam Denetçisi',
+              keywords: 'context inspector token locks bağlam',
+              run: onOpenContextInspector,
+            },
+            {
+              id: 'act-e3',
+              group: 'Workspace Action' as const,
+              title: 'Open Unified Proposal Review & Creative Locks (E3)',
+              subtitle: 'Stage diffs, Visual Change Map (V7), Selective Revert & locks · Öneriler ve Kilitler',
+              keywords: 'proposal diff change map locks revert e3 öneri kilit geri al',
+              run: onOpenProposalsLocks,
+            },
+          ]
+        : []),
       {
         id: 'wp05-compass-dna',
         group: 'Workspace Action',
@@ -185,14 +194,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         keywords: 'story lab what if butterfly scene simulator alternative endings reverse plotting ne olurdu hikaye laboratuvarı',
         run: () => onOpenStudioSubView?.('story-lab'),
       },
-      {
-        id: 'wp05-multiverse',
-        group: 'Workspace Action',
-        title: 'Open Story Multiverse, Alternative Comparison & Selective Transfer',
-        subtitle: 'Compare branches & merge chosen elements via E3 · Çoklu Evren ve Seçici Aktarım',
-        keywords: 'multiverse alternative project compare merge selective transfer çoklu evren alternatif karşılaştır aktarım',
-        run: () => onOpenMultiverse?.(),
-      },
+      ...(!isReaderScoped
+        ? [
+            {
+              id: 'wp05-multiverse',
+              group: 'Workspace Action' as const,
+              title: 'Open Story Multiverse, Alternative Comparison & Selective Transfer',
+              subtitle: 'Compare branches & merge chosen elements via E3 · Çoklu Evren ve Seçici Aktarım',
+              keywords: 'multiverse alternative project compare merge selective transfer çoklu evren alternatif karşılaştır aktarım',
+              run: () => onOpenMultiverse?.(),
+            },
+          ]
+        : []),
       {
         id: 'wp05-companion-original',
         group: 'Workspace Action',
@@ -201,14 +214,18 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         keywords: 'original story side by side dual pane reference orijinal hikaye yan yana',
         run: () => onOpenCompanion('original-reference'),
       },
-      {
-        id: 'wp05-companion-alt-compare',
-        group: 'Workspace Action',
-        title: 'Open Alternative Project Diff Side-by-Side Companion',
-        subtitle: 'Read-only alternative project diff beside active workspace · Alternatif Karşılaştırma',
-        keywords: 'alternative compare dual pane diff alternatif karşılaştırma yan yana',
-        run: () => onOpenCompanion('alternative-compare'),
-      },
+      ...(!isReaderScoped
+        ? [
+            {
+              id: 'wp05-companion-alt-compare',
+              group: 'Workspace Action' as const,
+              title: 'Open Alternative Project Diff Side-by-Side Companion',
+              subtitle: 'Read-only alternative project diff beside active workspace · Alternatif Karşılaştırma',
+              keywords: 'alternative compare dual pane diff alternatif karşılaştırma yan yana',
+              run: () => onOpenCompanion('alternative-compare'),
+            },
+          ]
+        : []),
       {
         id: 'wp05-preset-drafting',
         group: 'Workspace Action',

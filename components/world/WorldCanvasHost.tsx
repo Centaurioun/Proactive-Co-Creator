@@ -92,8 +92,8 @@ export const WorldCanvasHost: React.FC<WorldCanvasHostProps> = ({ view, commands
             onRelationshipChange={commands.onRelationshipChange}
             onAttributeChange={commands.onAttributeChange}
             onOpenChecks={commands.onOpenChecks}
-            currentPrompt={snapshot.originalIdea}
-            consistencyIssues={consistencyIssues}
+            currentPrompt={readerProjection.isReaderScoped ? '' : snapshot.originalIdea}
+            consistencyIssues={readerProjection.isReaderScoped ? [] : consistencyIssues}
             relationshipProjection={relationshipProjection}
           />
         )}

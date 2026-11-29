@@ -93,6 +93,7 @@ import {
   readBrowserWorkspacePreference,
   readLaunchBehaviorPreference,
   readProseTypographyPreference,
+  scopeResumeBreadcrumbForReader,
   validateResumeBreadcrumbAgainstProject,
   writeBrowserCompanionState,
   writeBrowserDisclosurePreference,
@@ -157,7 +158,6 @@ import type {
   BatchEditProposalResult,
   CreativeProject,
   GenerationMode,
-  Relationship,
   StoryBibleFields,
 } from './shared/types';
 
@@ -853,7 +853,6 @@ function App() {
     return snapshot.relationships.find((r) => r.id === selectedRelationshipId) ?? null;
   }, [snapshot.relationships, selectedRelationshipId]);
 
-  const consistencyIssues = useMemo(() => evaluateProjectConsistency(snapshot), [snapshot]);
   const readerProjection = useMemo(
     () => buildReaderScopedProjection(activeProject, readerPerspectiveState),
     [activeProject, readerPerspectiveState]
@@ -1009,21 +1008,29 @@ function App() {
 
   const contentExports = useMemo(() => buildContentExportEntries(activeProject), [activeProject]);
 
-  const {
-    exportManuscript,
-    exportManuscriptText,
-    exportManuscriptDocx,
-    exportContent,
-    exportContentBundle,
-  } = useMemo(
-    () =>
-      createProjectExportHandlers({
-        project: activeProject,
-        contentExports,
-        onError: setStatusNotification,
-      }),
-    [activeProject, contentExports]
-  );
+  const buildGuardedExportHandlers = useCallback(() => {
+    const originProject = activeProjectRef.current;
+    return createProjectExportHandlers({
+      project: originProject,
+      contentExports,
+      onError: setStatusNotification,
+      canExport: () =>
+        readerPerspectiveRef.current.mode !== 'reader' &&
+        activeProjectRef.current.id === originProject.id,
+      onBlocked: () =>
+        setStatusNotification(
+          readerPerspectiveRef.current.mode === 'reader'
+            ? 'Switch to Author Perspective before exporting project data.'
+            : 'Export cancelled because the active project changed.'
+        ),
+    });
+  }, [contentExports]);
+
+  const exportManuscript = useCallback(() => buildGuardedExportHandlers().exportManuscript(), [buildGuardedExportHandlers]);
+  const exportManuscriptText = useCallback(() => buildGuardedExportHandlers().exportManuscriptText(), [buildGuardedExportHandlers]);
+  const exportManuscriptDocx = useCallback(() => buildGuardedExportHandlers().exportManuscriptDocx(), [buildGuardedExportHandlers]);
+  const exportContent = useCallback((id: string) => buildGuardedExportHandlers().exportContent(id), [buildGuardedExportHandlers]);
+  const exportContentBundle = useCallback((ids: string[]) => buildGuardedExportHandlers().exportContentBundle(ids), [buildGuardedExportHandlers]);
 
   const openPlan = (
     panel: RightPanelTab,
@@ -1638,10 +1645,23 @@ function App() {
       }),
     [rawResumeBreadcrumb, activeProject]
   );
-  const resumeBreadcrumb = resumeValidation.resolved;
+  const resumeBreadcrumb = useMemo(
+    () =>
+      scopeResumeBreadcrumbForReader(resumeValidation.resolved, {
+        isReaderScoped: readerProjection.isReaderScoped,
+        isWorldTimeFiltered: readerProjection.isWorldTimeFiltered,
+        permittedSectionIds: readerProjection.permittedSectionIds,
+        permittedEntityIds: readerProjection.permittedEntityIds,
+        permittedSessionIds: new Set(
+          (studioScopedProject.narrative?.creativeSessions ?? []).map((s) => s.id)
+        ),
+      }),
+    [resumeValidation.resolved, readerProjection, studioScopedProject.narrative?.creativeSessions]
+  );
 
   useEffect(() => {
     if (workspaceMode === 'projects' || workspaceMode === 'import') return;
+    if (readerProjection.isReaderScoped) return;
     const secTitle = manuscriptSections(activeProject).find(
       (s) => s.id === focusedSectionId
     )?.title;
@@ -1668,6 +1688,7 @@ function App() {
     activeProject,
     activeStudioSessionId,
     focusedSectionId,
+    readerProjection.isReaderScoped,
     selectedEntityId,
     workspaceMode,
   ]);
@@ -1721,10 +1742,19 @@ function App() {
         onResumeWork={() => {
           if (!resumeBreadcrumb) return;
           navigateWithFlush(() => {
-            if (resumeBreadcrumb.sectionId) setFocusedSectionId(resumeBreadcrumb.sectionId);
-            if (resumeBreadcrumb.entityId) setSelectedEntityId(resumeBreadcrumb.entityId);
-            if (resumeBreadcrumb.sessionId) setActiveStudioSessionId(resumeBreadcrumb.sessionId);
-            setWorkspaceMode(resumeBreadcrumb.mode);
+            const currentProj = activeProjectRef.current;
+            const liveProjection = buildReaderScopedProjection(currentProj, readerPerspectiveRef.current);
+            const liveScoped = scopeResumeBreadcrumbForReader(resumeBreadcrumb, {
+              isReaderScoped: liveProjection.isReaderScoped,
+              isWorldTimeFiltered: liveProjection.isWorldTimeFiltered,
+              permittedSectionIds: liveProjection.permittedSectionIds,
+              permittedEntityIds: liveProjection.permittedEntityIds,
+            });
+            if (!liveScoped) return;
+            if (liveScoped.sectionId) setFocusedSectionId(liveScoped.sectionId);
+            if (liveScoped.entityId) setSelectedEntityId(liveScoped.entityId);
+            if (liveScoped.sessionId) setActiveStudioSessionId(liveScoped.sessionId);
+            setWorkspaceMode(liveScoped.mode);
           });
         }}
       />
@@ -1736,10 +1766,19 @@ function App() {
         onResume={() => {
           if (!resumeBreadcrumb) return;
           navigateWithFlush(() => {
-            if (resumeBreadcrumb.sectionId) setFocusedSectionId(resumeBreadcrumb.sectionId);
-            if (resumeBreadcrumb.entityId) setSelectedEntityId(resumeBreadcrumb.entityId);
-            if (resumeBreadcrumb.sessionId) setActiveStudioSessionId(resumeBreadcrumb.sessionId);
-            setWorkspaceMode(resumeBreadcrumb.mode);
+            const currentProj = activeProjectRef.current;
+            const liveProjection = buildReaderScopedProjection(currentProj, readerPerspectiveRef.current);
+            const liveScoped = scopeResumeBreadcrumbForReader(resumeBreadcrumb, {
+              isReaderScoped: liveProjection.isReaderScoped,
+              isWorldTimeFiltered: liveProjection.isWorldTimeFiltered,
+              permittedSectionIds: liveProjection.permittedSectionIds,
+              permittedEntityIds: liveProjection.permittedEntityIds,
+            });
+            if (!liveScoped) return;
+            if (liveScoped.sectionId) setFocusedSectionId(liveScoped.sectionId);
+            if (liveScoped.entityId) setSelectedEntityId(liveScoped.entityId);
+            if (liveScoped.sessionId) setActiveStudioSessionId(liveScoped.sessionId);
+            setWorkspaceMode(liveScoped.mode);
             setResumeBannerDismissed(true);
           });
         }}
@@ -1760,7 +1799,9 @@ function App() {
         onReloadFromStorage={handleReloadLatestFromStorage}
         onForceOverwriteStorage={handleForceOverwriteStorage}
         onExportBackupJson={() =>
-          triggerProjectBackupDownload(activeProject, `r${activeProject.revision}-backup`)
+          guardProjectExport(() =>
+            triggerProjectBackupDownload(activeProject, `r${activeProject.revision}-backup`)
+          )
         }
         onDismissStorageAlert={() => setStorageAlert(null)}
         onDismissStatusNotification={() => setStatusNotification(null)}
@@ -2001,9 +2042,7 @@ function App() {
             onJumpToSection={navigateToSection}
             onOpenInCreativeStudio={(session) => {
               const existing = activeProjectRef.current.narrative?.creativeSessions ?? [];
-              handleSaveCreativeData({
-                creativeSessions: [session, ...existing],
-              });
+              if (!handleSaveCreativeData({ creativeSessions: [session, ...existing] })) return;
               setActiveStudioSessionId(session.id);
               navigateWithFlush(() => setWorkspaceMode('studio'));
             }}
@@ -2029,10 +2068,12 @@ function App() {
               openOutput={() => handleSelectHeaderSection('output')}
               openOpportunities={() => openPlan('opportunities')}
               exportReport={(format) =>
-                downloadTextFile(
-                  safeFilename(activeProject.name, 'evidence-audit', format),
-                  registryReport(activeProject, format),
-                  format === 'json' ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8'
+                guardProjectExport(() =>
+                  downloadTextFile(
+                    safeFilename(activeProject.name, 'evidence-audit', format),
+                    registryReport(activeProject, format),
+                    format === 'json' ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8'
+                  )
                 )
               }
               onIssueDisposition={(...args) => {
@@ -2348,7 +2389,7 @@ function App() {
                 analysisError,
                 visibleSelectedEntity,
                 visibleSelectedRelationship,
-                consistencyIssues,
+                consistencyIssues: displayedConsistencyIssues,
                 relationshipProjection,
                 readerProjection,
                 readerTimelineAllowedSectionIds,
@@ -2368,8 +2409,12 @@ function App() {
                     setRightPanelTab('inspector');
                   }
                 },
-                onRelationshipChange: planHandlers.handleUpsertRelationship,
-                onAttributeChange: planHandlers.handleAttributeChange,
+                onRelationshipChange: (...args) => {
+                  if (guardAuthorWorkspaceWrite()) planHandlers.handleUpsertRelationship(...args);
+                },
+                onAttributeChange: (...args) => {
+                  if (guardAuthorWorkspaceWrite()) planHandlers.handleAttributeChange(...args);
+                },
                 onOpenChecks: () => {
                   setRightPanelTab('consistency');
                   setMobileTab('inspector');
@@ -2398,7 +2443,7 @@ function App() {
                     goal: `Develop narrative possibilities around "${node.label}"`,
                   });
                   const existing = activeProject.narrative?.creativeSessions ?? [];
-                  handleSaveCreativeData({ creativeSessions: [session, ...existing] });
+                  if (!handleSaveCreativeData({ creativeSessions: [session, ...existing] })) return;
                   setActiveStudioSessionId(session.id);
                   navigateWithFlush(() => setWorkspaceMode('studio'));
                 },
@@ -2598,12 +2643,20 @@ function App() {
           redoLabel={undoState.future[0]?.label}
           onUndo={planHandlers.handleUndo}
           onRedo={planHandlers.handleRedo}
-          onAcceptAllPending={planHandlers.handleAcceptAllPendingDecisions}
-          onReviewChanges={() => setIsReviewModalOpen(true)}
+          onAcceptAllPending={() => {
+            if (guardAuthorWorkspaceWrite()) planHandlers.handleAcceptAllPendingDecisions();
+          }}
+          onReviewChanges={() => {
+            if (guardAuthorWorkspaceWrite()) setIsReviewModalOpen(true);
+          }}
           reviewButtonRef={reviewButtonRef}
           mode={mode}
-          onModeChange={planHandlers.handleModeChange}
-          onGenerate={aiPlanActions.handleGenerateOutput}
+          onModeChange={(nextMode) => {
+            if (guardAuthorWorkspaceWrite()) planHandlers.handleModeChange(nextMode);
+          }}
+          onGenerate={() => {
+            if (guardAuthorWorkspaceWrite()) aiPlanActions.handleGenerateOutput();
+          }}
           isGenerating={isGenerating}
           showOutputDrawer={showOutputDrawer}
           onToggleOutputDrawer={() => setShowOutputDrawer((value) => !value)}
@@ -2640,13 +2693,17 @@ function App() {
               className="rounded-md border border-pcc-control bg-pcc-surface px-2 py-1 text-xs font-semibold text-pcc-ink dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
             >
               <option value="qa">Story Q&amp;A</option>
-              <option value="citation">Citation Diff &amp; Anchor</option>
+              {!readerProjection.isReaderScoped && (
+                <option value="citation">Citation Diff &amp; Anchor</option>
+              )}
               <option value="entity">Canon Entity Inspector</option>
               <option value="story-bible">Story Bible Quick View</option>
               <option value="story-map">Scene Map &amp; Index</option>
               <option value="studio">Creative Studio Companion</option>
               <option value="original-reference">Original Story (Read-Only)</option>
-              <option value="alternative-compare">Alternative Project Diff (Read-Only)</option>
+              {!readerProjection.isReaderScoped && (
+                <option value="alternative-compare">Alternative Project Diff (Read-Only)</option>
+              )}
             </select>
             <div className="flex flex-wrap items-center gap-1.5">
               <label className="hidden lg:flex items-center gap-1 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
@@ -2942,19 +2999,21 @@ function App() {
                       <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                         {sec.title || 'Untitled Section'}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleTogglePinElement({
-                            kind: 'section',
-                            targetId: sec.id,
-                            label: sec.title || 'Untitled Section',
-                          })
-                        }
-                        className="rounded border border-pcc-control bg-pcc-surface px-1.5 py-0.5 text-[10px] font-medium hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface"
-                      >
-                        Pin
-                      </button>
+                      {!readerProjection.isReaderScoped && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleTogglePinElement({
+                              kind: 'section',
+                              targetId: sec.id,
+                              label: sec.title || 'Untitled Section',
+                            })
+                          }
+                          className="rounded border border-pcc-control bg-pcc-surface px-1.5 py-0.5 text-[10px] font-medium hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface"
+                        >
+                          Pin
+                        </button>
+                      )}
                     </div>
                     <p className="whitespace-pre-wrap font-serif text-[12px] leading-relaxed text-pcc-secondary dark:text-pcc-dark-secondary">
                       {sec.text.slice(0, 600)}
@@ -3073,13 +3132,13 @@ function App() {
       </div>
 
       <ReviewDiffModal
-        isOpen={isReviewModalOpen}
+        isOpen={isReviewModalOpen && !readerProjection.isReaderScoped}
         activeProject={activeProject}
         mode={mode}
         pendingDecisions={pendingDecisions}
         stagedDecisionDrafts={stagedDecisionDrafts}
         reviewDiffModel={reviewDiffModel}
-        consistencyIssues={consistencyIssues}
+        consistencyIssues={displayedConsistencyIssues}
         onClose={closeReviewModal}
         onApplyDecisions={planHandlers.handleApplyDecisions}
         onRestoreRevision={planHandlers.handleRestoreRevision}
@@ -3210,6 +3269,10 @@ function App() {
           });
         }}
         onOpenCompanion={(kind) => {
+          if (readerProjection.isReaderScoped && (kind === 'citation' || kind === 'alternative-compare')) {
+            setStatusNotification('That companion view is available in Author Perspective.');
+            return;
+          }
           setCompanionState((prev) => ({
             ...prev,
             kind,
@@ -3217,10 +3280,12 @@ function App() {
         }}
         onOpenSearch={() => setShowSearchModal(true)}
         onOpenContextInspector={() => {
+          if (!guardAuthorWorkspaceWrite()) return;
           setInspectorCitationFocus(null);
           setShowContextInspector(true);
         }}
         onOpenProposalsLocks={() => {
+          if (!guardAuthorWorkspaceWrite()) return;
           setProposalTargetProjectId(null);
           setUnifiedProposalInitialTab('diff');
           setShowUnifiedProposalModal(true);
@@ -3232,6 +3297,7 @@ function App() {
           });
         }}
         onOpenMultiverse={() => {
+          if (!guardAuthorWorkspaceWrite()) return;
           navigateWithFlush(() => {
             setProjectHubInitialView('multiverse');
             setWorkspaceMode('projects');
