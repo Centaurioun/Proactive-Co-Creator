@@ -27,7 +27,8 @@
 - [x] Evidence reviewer and Omission reviewer completed independent final passes. Reader surface leaks they found (ProjectHub metadata/history/exports, project-switch cutoff, inspector/proposals, partial chronology/counts, margin notes and retained draft export) were corrected and re-reviewed. Both reviews report no remaining finding in their final targeted scope.
 - [x] New focused PCC test file: 17 cases. A→B reset and partial passage projection are helper-tested; most surface wiring is checked via static source assertions; no browser interaction/remount proof.
 - [x] Targeted regression command passes 42/42; full suite result, typecheck, lint, and build are in `FINDINGS.md`.
-- [ ] Final diff/allowlist check, trail check, coherent follow-up commits, remote status inspection, branch push and remote SHA verification.
+- [x] Final diff/allowlist check, trail check, and coherent implementation/evidence commits.
+- [x] Published only `codex/app-tsx-improvement`; remote branch tip was checked against the final local HEAD. Main remains at the recorded source baseline; no merge was made.
 
 ## Durable decisions and limits
 
