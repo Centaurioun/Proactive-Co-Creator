@@ -19,6 +19,7 @@ import {
   createWholeStoryExpansionPlan,
   DEVELOPMENT_LENS_CATALOG,
   executeRemoteStoryDevelopment,
+  getWholeStorySessionStalenessReason,
   listManuscriptChapterGroups,
   resolveChapterConstituentSectionIds,
   resolveDevelopmentScopeSections,
@@ -156,6 +157,11 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
     () => savedSessions.find((s) => s.id === activeSessionId) ?? draftSession,
     [savedSessions, activeSessionId, draftSession]
   );
+  const wholeStorySessionStalenessReason = useMemo(
+    () => getWholeStorySessionStalenessReason(project, activeSession),
+    [project, activeSession]
+  );
+  const [wholeStoryStageMessage, setWholeStoryStageMessage] = useState<string | null>(null);
 
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [newConstraintInput, setNewConstraintInput] = useState('');
@@ -363,6 +369,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
 
   const handleCreateNewSession = () => {
     setAiError(null);
+    setWholeStoryStageMessage(null);
     const created = createDevelopmentSession(project, {
       lensFamily: activeSession.lensFamily,
       subAction: activeSession.subAction,
@@ -1149,11 +1156,15 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                           </button>
                           <button
                             type="button"
-                            disabled={!seg.draftText.trim() || seg.sectionIds.length !== 1}
+                            disabled={
+                              !seg.draftText.trim() ||
+                              seg.sectionIds.length !== 1 ||
+                              Boolean(wholeStorySessionStalenessReason)
+                            }
                             title={
-                              seg.sectionIds.length !== 1
+                              wholeStorySessionStalenessReason ?? (seg.sectionIds.length !== 1
                                 ? 'This segment spans multiple sections and cannot be staged as one safe edit.'
-                                : undefined
+                                : undefined)
                             }
                             onClick={() => {
                               const proposal = buildUnifiedProposalFromWholeStorySegments(
@@ -1161,7 +1172,15 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                                 activeSession,
                                 [seg.segmentIndex]
                               );
-                              if (proposal) onReviewUnifiedProposal(proposal);
+                              if (proposal) {
+                                setWholeStoryStageMessage(null);
+                                onReviewUnifiedProposal(proposal);
+                              } else {
+                                setWholeStoryStageMessage(
+                                  wholeStorySessionStalenessReason ??
+                                    'This draft has a missing or ambiguous target. The saved text is retained; review its section mapping before staging.'
+                                );
+                              }
                             }}
                             className={ATELIER_BTN_SECONDARY}
                           >
@@ -1220,22 +1239,42 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                       data-testid="whole-story-stage-all-btn"
                       disabled={
                         combinedExpansionPreview.draftedSegmentsCount === 0 ||
+                        Boolean(wholeStorySessionStalenessReason) ||
                         activeSession.wholeStoryPlan.some(
                           (segment) => segment.draftText.trim() && segment.sectionIds.length !== 1
                         )
                       }
+                      title={wholeStorySessionStalenessReason ?? undefined}
                       onClick={() => {
                         const proposal = buildUnifiedProposalFromWholeStorySegments(
                           project,
                           activeSession
                         );
-                        if (proposal) onReviewUnifiedProposal(proposal);
+                        if (proposal) {
+                          setWholeStoryStageMessage(null);
+                          onReviewUnifiedProposal(proposal);
+                        } else {
+                          setWholeStoryStageMessage(
+                            wholeStorySessionStalenessReason ??
+                              'One or more drafted segments have a missing, duplicate, out-of-scope, or unresolved target. Saved drafts are retained; review their mapping before staging.'
+                          );
+                        }
                       }}
                       className={ATELIER_BTN_PRIMARY}
                     >
                       Stage All {combinedExpansionPreview.draftedSegmentsCount} Drafted Segment(s) in E3 →
                     </button>
                   </div>
+                  {wholeStorySessionStalenessReason && combinedExpansionPreview.draftedSegmentsCount > 0 && (
+                    <p role="status" className="text-xs text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
+                      {wholeStorySessionStalenessReason}
+                    </p>
+                  )}
+                  {wholeStoryStageMessage && (
+                    <p role="status" className="text-xs text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
+                      {wholeStoryStageMessage}
+                    </p>
+                  )}
                   {activeSession.wholeStoryPlan.some(
                     (segment) => segment.draftText.trim() && segment.sectionIds.length !== 1
                   ) && (

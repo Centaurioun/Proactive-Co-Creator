@@ -19,6 +19,7 @@ import {
   createWholeStoryExpansionPlan,
   DEVELOPMENT_LENS_CATALOG,
   executeRemoteStoryDevelopment,
+  getWholeStorySessionStalenessReason,
   resolveValidatedDevelopmentHunks,
   updateWholeStoryExpansionSegment,
 } from '../lib/narrative/development/storyDevelopmentEngine';
@@ -311,6 +312,119 @@ test('FQ01 Story Development preview has one typed contract and multi-section dr
   const lockedPreview = compileUnifiedProposalPreview(lockedProject, exactTargetsProposal);
   assert.equal(lockedPreview.canApply, false);
   assert.ok(lockedPreview.diagnostics.some((diagnostic) => diagnostic.code === 'HARD_CREATIVE_LOCK_VIOLATION'));
+});
+
+test('FQ01-R2 Story Development staging rejects stale and ambiguous session targets', () => {
+  const project = makeProseProject();
+  const session = createDevelopmentSession(project, {
+    lensFamily: 'expand-continue',
+    subAction: 'whole-story-expand',
+    scopeKind: 'whole-story',
+  });
+  const first = {
+    segmentIndex: 0,
+    title: 'First draft',
+    sectionIds: ['sec-1'],
+    draftText: 'A new passage for the first section.',
+    targetWordCount: 20,
+    actualWordCount: 7,
+    beatOutline: '',
+    status: 'drafted' as const,
+  };
+  const second = {
+    ...first,
+    segmentIndex: 1,
+    title: 'Second draft',
+    sectionIds: ['sec-2'],
+    draftText: 'A separate passage for the second section.',
+  };
+  const currentSession = { ...session, wholeStoryPlan: [first, second] };
+
+  assert.equal(
+    buildUnifiedProposalFromWholeStorySegments(
+      { ...project, revision: project.revision + 1 },
+      currentSession
+    ),
+    null,
+    'a saved draft cannot acquire a new proposal base after its project revision changes'
+  );
+  assert.match(
+    getWholeStorySessionStalenessReason({ ...project, revision: project.revision + 1 }, currentSession) ?? '',
+    /earlier project revision/
+  );
+  const activeManuscriptVersion = project.narrative?.versions.find(
+    (version) => version.id === project.snapshot.manuscriptVersionId
+  );
+  const firstSectionVersion = project.narrative?.sectionVersions.find(
+    (record) => activeManuscriptVersion?.sectionVersionIds.includes(record.id) && record.section.id === 'sec-1'
+  );
+  assert.ok(firstSectionVersion, 'the fixture exposes the active first-section version');
+  const sameRevisionEditedProject: CreativeProject = {
+    ...project,
+    narrative: {
+      ...project.narrative!,
+      sectionVersions: project.narrative!.sectionVersions.map((record) =>
+        record.id === firstSectionVersion.id
+          ? { ...record, section: { ...record.section, text: `${record.section.text} New canonical sentence.` } }
+          : record
+      ),
+    },
+  };
+  assert.equal(sameRevisionEditedProject.revision, project.revision);
+  assert.equal(
+    buildUnifiedProposalFromWholeStorySegments(sameRevisionEditedProject, {
+      ...session,
+      wholeStoryPlan: [first],
+    }),
+    null,
+    'the available source-section digest rejects canonical drift even when revision metadata is unchanged'
+  );
+  assert.equal(
+    buildUnifiedProposalFromWholeStorySegments(project, { ...currentSession, projectId: 'another-project' }),
+    null,
+    'a session belonging to another project cannot stage against this project'
+  );
+  assert.match(
+    getWholeStorySessionStalenessReason(project, { ...currentSession, projectId: 'another-project' }) ?? '',
+    /different project/
+  );
+  assert.equal(
+    buildUnifiedProposalFromWholeStorySegments(project, currentSession, [0, 404]),
+    null,
+    'an aggregate selection with a missing segment identity fails closed'
+  );
+  assert.equal(
+    buildUnifiedProposalFromWholeStorySegments(project, currentSession, [0, 0]),
+    null,
+    'duplicate selected segment identities fail closed'
+  );
+  assert.equal(
+    buildUnifiedProposalFromWholeStorySegments(project, { ...currentSession, wholeStoryPlan: [first, first] }),
+    null,
+    'duplicate identities in the saved plan fail closed'
+  );
+  assert.equal(
+    buildUnifiedProposalFromWholeStorySegments(project, {
+      ...currentSession,
+      wholeStoryPlan: [first, { ...second, sectionIds: ['sec-1'] }],
+    }),
+    null,
+    'Stage All cannot create multiple hunks for the same target section'
+  );
+  assert.equal(
+    buildUnifiedProposalFromWholeStorySegments(project, {
+      ...currentSession,
+      wholeStoryPlan: [first, { ...second, sectionIds: ['deleted-section'] }],
+    }),
+    null,
+    'Stage All cannot silently omit an unresolved section target'
+  );
+  assert.equal(
+    buildUnifiedProposalFromWholeStorySegments(project, currentSession, [0, -1]),
+    null,
+    'invalid selected segment identities fail closed'
+  );
+  assert.deepEqual(currentSession.wholeStoryPlan, [first, second], 'rejected staging preserves saved drafts');
 });
 
 test('FQ01 Story Development sessions survive durable reload and a failed save leaves canonical records unchanged', async () => {
