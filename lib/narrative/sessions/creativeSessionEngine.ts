@@ -1715,6 +1715,16 @@ export function applyCreativeWorkspaceMetadataToProject(
     analysisRuns?: NonNullable<CreativeProject['narrative']>['analysisRuns'];
     developmentSessions?: NonNullable<CreativeProject['narrative']>['developmentSessions'];
     writingMotifs?: NonNullable<CreativeProject['narrative']>['writingMotifs'];
+    creativeCompass?: NonNullable<CreativeProject['narrative']>['creativeCompass'];
+    connectionHypotheses?: NonNullable<CreativeProject['narrative']>['connectionHypotheses'];
+    storySeeds?: NonNullable<CreativeProject['narrative']>['storySeeds'];
+    foreshadowingPlans?: NonNullable<CreativeProject['narrative']>['foreshadowingPlans'];
+    mysteryBoard?: NonNullable<CreativeProject['narrative']>['mysteryBoard'];
+    tensionAnnotations?: NonNullable<CreativeProject['narrative']>['tensionAnnotations'];
+    storyLabSandboxes?: NonNullable<CreativeProject['narrative']>['storyLabSandboxes'];
+    appliedProposalReceipts?: NonNullable<CreativeProject['narrative']>['appliedProposalReceipts'];
+    alternativeLineage?: NonNullable<CreativeProject['narrative']>['alternativeLineage'];
+    pinnedElements?: NonNullable<CreativeProject['narrative']>['pinnedElements'];
   }
 ): CreativeProject {
   const currentNarrative = project.narrative ?? {
@@ -1774,6 +1784,36 @@ export function applyCreativeWorkspaceMetadataToProject(
         : {}),
       ...(updates.writingMotifs !== undefined
         ? { writingMotifs: updates.writingMotifs }
+        : {}),
+      ...(updates.creativeCompass !== undefined
+        ? { creativeCompass: updates.creativeCompass }
+        : {}),
+      ...(updates.connectionHypotheses !== undefined
+        ? { connectionHypotheses: updates.connectionHypotheses }
+        : {}),
+      ...(updates.storySeeds !== undefined
+        ? { storySeeds: updates.storySeeds }
+        : {}),
+      ...(updates.foreshadowingPlans !== undefined
+        ? { foreshadowingPlans: updates.foreshadowingPlans }
+        : {}),
+      ...(updates.mysteryBoard !== undefined
+        ? { mysteryBoard: updates.mysteryBoard }
+        : {}),
+      ...(updates.tensionAnnotations !== undefined
+        ? { tensionAnnotations: updates.tensionAnnotations }
+        : {}),
+      ...(updates.storyLabSandboxes !== undefined
+        ? { storyLabSandboxes: updates.storyLabSandboxes }
+        : {}),
+      ...(updates.appliedProposalReceipts !== undefined
+        ? { appliedProposalReceipts: updates.appliedProposalReceipts }
+        : {}),
+      ...(updates.alternativeLineage !== undefined
+        ? { alternativeLineage: updates.alternativeLineage }
+        : {}),
+      ...(updates.pinnedElements !== undefined
+        ? { pinnedElements: updates.pinnedElements }
         : {}),
     },
   };

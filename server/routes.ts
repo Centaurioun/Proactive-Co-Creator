@@ -24,16 +24,21 @@ import type {
   ImageGenerationResult,
 } from '../shared/types.ts';
 import {
+  AlternativeCompareRequestSchema,
   CreativeStudioActionRequestSchema,
   DiagnosticsAnalyzeRequestSchema,
   DiagnosticsReconcileRequestSchema,
   DiagnosticsSuggestFixesRequestSchema,
+  ImpactSpeculateRequestSchema,
   ImportEnhanceRequestSchema,
   OpportunitiesExploreRequestSchema,
   StoryDevelopRequestSchema,
+  StoryLabSimulateRequestSchema,
   StoryQaAskRequestSchema,
   SyncAnalyzeRequestSchema,
   WritingAssistRequestSchema,
+  type AlternativeCompareRequest,
+  type AlternativeCompareResponse,
   type CreativeStudioActionRequest,
   type CreativeStudioActionResponse,
   type DiagnosticsAnalyzeRequest,
@@ -42,12 +47,16 @@ import {
   type DiagnosticsReconcileResponse,
   type DiagnosticsSuggestFixesRequest,
   type DiagnosticsSuggestFixesResponse,
+  type ImpactSpeculateRequest,
+  type ImpactSpeculateResponse,
   type ImportEnhanceRequest,
   type ImportEnhanceResponse,
   type OpportunitiesExploreRequest,
   type OpportunitiesExploreResponse,
   type StoryDevelopRequest,
   type StoryDevelopResponse,
+  type StoryLabSimulateRequest,
+  type StoryLabSimulateResponse,
   type StoryQaAskRequest,
   type StoryQaAskResponse,
   type SyncAnalyzeRequest,
@@ -87,12 +96,15 @@ import {
   analyzeNarrativeSync,
   analyzeSemanticDiagnostics,
   askGroundedStoryQa,
+  compareAlternativeProjectsAi,
   executeCreativeStudioAction,
   executeStoryDevelopment,
   exploreCreativeOpportunities,
   proposeImportEnhancements,
   reconcileDiagnosticSegments,
   runWritingAssistant,
+  simulateStoryLabScenario,
+  speculateNarrativeImpact,
   suggestDiagnosticFixes,
 } from './narrative/narrativeAiService.ts';
 
@@ -144,6 +156,9 @@ export interface AiServiceHandlers {
   executeStoryDevelopment?: (request: StoryDevelopRequest, signal?: AbortSignal) => Promise<StoryDevelopResponse>;
   askGroundedStoryQa?: (request: StoryQaAskRequest, signal?: AbortSignal) => Promise<StoryQaAskResponse>;
   reconcileDiagnosticSegments?: (request: DiagnosticsReconcileRequest, signal?: AbortSignal) => Promise<DiagnosticsReconcileResponse>;
+  simulateStoryLabScenario?: (request: StoryLabSimulateRequest, signal?: AbortSignal) => Promise<StoryLabSimulateResponse>;
+  speculateNarrativeImpact?: (request: ImpactSpeculateRequest, signal?: AbortSignal) => Promise<ImpactSpeculateResponse>;
+  compareAlternativeProjectsAi?: (request: AlternativeCompareRequest, signal?: AbortSignal) => Promise<AlternativeCompareResponse>;
 }
 
 const defaultHandlers: AiServiceHandlers = {
@@ -165,6 +180,9 @@ const defaultHandlers: AiServiceHandlers = {
   executeStoryDevelopment,
   askGroundedStoryQa,
   reconcileDiagnosticSegments,
+  simulateStoryLabScenario,
+  speculateNarrativeImpact,
+  compareAlternativeProjectsAi,
 };
 
 export interface ApiRouterOptions {
@@ -273,6 +291,9 @@ const PREFIX_OPERATION_PATHS: ReadonlyArray<readonly [string, AiOperation]> = [
   ['/narrative/writing/', 'writing'],
   ['/narrative/opportunities/', 'opportunities'],
   ['/narrative/qa/', 'opportunities'],
+  ['/narrative/lab/', 'opportunities'],
+  ['/narrative/impact/', 'diagnostics'],
+  ['/narrative/alternatives/', 'opportunities'],
   ['/narrative/import/enhance', 'import-enhance'],
 ];
 
@@ -504,6 +525,15 @@ export function createApiRouter(
   );
   registerJsonPostRoute(router, '/narrative/diagnostics/reconcile', DiagnosticsReconcileRequestSchema, 'Invalid diagnostic reconciliation request.', (data, signal) =>
     (handlers.reconcileDiagnosticSegments ?? reconcileDiagnosticSegments)(data, signal),
+  );
+  registerJsonPostRoute(router, '/narrative/lab/simulate', StoryLabSimulateRequestSchema, 'Invalid Story Lab simulation request.', (data, signal) =>
+    (handlers.simulateStoryLabScenario ?? simulateStoryLabScenario)(data, signal),
+  );
+  registerJsonPostRoute(router, '/narrative/impact/speculate', ImpactSpeculateRequestSchema, 'Invalid speculative impact analysis request.', (data, signal) =>
+    (handlers.speculateNarrativeImpact ?? speculateNarrativeImpact)(data, signal),
+  );
+  registerJsonPostRoute(router, '/narrative/alternatives/compare', AlternativeCompareRequestSchema, 'Invalid alternative projects comparison request.', (data, signal) =>
+    (handlers.compareAlternativeProjectsAi ?? compareAlternativeProjectsAi)(data, signal),
   );
 
   return router;

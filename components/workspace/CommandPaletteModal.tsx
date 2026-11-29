@@ -29,6 +29,9 @@ interface CommandPaletteModalProps {
   onOpenSearch: () => void;
   onOpenContextInspector: () => void;
   onOpenProposalsLocks: () => void;
+  onOpenStudioSubView?: (subView: 'sessions' | 'compass' | 'toolbelt' | 'story-lab') => void;
+  onOpenMultiverse?: () => void;
+  onApplyWorkspacePreset?: (presetId: string) => void;
 }
 
 export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
@@ -44,6 +47,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onOpenSearch,
   onOpenContextInspector,
   onOpenProposalsLocks,
+  onOpenStudioSubView,
+  onOpenMultiverse,
+  onApplyWorkspacePreset,
 }) => {
   const [query, setQuery] = useState('');
 
@@ -130,9 +136,73 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: 'act-e3',
         group: 'Workspace Action',
         title: 'Open Unified Proposal Review & Creative Locks (E3)',
-        subtitle: 'Stage diffs, Visual Change Map (V7) & locks · Öneriler ve Kilitler',
-        keywords: 'proposal diff change map locks e3 öneri kilit',
+        subtitle: 'Stage diffs, Visual Change Map (V7), Selective Revert & locks · Öneriler ve Kilitler',
+        keywords: 'proposal diff change map locks revert e3 öneri kilit geri al',
         run: onOpenProposalsLocks,
+      },
+      {
+        id: 'wp05-compass-dna',
+        group: 'Workspace Action',
+        title: 'Open Creative Compass, Intensity & Creative DNA',
+        subtitle: 'Literary risk level, project/general DNA & constraints · Yaratıcı Pusula ve DNA',
+        keywords: 'compass dna intensity constraint lock pusula yoğunluk yaratıcı dna kilit',
+        run: () => onOpenStudioSubView?.('compass'),
+      },
+      {
+        id: 'wp05-toolbelt',
+        group: 'Workspace Action',
+        title: 'Open Advanced Creative Toolbelt (Connections, Seeds, Foreshadowing)',
+        subtitle: 'Connection Discovery, Story Seeds, Mystery Builder & Tension Map · Bağlantı Keşfi ve Tohumlar',
+        keywords: 'connection discovery story seeds foreshadowing mystery tension theme bağlantı keşfi tohum ipucu gizem',
+        run: () => onOpenStudioSubView?.('toolbelt'),
+      },
+      {
+        id: 'wp05-story-lab',
+        group: 'Workspace Action',
+        title: 'Open Story Lab (What-If, Scene Simulator, Reverse Plotting)',
+        subtitle: 'Non-destructive alternate scenario sandbox · Hikaye Laboratuvarı / Ne Olurdu',
+        keywords: 'story lab what if butterfly scene simulator alternative endings reverse plotting ne olurdu hikaye laboratuvarı',
+        run: () => onOpenStudioSubView?.('story-lab'),
+      },
+      {
+        id: 'wp05-multiverse',
+        group: 'Workspace Action',
+        title: 'Open Story Multiverse, Alternative Comparison & Selective Transfer',
+        subtitle: 'Compare branches & merge chosen elements via E3 · Çoklu Evren ve Seçici Aktarım',
+        keywords: 'multiverse alternative project compare merge selective transfer çoklu evren alternatif karşılaştır aktarım',
+        run: () => onOpenMultiverse?.(),
+      },
+      {
+        id: 'wp05-companion-original',
+        group: 'Workspace Action',
+        title: 'Open Read-Only Original Story Side-by-Side Companion',
+        subtitle: 'Compare current draft beside original story · Orijinal Hikaye Yan Yana',
+        keywords: 'original story side by side dual pane reference orijinal hikaye yan yana',
+        run: () => onOpenCompanion('original-reference'),
+      },
+      {
+        id: 'wp05-companion-alt-compare',
+        group: 'Workspace Action',
+        title: 'Open Alternative Project Diff Side-by-Side Companion',
+        subtitle: 'Read-only alternative project diff beside active workspace · Alternatif Karşılaştırma',
+        keywords: 'alternative compare dual pane diff alternatif karşılaştırma yan yana',
+        run: () => onOpenCompanion('alternative-compare'),
+      },
+      {
+        id: 'wp05-preset-drafting',
+        group: 'Workspace Action',
+        title: 'Preset: Focused Drafting',
+        subtitle: 'Calm manuscript editor with no distraction · Odaklı Yazım Düzeni',
+        keywords: 'preset layout focused drafting calm odaklı yazım düzen',
+        run: () => onApplyWorkspacePreset?.('focused-drafting'),
+      },
+      {
+        id: 'wp05-preset-lab',
+        group: 'Workspace Action',
+        title: 'Preset: Creative Exploration + Original Reference',
+        subtitle: 'Creative Studio beside read-only original story · Yaratıcı Keşif Düzeni',
+        keywords: 'preset layout creative exploration story lab keşif düzeni',
+        run: () => onApplyWorkspacePreset?.('creative-exploration'),
       },
     ];
 
@@ -197,6 +267,9 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
     onOpenSearch,
     onOpenContextInspector,
     onOpenProposalsLocks,
+    onOpenStudioSubView,
+    onOpenMultiverse,
+    onApplyWorkspacePreset,
   ]);
 
   const filtered = useMemo(() => {

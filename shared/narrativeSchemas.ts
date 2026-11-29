@@ -18,6 +18,18 @@ import {
   storyDevelopmentSessionSchema,
   writingMotifRecordSchema,
 } from './narrativeIntelligenceTypes.ts';
+import {
+  alternativeProjectLineageSchema,
+  appliedProposalReceiptSchema,
+  connectionHypothesisRecordSchema,
+  creativeCompassStateSchema,
+  foreshadowingPlanRecordSchema,
+  mysteryBoardItemSchema,
+  pinnedStoryElementSchema,
+  storyLabSandboxSchema,
+  storySeedRecordSchema,
+  tensionBeatAnnotationSchema,
+} from './storyLabTypes.ts';
 
 const id = z.string().min(1);
 const offset = z.number().int().nonnegative();
@@ -247,4 +259,14 @@ export const narrativeSchema = z.strictObject({
   analysisRuns: z.array(analysisRunCheckpointSchema).optional(),
   developmentSessions: z.array(storyDevelopmentSessionSchema).optional(),
   writingMotifs: z.array(writingMotifRecordSchema).optional(),
+  creativeCompass: creativeCompassStateSchema.optional(),
+  connectionHypotheses: z.array(connectionHypothesisRecordSchema).optional(),
+  storySeeds: z.array(storySeedRecordSchema).optional(),
+  foreshadowingPlans: z.array(foreshadowingPlanRecordSchema).optional(),
+  mysteryBoard: z.array(mysteryBoardItemSchema).optional(),
+  tensionAnnotations: z.array(tensionBeatAnnotationSchema).optional(),
+  storyLabSandboxes: z.array(storyLabSandboxSchema).optional(),
+  appliedProposalReceipts: z.array(appliedProposalReceiptSchema).optional(),
+  alternativeLineage: alternativeProjectLineageSchema.optional(),
+  pinnedElements: z.array(pinnedStoryElementSchema).optional(),
 });

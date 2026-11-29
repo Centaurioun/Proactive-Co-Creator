@@ -32,16 +32,21 @@ import {
   RefineRequestSchema,
 } from '../shared/schemas';
 import {
+  AlternativeCompareRequestSchema,
   CreativeStudioActionRequestSchema,
   DiagnosticsAnalyzeRequestSchema,
   DiagnosticsReconcileRequestSchema,
   DiagnosticsSuggestFixesRequestSchema,
+  ImpactSpeculateRequestSchema,
   ImportEnhanceRequestSchema,
   OpportunitiesExploreRequestSchema,
   StoryDevelopRequestSchema,
+  StoryLabSimulateRequestSchema,
   StoryQaAskRequestSchema,
   SyncAnalyzeRequestSchema,
   WritingAssistRequestSchema,
+  type AlternativeCompareRequest,
+  type AlternativeCompareResponse,
   type CreativeStudioActionRequest,
   type CreativeStudioActionResponse,
   type DiagnosticsAnalyzeRequest,
@@ -50,12 +55,16 @@ import {
   type DiagnosticsReconcileResponse,
   type DiagnosticsSuggestFixesRequest,
   type DiagnosticsSuggestFixesResponse,
+  type ImpactSpeculateRequest,
+  type ImpactSpeculateResponse,
   type ImportEnhanceRequest,
   type ImportEnhanceResponse,
   type OpportunitiesExploreRequest,
   type OpportunitiesExploreResponse,
   type StoryDevelopRequest,
   type StoryDevelopResponse,
+  type StoryLabSimulateRequest,
+  type StoryLabSimulateResponse,
   type StoryQaAskRequest,
   type StoryQaAskResponse,
   type SyncAnalyzeRequest,
@@ -573,4 +582,29 @@ export async function requestDiagnosticsReconcile(
   const validated = enforceOperationRequestBounds((v) => DiagnosticsReconcileRequestSchema.safeParse(v), payload);
   return postJson<DiagnosticsReconcileResponse>('/api/narrative/diagnostics/reconcile', validated, { operation: 'diagnostics', signal });
 }
+
+export async function requestStoryLabSimulation(
+  payload: StoryLabSimulateRequest,
+  signal?: AbortSignal
+): Promise<StoryLabSimulateResponse> {
+  const validated = enforceOperationRequestBounds((v) => StoryLabSimulateRequestSchema.safeParse(v), payload);
+  return postJson<StoryLabSimulateResponse>('/api/narrative/lab/simulate', validated, { operation: 'opportunities', signal });
+}
+
+export async function requestSpeculativeImpactAnalysis(
+  payload: ImpactSpeculateRequest,
+  signal?: AbortSignal
+): Promise<ImpactSpeculateResponse> {
+  const validated = enforceOperationRequestBounds((v) => ImpactSpeculateRequestSchema.safeParse(v), payload);
+  return postJson<ImpactSpeculateResponse>('/api/narrative/impact/speculate', validated, { operation: 'diagnostics', signal });
+}
+
+export async function requestAlternativeProjectsComparison(
+  payload: AlternativeCompareRequest,
+  signal?: AbortSignal
+): Promise<AlternativeCompareResponse> {
+  const validated = enforceOperationRequestBounds((v) => AlternativeCompareRequestSchema.safeParse(v), payload);
+  return postJson<AlternativeCompareResponse>('/api/narrative/alternatives/compare', validated, { operation: 'opportunities', signal });
+}
+
 

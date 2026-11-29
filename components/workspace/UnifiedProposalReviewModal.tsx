@@ -20,6 +20,12 @@ import {
   updateUnifiedProposalSelectionOrEdits,
 } from '../../lib/narrative/proposals/unifiedProposalEngine';
 import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
+import {
+  buildNarrativeImpactAnalysis,
+  buildSafeSelectiveRevertProposal,
+} from '../../lib/narrative/impact/impactAndRevertEngine';
+import { isAbortError, requestSpeculativeImpactAnalysis } from '../../services/apiClient';
+import type { SpeculativeImpactItem } from '../../shared/narrativeAiSchemas';
 
 interface UnifiedProposalReviewModalProps {
   isOpen: boolean;
@@ -27,10 +33,21 @@ interface UnifiedProposalReviewModalProps {
   project: CreativeProject;
   proposal: UnifiedProposal | null;
   lastUndoProposal?: UnifiedProposal | null;
+  targetProjectLabel?: string;
   onApplyProposal: (proposal: UnifiedProposal) => Promise<{ ok: boolean; message?: string }>;
   onSaveProposalDraft?: (proposal: UnifiedProposal) => void;
   onSaveLocks?: (locks: CreativeLock[]) => void;
-  initialTab?: 'diff' | 'changemap' | 'locks';
+  onSaveAsAlternativeProject?: (
+    proposal: UnifiedProposal,
+    newName: string
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    alternativeProjectName?: string;
+    alternativeProjectId?: string;
+  }>;
+  onOpenAlternativeProject?: (projectId: string) => void;
+  initialTab?: 'diff' | 'changemap' | 'locks' | 'receipts';
 }
 
 function diffStateColor(state: ChangeMapDiffState): {
@@ -72,19 +89,35 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
   project,
   proposal,
   lastUndoProposal,
+  targetProjectLabel,
   onApplyProposal,
   onSaveProposalDraft,
   onSaveLocks,
+  onSaveAsAlternativeProject,
+  onOpenAlternativeProject,
   initialTab = 'diff',
 }) => {
   const [workingProposal, setWorkingProposal] = useState<UnifiedProposal | null>(proposal);
   const [prevProposal, setPrevProposal] = useState<UnifiedProposal | null>(proposal);
-  const [activeTab, setActiveTab] = useState<'diff' | 'changemap' | 'locks'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'diff' | 'changemap' | 'locks' | 'receipts'>(initialTab);
   const [prevOpenTabKey, setPrevOpenTabKey] = useState<string>(`${isOpen}:${initialTab}`);
   const [editingHunkId, setEditingHunkId] = useState<string | null>(null);
   const [editingModelOpId, setEditingModelOpId] = useState<string | null>(null);
   const [applying, setApplying] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  // V7 Change Map display filter + optional AI speculative impact analysis (D5)
+  const [changeMapMode, setChangeMapMode] = useState<'after' | 'before' | 'changes-only'>('after');
+  const [speculativeRunning, setSpeculativeRunning] = useState(false);
+  const [speculativeError, setSpeculativeError] = useState<string | null>(null);
+  const [speculativeItems, setSpeculativeItems] = useState<SpeculativeImpactItem[]>([]);
+  const speculativeAbortRef = React.useRef<AbortController | null>(null);
+
+  // Save as Alternative Project inline state (never auto-switches!)
+  const [altPromptOpen, setAltPromptOpen] = useState(false);
+  const [altProjectName, setAltProjectName] = useState('');
+  const [creatingAlt, setCreatingAlt] = useState(false);
+  const [createdAltResult, setCreatedAltResult] = useState<{ id: string; name: string } | null>(null);
 
   // Creative Lock creation form state (`+ Add lock`)
   const [newLockHardness, setNewLockHardness] = useState<CreativeLockHardness>('hard-structural');
@@ -119,6 +152,10 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
   }
 
   const activeLocks = useMemo(() => listProjectCreativeLocks(project), [project]);
+  const appliedReceipts = useMemo(
+    () => [...(project.narrative?.appliedProposalReceipts ?? [])].reverse(),
+    [project.narrative?.appliedProposalReceipts]
+  );
 
   const compiledPreview = useMemo(() => {
     if (!workingProposal) return null;
@@ -130,7 +167,91 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
     return buildVisualChangeMap(project, workingProposal, compiledPreview);
   }, [project, workingProposal, compiledPreview]);
 
+  const impactReport = useMemo(() => {
+    if (!workingProposal) return null;
+    return buildNarrativeImpactAnalysis(project, workingProposal);
+  }, [project, workingProposal]);
+
   if (!isOpen) return null;
+
+  const handleRunSpeculativeImpact = async () => {
+    if (!workingProposal) return;
+    speculativeAbortRef.current?.abort();
+    const controller = new AbortController();
+    speculativeAbortRef.current = controller;
+    setSpeculativeRunning(true);
+    setSpeculativeError(null);
+    try {
+      const directChangesSummary = [
+        ...workingProposal.manuscriptHunks
+          .filter((h) => workingProposal.selectedIds.includes(h.id))
+          .map((h) => `${h.sectionTitle}: ${h.rationale}`),
+        ...workingProposal.modelOperations
+          .filter((op) => workingProposal.selectedIds.includes(op.id))
+          .map((op) => `${op.action} ${op.targetType} ${op.targetLabel}`),
+      ].slice(0, 18);
+      const result = await requestSpeculativeImpactAnalysis(
+        {
+          projectId: project.id,
+          baseRevision: project.revision ?? 1,
+          proposalTitle: workingProposal.title,
+          directChangesSummary:
+            directChangesSummary.length > 0
+              ? directChangesSummary
+              : [workingProposal.rationale || workingProposal.title],
+          affectedSections: manuscriptSections(project)
+            .slice(0, 8)
+            .map((s) => ({
+              id: s.id,
+              title: s.title || s.id,
+              excerpt: s.text.slice(0, 650),
+            })),
+          affectedEntities: project.snapshot.entities.slice(0, 20).map((e) => e.name),
+          language: 'en',
+        },
+        controller.signal
+      );
+      setSpeculativeItems(result.speculativeImpacts);
+    } catch (err) {
+      if (isAbortError(err)) {
+        setSpeculativeError('Speculative ripple check cancelled.');
+      } else {
+        setSpeculativeError(
+          err instanceof Error
+            ? err.message
+            : 'Remote speculative impact request failed (no fabricated fallback).'
+        );
+      }
+    } finally {
+      setSpeculativeRunning(false);
+      speculativeAbortRef.current = null;
+    }
+  };
+
+  const handleCreateAlternativeFromModal = async () => {
+    if (!workingProposal || !onSaveAsAlternativeProject) return;
+    const trimmed = altProjectName.trim() || `${project.name} — ${workingProposal.title.slice(0, 28)}`;
+    setCreatingAlt(true);
+    setFeedback(null);
+    try {
+      const res = await onSaveAsAlternativeProject(workingProposal, trimmed);
+      if (res.ok && res.alternativeProjectId && res.alternativeProjectName) {
+        setCreatedAltResult({
+          id: res.alternativeProjectId,
+          name: res.alternativeProjectName,
+        });
+        setAltPromptOpen(false);
+        setAltProjectName('');
+      } else {
+        setFeedback({
+          type: 'err',
+          text: res.error || 'Could not create Alternative Project.',
+        });
+      }
+    } finally {
+      setCreatingAlt(false);
+    }
+  };
 
   const selectedSet = new Set(workingProposal?.selectedIds ?? []);
 
@@ -258,6 +379,14 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               {workingProposal && (
                 <span className="rounded border border-indigo-500/40 bg-indigo-950/70 px-2 py-0.5 font-mono text-[11px] text-indigo-300">
                   Base r{workingProposal.baseRevision} · Patch {compiledPreview?.patchDigest.slice(0, 8)}
+                </span>
+              )}
+              {targetProjectLabel && (
+                <span
+                  data-testid="e3-target-project-badge"
+                  className="rounded border border-sky-500/40 bg-sky-950/70 px-2 py-0.5 font-mono text-[11px] text-sky-200"
+                >
+                  Target Project: {targetProjectLabel}
                 </span>
               )}
               {workingProposal?.provenance?.sessionId && (
@@ -395,12 +524,24 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               data-testid="e3-tab-locks"
               onClick={() => setActiveTab('locks')}
               className={`rounded-lg px-3 py-1.5 font-semibold ${
-                activeTab === 'locks' || !workingProposal
+                activeTab === 'locks' || (!workingProposal && activeTab !== 'receipts')
                   ? 'bg-amber-600 text-white'
                   : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
               }`}
             >
               Creative Locks ({activeLocks.filter((l) => l.active).length} Active)
+            </button>
+            <button
+              type="button"
+              data-testid="e3-tab-receipts"
+              onClick={() => setActiveTab('receipts')}
+              className={`rounded-lg px-3 py-1.5 font-semibold ${
+                activeTab === 'receipts'
+                  ? 'bg-sky-600 text-white'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+            >
+              Applied Receipts &amp; Selective Revert ({appliedReceipts.length})
             </button>
           </div>
 
@@ -683,21 +824,56 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     Computed strictly from <code className="text-slate-200">base + validated patch + current selection</code>. Toggle any operation in the Diff tab to watch this projection re-compile live.
                   </p>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                  <span className="rounded border border-emerald-500/40 bg-emerald-950/60 px-2 py-0.5 text-emerald-300">
-                    +{changeMap.summaryCounts.addedNodes} Nodes / +{changeMap.summaryCounts.addedEdges} Edges
-                  </span>
-                  <span className="rounded border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-amber-300">
-                    ~{changeMap.summaryCounts.modifiedNodes} Nodes / ~{changeMap.summaryCounts.modifiedEdges} Edges
-                  </span>
-                  <span className="rounded border border-rose-500/40 bg-rose-950/60 px-2 py-0.5 text-rose-300">
-                    -{changeMap.summaryCounts.removedNodes} Nodes / -{changeMap.summaryCounts.removedEdges} Edges
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <div className="inline-flex rounded-lg border border-slate-700 bg-slate-900 p-0.5">
+                      {([
+                        ['before', 'Before'],
+                        ['after', 'After'],
+                        ['changes-only', 'Changes-Only'],
+                      ] as const).map(([mKey, mLabel]) => (
+                        <button
+                          key={mKey}
+                          type="button"
+                          data-testid={`v7-mode-${mKey}`}
+                          onClick={() => setChangeMapMode(mKey)}
+                          className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                            changeMapMode === mKey
+                              ? 'bg-indigo-600 text-white'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {mLabel}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="rounded border border-emerald-500/40 bg-emerald-950/60 px-2 py-0.5 text-emerald-300">
+                      +{changeMap.summaryCounts.addedNodes} Nodes / +{changeMap.summaryCounts.addedEdges} Edges
+                    </span>
+                    <span className="rounded border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-amber-300">
+                      ~{changeMap.summaryCounts.modifiedNodes} Nodes / ~{changeMap.summaryCounts.modifiedEdges} Edges
+                    </span>
+                    <span className="rounded border border-rose-500/40 bg-rose-950/60 px-2 py-0.5 text-rose-300">
+                      -{changeMap.summaryCounts.removedNodes} Nodes / -{changeMap.summaryCounts.removedEdges} Edges
+                    </span>
+                  </div>
                 </div>
-              </div>
 
-              {/* SVG Graph Projection */}
-              <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-4">
+                {/* SVG Graph Projection */}
+                <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-4">
+                {(() => {
+                  const visibleNodes = changeMap.nodes.filter((n) => {
+                    if (changeMapMode === 'changes-only') return n.diffState !== 'unchanged';
+                    if (changeMapMode === 'before') return n.diffState !== 'added';
+                    return n.diffState !== 'removed';
+                  });
+                  const visibleNodeIds = new Set(visibleNodes.map((n) => n.id));
+                  const visibleEdges = changeMap.edges.filter((e) => {
+                    if (!visibleNodeIds.has(e.sourceNodeId) || !visibleNodeIds.has(e.targetNodeId)) return false;
+                    if (changeMapMode === 'changes-only') return e.diffState !== 'unchanged';
+                    if (changeMapMode === 'before') return e.diffState !== 'added';
+                    return e.diffState !== 'removed';
+                  });
+                  return (
                 <svg
                   viewBox="0 0 680 320"
                   className="mx-auto h-72 w-full max-w-[680px]"
@@ -706,7 +882,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                   data-testid="v7-change-map-svg"
                 >
                   {/* Directed Edges */}
-                  {changeMap.edges.map((edge) => {
+                  {visibleEdges.map((edge) => {
                     const src = nodeMap.get(edge.sourceNodeId);
                     const tgt = nodeMap.get(edge.targetNodeId);
                     if (!src || !tgt) return null;
@@ -748,7 +924,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                   })}
 
                   {/* Nodes */}
-                  {changeMap.nodes.map((node) => {
+                  {visibleNodes.map((node) => {
                     const colors = diffStateColor(node.diffState);
                     return (
                       <g key={node.id} transform={`translate(${node.x}, ${node.y})`}>
@@ -785,6 +961,8 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     );
                   })}
                 </svg>
+                  );
+                })()}
               </div>
 
               {/* Accessible Tabular Fallback */}
@@ -803,7 +981,15 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-800/70">
-                    {changeMap.nodes.map((n) => (
+                    {changeMap.nodes
+                      .filter((n) =>
+                        changeMapMode === 'changes-only'
+                          ? n.diffState !== 'unchanged'
+                          : changeMapMode === 'before'
+                            ? n.diffState !== 'added'
+                            : n.diffState !== 'removed'
+                      )
+                      .map((n) => (
                       <tr key={n.id}>
                         <td className="px-3.5 py-2 font-semibold text-white">{n.label}</td>
                         <td className="px-3.5 py-2 text-slate-400">{n.category}</td>
@@ -816,7 +1002,15 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                         <td className="px-3.5 py-2 text-slate-200">{n.afterSummary}</td>
                       </tr>
                     ))}
-                    {changeMap.edges.map((e) => (
+                    {changeMap.edges
+                      .filter((e) =>
+                        changeMapMode === 'changes-only'
+                          ? e.diffState !== 'unchanged'
+                          : changeMapMode === 'before'
+                            ? e.diffState !== 'added'
+                            : e.diffState !== 'removed'
+                      )
+                      .map((e) => (
                       <tr key={e.id}>
                         <td className="px-3.5 py-2 font-semibold text-white">
                           {e.sourceLabel} → {e.targetLabel}
@@ -835,6 +1029,104 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                 </table>
               </div>
 
+              {/* Deterministic Structurally Affected References (D5) */}
+              {impactReport && (
+                <div
+                  data-testid="v7-structural-impact-panel"
+                  className="rounded-xl border border-indigo-500/35 bg-indigo-950/20 p-4 space-y-2.5 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-indigo-200">
+                        Deterministic Narrative Impact Analysis (Direct vs. Structurally Affected)
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        Direct changes:{' '}
+                        {impactReport.directChanges.manuscriptHunks.length +
+                          impactReport.directChanges.modelOperations.length}{' '}
+                        · Unmodified referencing scenes/records:{' '}
+                        {impactReport.structurallyAffectedReferences.length}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {speculativeRunning ? (
+                        <button
+                          type="button"
+                          onClick={() => speculativeAbortRef.current?.abort()}
+                          className="rounded border border-rose-500/40 bg-rose-950/40 px-2.5 py-1 text-[11px] font-semibold text-rose-200"
+                        >
+                          Cancel AI Check
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="v7-run-ai-speculative-btn"
+                          onClick={() => void handleRunSpeculativeImpact()}
+                          className="rounded border border-amber-500/40 bg-amber-950/40 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/40"
+                        >
+                          Run AI Speculative Ripple Check
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {impactReport.structurallyAffectedReferences.length === 0 ? (
+                    <div className="text-[11px] text-slate-400">
+                      No unmodified scenes, relationships, threads, or epistemic records reference the selected targets.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {impactReport.structurallyAffectedReferences.slice(0, 12).map((ref) => (
+                        <div
+                          key={ref.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-[11px]"
+                        >
+                          <div>
+                            <span className="font-semibold text-slate-100">{ref.targetLabel}</span>{' '}
+                            <span className="text-slate-400">({ref.referenceKind})</span> — {ref.reason}
+                          </div>
+                          <span className="rounded bg-indigo-950 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300">
+                            {ref.linkedChangeLabel}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {speculativeError && (
+                    <div
+                      data-testid="v7-speculative-error"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-[11px] text-rose-200"
+                    >
+                      <span>{speculativeError}</span>
+                      <button
+                        type="button"
+                        onClick={() => void handleRunSpeculativeImpact()}
+                        className="rounded border border-rose-400/50 px-2 py-0.5 font-semibold"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  )}
+
+                  {speculativeItems.length > 0 && (
+                    <div
+                      data-testid="v7-ai-speculative-list"
+                      className="rounded-lg border border-amber-500/35 bg-amber-950/25 p-3 space-y-1.5"
+                    >
+                      <div className="font-semibold text-amber-200">
+                        AI Speculative Downstream Ripples (Non-Binding · Does Not Mutate Canon)
+                      </div>
+                      {speculativeItems.map((item, idx) => (
+                        <div key={`${item.id}-${idx}`} className="text-[11px] text-amber-100/90">
+                          • <strong>{item.targetLabel}</strong> ({item.targetKind} · {item.severity}): {item.rationale}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {changeMap.speculativeDownstreamNotes.length > 0 && (
                 <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5 space-y-1.5 text-xs">
                   <div className="font-semibold text-amber-200">
@@ -850,8 +1142,82 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
             </div>
           )}
 
+          {/* TAB 4: APPLIED PROPOSAL RECEIPTS & SAFE SELECTIVE REVERT (`CE-04.5`, `D5`) */}
+          {activeTab === 'receipts' && (
+            <div className="space-y-3" data-testid="e3-applied-receipts-panel">
+              <div>
+                <h3 className="text-sm font-semibold text-white">
+                  Applied Proposal History &amp; Safe Selective Revert
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Revert an earlier applied proposal without undoing unrelated later edits. If a later edit overwrote the same span or attribute, Selective Revert refuses safely with diagnostics instead of clobbering your work.
+                </p>
+              </div>
+              {appliedReceipts.length === 0 ? (
+                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+                  No applied Unified Proposals recorded on this project yet.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {appliedReceipts.map((receipt) => (
+                    <div
+                      key={receipt.id}
+                      data-testid={`applied-receipt-${receipt.id}`}
+                      className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 text-xs space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-white">{receipt.title}</div>
+                          <div className="text-[11px] text-slate-400">
+                            Applied r{receipt.baseRevision} → r{receipt.appliedAtRevision} · {receipt.originOperation} · {receipt.appliedManuscriptHunks.length} hunk(s), {receipt.appliedModelOperations.length} model op(s)
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {receipt.revertedByRevision ? (
+                            <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-400">
+                              Reverted at r{receipt.revertedByRevision}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid={`selective-revert-btn-${receipt.id}`}
+                              onClick={() => {
+                                const plan = buildSafeSelectiveRevertProposal(project, receipt);
+                                if (!plan.ok || !plan.proposal) {
+                                  setFeedback({
+                                    type: 'err',
+                                    text: `Safe Selective Revert blocked: ${
+                                      plan.conflicts.length > 0
+                                        ? plan.conflicts.map((c) => c.message).join(' | ')
+                                        : plan.summary
+                                    }`,
+                                  });
+                                  return;
+                                }
+                                setWorkingProposal(plan.proposal);
+                                onSaveProposalDraft?.(plan.proposal);
+                                setActiveTab('diff');
+                                setFeedback({
+                                  type: 'ok',
+                                  text: `${plan.summary} Review and apply to commit.`,
+                                });
+                              }}
+                              className="rounded-lg border border-sky-500/40 bg-sky-950/60 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-900/60"
+                            >
+                              Preview Selective Revert in E3
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* TAB 3: CREATIVE LOCKS MANAGER (`CE-06.5/06.6`, `OD-06`, `S-01`) */}
-          {(activeTab === 'locks' || !workingProposal) && (
+          {(activeTab === 'locks' || (!workingProposal && activeTab !== 'receipts')) && (
             <div className="space-y-4" data-testid="creative-locks-manager">
               <div>
                 <h3 className="text-sm font-semibold text-white">
@@ -1006,33 +1372,125 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
           )}
         </div>
 
-        {/* Footer Commit Bar */}
+        {/* Footer Commit Bar — All 4 Explicit Preview Outcomes (`CE-04.6`, `CE-05.1`) */}
         {workingProposal && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-950 px-6 py-4 text-xs">
-            <div className="text-slate-400">
-              Selected:{' '}
-              <strong className="text-white">
-                {(compiledPreview?.selectedHunkCount ?? 0) + (compiledPreview?.selectedModelOpCount ?? 0)}
-              </strong>{' '}
-              operation(s) · Target Base: <strong className="text-white">r{workingProposal.baseRevision}</strong>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={onClose}
-                className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+          <div className="border-t border-slate-800 bg-slate-950 px-6 py-4 text-xs space-y-3">
+            {createdAltResult && (
+              <div
+                data-testid="e3-alt-created-banner"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/35 px-3 py-2 text-emerald-200"
               >
-                Cancel
-              </button>
-              <button
-                type="button"
-                data-testid="e3-apply-selected-changes-btn"
-                disabled={!compiledPreview?.canApply || applying}
-                onClick={() => void handleApplySelected(workingProposal)}
-                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-40"
-              >
-                {applying ? 'Committing Atomically…' : 'Apply Selected Changes (CAS)'}
-              </button>
+                <span>
+                  Created independent Alternative Project <strong>“{createdAltResult.name}”</strong>. Your current project remains active and unmodified.
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="e3-continue-current-btn"
+                    onClick={() => setCreatedAltResult(null)}
+                    className="rounded border border-emerald-400/50 bg-emerald-900/40 px-2.5 py-1 font-semibold text-emerald-100"
+                  >
+                    Continue Current Project
+                  </button>
+                  {onOpenAlternativeProject && (
+                    <button
+                      type="button"
+                      data-testid="e3-open-alt-project-btn"
+                      onClick={() => {
+                        onOpenAlternativeProject(createdAltResult.id);
+                        onClose();
+                      }}
+                      className="rounded bg-indigo-600 px-2.5 py-1 font-semibold text-white hover:bg-indigo-500"
+                    >
+                      Open Alternative
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {altPromptOpen && onSaveAsAlternativeProject && (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-500/40 bg-indigo-950/30 p-2.5">
+                <input
+                  type="text"
+                  data-testid="e3-alt-name-input"
+                  value={altProjectName}
+                  onChange={(e) => setAltProjectName(e.target.value)}
+                  placeholder={`${project.name} — Alternative`}
+                  className="min-w-[220px] flex-1 rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                />
+                <button
+                  type="button"
+                  data-testid="e3-confirm-save-alt-btn"
+                  disabled={creatingAlt}
+                  onClick={() => void handleCreateAlternativeFromModal()}
+                  className="rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                >
+                  {creatingAlt ? 'Cloning Independently…' : 'Create Independent Alternative'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAltPromptOpen(false)}
+                  className="rounded border border-slate-700 px-2.5 py-1.5 text-slate-300"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="text-slate-400">
+                Selected:{' '}
+                <strong className="text-white">
+                  {(compiledPreview?.selectedHunkCount ?? 0) + (compiledPreview?.selectedModelOpCount ?? 0)}
+                </strong>{' '}
+                operation(s) · Target Base: <strong className="text-white">r{workingProposal.baseRevision}</strong>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="e3-continue-exploring-btn"
+                  onClick={onClose}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                >
+                  Continue Exploring
+                </button>
+                {onSaveProposalDraft && (
+                  <button
+                    type="button"
+                    data-testid="e3-save-draft-btn"
+                    onClick={() => {
+                      onSaveProposalDraft(workingProposal);
+                      setFeedback({
+                        type: 'ok',
+                        text: `Saved "${workingProposal.title}" as a non-canonical proposal draft.`,
+                      });
+                    }}
+                    className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                  >
+                    Save as Draft
+                  </button>
+                )}
+                {onSaveAsAlternativeProject && (
+                  <button
+                    type="button"
+                    data-testid="e3-save-as-alternative-btn"
+                    onClick={() => setAltPromptOpen((prev) => !prev)}
+                    className="rounded-lg border border-indigo-500/50 bg-indigo-950/60 px-3 py-2 text-xs font-semibold text-indigo-200 hover:bg-indigo-900/60"
+                  >
+                    Save as Alternative Project
+                  </button>
+                )}
+                <button
+                  type="button"
+                  data-testid="e3-apply-selected-changes-btn"
+                  disabled={!compiledPreview?.canApply || applying}
+                  onClick={() => void handleApplySelected(workingProposal)}
+                  className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-40"
+                >
+                  {applying ? 'Committing Atomically…' : 'Apply to Current Project'}
+                </button>
+              </div>
             </div>
           </div>
         )}

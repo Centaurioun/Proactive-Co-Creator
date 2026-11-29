@@ -44,6 +44,9 @@ export const UNIFIED_PROPOSAL_ORIGINS = [
   'writing-assist',
   'creative-session',
   'story-development',
+  'story-lab',
+  'selective-transfer',
+  'selective-revert',
   'batch-edit',
   'diagnostics-fix',
   'narrative-sync',
@@ -101,6 +104,11 @@ export const proposalProvenanceSchema = z.strictObject({
   branchId: z.string().min(1).max(160).optional(),
   ideaId: z.string().min(1).max(160).optional(),
   ideaVersionId: z.string().min(1).max(160).optional(),
+  sandboxId: z.string().min(1).max(160).optional(),
+  sandboxVersionId: z.string().min(1).max(160).optional(),
+  sourceProjectId: z.string().min(1).max(160).optional(),
+  sourceProjectName: z.string().min(1).max(240).optional(),
+  revertedReceiptId: z.string().min(1).max(160).optional(),
   sourceAnchorIds: z.array(z.string().min(1).max(160)).default([]),
 });
 export type ProposalProvenance = z.infer<typeof proposalProvenanceSchema>;

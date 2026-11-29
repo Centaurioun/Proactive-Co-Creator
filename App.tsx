@@ -34,7 +34,10 @@ import WorkspaceBottomBar from './components/WorkspaceBottomBar';
 import { NarrativeSearchModal } from './components/workspace/NarrativeSearchModal';
 import { ContextInspectorModal } from './components/workspace/ContextInspectorModal';
 import { UnifiedProposalReviewModal } from './components/workspace/UnifiedProposalReviewModal';
-import { CreativeStudioWorkspace } from './components/workspace/CreativeStudioWorkspace';
+import {
+  CreativeStudioWorkspace,
+  type StudioSubView,
+} from './components/workspace/CreativeStudioWorkspace';
 import {
   StoryDevelopmentWorkspace,
   type PassageFocusAnchor,
@@ -42,10 +45,16 @@ import {
 import { StoryQaPanel } from './components/workspace/StoryQaPanel';
 import { CommandPaletteModal } from './components/workspace/CommandPaletteModal';
 import type { CreativeLock, UnifiedProposal } from './shared/unifiedProposalTypes';
+import type { PinnedStoryElement, StoryLabSandbox } from './shared/storyLabTypes';
 import {
   buildUnifiedProposalFromBatchEdit,
   prepareUnifiedProposalAtomicCommit,
 } from './lib/narrative/proposals/unifiedProposalEngine';
+import { createAppliedProposalReceipt } from './lib/narrative/impact/impactAndRevertEngine';
+import {
+  cloneProjectAsIndependentAlternative,
+  compareProjectsLocally,
+} from './lib/narrative/multiverse/alternativeProjectEngine';
 import {
   applyCreativeWorkspaceMetadataToProject,
   createCreativeSession,
@@ -75,6 +84,7 @@ import {
 } from './lib/workspace/projectExports';
 import { getSavePresentation } from './lib/workspace/savePresentation';
 import {
+  BUILTIN_WORKSPACE_PRESETS,
   readBrowserCompanionState,
   readBrowserDisclosurePreference,
   readBrowserResumeBreadcrumb,
@@ -249,7 +259,18 @@ function App() {
       ) ?? null
   );
   const [showUnifiedProposalModal, setShowUnifiedProposalModal] = useState<boolean>(false);
-  const [unifiedProposalInitialTab, setUnifiedProposalInitialTab] = useState<'diff' | 'changemap' | 'locks'>('diff');
+  const [unifiedProposalInitialTab, setUnifiedProposalInitialTab] = useState<
+    'diff' | 'changemap' | 'locks' | 'receipts'
+  >('diff');
+  const [proposalTargetProjectId, setProposalTargetProjectId] = useState<string | null>(null);
+  const [requestedStudioSubView, setRequestedStudioSubView] = useState<{
+    view: StudioSubView | 'story-lab';
+    seq: number;
+  } | null>(null);
+  const [projectHubInitialView, setProjectHubInitialView] = useState<
+    'projects' | 'multiverse' | 'recovery' | 'history'
+  >('projects');
+  const [companionCompareProjectId, setCompanionCompareProjectId] = useState<string>('');
   const [lastUndoProposal, setLastUndoProposal] = useState<UnifiedProposal | null>(null);
   const [statusNotification, setStatusNotification] = useState<string | null>(null);
   const [storageAlert, setStorageAlert] = useState<StorageConflictAlert | null>(null);
@@ -1005,7 +1026,11 @@ function App() {
   );
 
   const handleOpenUnifiedProposalReview = useCallback(
-    (proposal: UnifiedProposal, initialTab: 'diff' | 'changemap' | 'locks' = 'diff') => {
+    (
+      proposal: UnifiedProposal,
+      initialTab: 'diff' | 'changemap' | 'locks' | 'receipts' = 'diff',
+      targetProjectId?: string
+    ) => {
       if (
         !shouldAllowNonDestructiveOverlay({
           isCompositionPending: () => compositionPendingRef.current,
@@ -1014,59 +1039,225 @@ function App() {
       ) {
         return;
       }
-      handleSaveProposalDraft(proposal);
+      const resolvedTargetId = targetProjectId ?? activeProjectRef.current.id;
+      setProposalTargetProjectId(
+        resolvedTargetId === activeProjectRef.current.id ? null : resolvedTargetId
+      );
+      if (resolvedTargetId === activeProjectRef.current.id) {
+        handleSaveProposalDraft(proposal);
+      } else {
+        setActiveUnifiedProposal(proposal);
+      }
       setUnifiedProposalInitialTab(initialTab);
       setShowUnifiedProposalModal(true);
     },
     [handleSaveProposalDraft]
   );
 
+  const proposalModalProject = useMemo(() => {
+    if (!proposalTargetProjectId) return activeProject;
+    return (
+      savedProjects.find((p) => p.id === proposalTargetProjectId) ?? activeProject
+    );
+  }, [proposalTargetProjectId, savedProjects, activeProject]);
+
+  const attachReceiptToCommittedProject = useCallback(
+    (
+      project: CreativeProject,
+      appliedProposal: UnifiedProposal,
+      inverseProposal: UnifiedProposal
+    ): CreativeProject => {
+      const receipt = createAppliedProposalReceipt({ appliedProposal, inverseProposal });
+      const existingReceipts = project.narrative?.appliedProposalReceipts ?? [];
+      const revertedId =
+        appliedProposal.originOperation === 'selective-revert'
+          ? appliedProposal.provenance?.revertedReceiptId
+          : undefined;
+      const updatedReceipts = [
+        ...existingReceipts.map((r) =>
+          revertedId && r.id === revertedId
+            ? { ...r, revertedByRevision: project.revision, revertedAt: Date.now() }
+            : r
+        ),
+        receipt,
+      ].slice(-60);
+      return {
+        ...project,
+        narrative: {
+          ...(project.narrative ?? {
+            versions: [],
+            sectionVersions: [],
+            sources: [],
+            claims: [],
+            issues: [],
+            audit: [],
+          }),
+          appliedProposalReceipts: updatedReceipts,
+        },
+      };
+    },
+    []
+  );
+
   const handleApplyUnifiedProposal = useCallback(
     async (proposal: UnifiedProposal): Promise<{ ok: boolean; message?: string }> => {
-      const current = activeProjectRef.current;
+      const targetId = proposalTargetProjectId ?? activeProjectRef.current.id;
+      const isActive = targetId === activeProjectRef.current.id;
+      const target = isActive ? activeProjectRef.current : savedProjectsRef.current.find((p) => p.id === targetId);
+      if (!target) return { ok: false, message: 'Target project not found.' };
       if (!canWriteWorkspace()) {
-        const msg =
-          'Workspace storage is not ready or is blocked. Wait or export a backup before applying proposals.';
+        const msg = 'Workspace storage is blocked. Export a backup before applying proposals.';
         setStatusNotification(msg);
         return { ok: false, message: msg };
       }
-      const prepared = prepareUnifiedProposalAtomicCommit(current, undoStateRef.current, proposal);
-      if (!prepared.ok) {
-        return { ok: false, message: prepared.message };
-      }
-      const saveResult = await flushProjectDurably(prepared.project, {
-        expectedPersistedRevision: current.persistedRevision,
+      const prepared = prepareUnifiedProposalAtomicCommit(
+        target,
+        isActive ? undoStateRef.current : createUndoRedoState(target.snapshot),
+        proposal
+      );
+      if (!prepared.ok) return { ok: false, message: prepared.message };
+      const nextProj = attachReceiptToCommittedProject(prepared.project, prepared.appliedProposal, prepared.inverseProposal);
+      const saveResult = await flushProjectDurably(nextProj, {
+        expectedPersistedRevision: target.persistedRevision,
         intentId: prepared.intentId,
+        selectProject: isActive,
       });
       if (!saveResult.saved) {
-        const msg =
-          saveResult.error ??
-          'Durable save failed or detected a storage conflict; canonical state was not modified.';
+        const msg = saveResult.error ?? 'Durable save failed; canonical state was not modified.';
         setStatusNotification(msg);
         return { ok: false, message: msg };
       }
-      const committedProject = saveResult.storedProject ?? {
-        ...prepared.project,
-        persistedRevision: saveResult.persistedRevision ?? prepared.project.revision,
-      };
+      const committed = saveResult.storedProject ?? { ...nextProj, persistedRevision: saveResult.persistedRevision ?? nextProj.revision };
       hasLocalEditsSinceMountRef.current = true;
-      publishCurrentProject(committedProject, prepared.undoHistory);
-      const nextSaved = savedProjectsRef.current.map((p) =>
-        p.id === committedProject.id ? committedProject : p
-      );
+      if (isActive) {
+        publishCurrentProject(committed, prepared.undoHistory);
+        setLastUndoProposal(prepared.inverseProposal);
+      }
+      const nextSaved = savedProjectsRef.current.map((p) => (p.id === committed.id ? committed : p));
       savedProjectsRef.current = nextSaved;
       setSavedProjects(nextSaved);
       setActiveUnifiedProposal(prepared.appliedProposal);
-      setLastUndoProposal(prepared.inverseProposal);
+      setStatusNotification(`Applied proposal "${proposal.title}" atomically to "${committed.name}" (Revision #${committed.revision}).`);
+      return { ok: true, message: `Applied "${proposal.title}" to "${committed.name}" at Revision #${committed.revision}.` };
+    },
+    [
+      attachReceiptToCommittedProject,
+      canWriteWorkspace,
+      flushProjectDurably,
+      proposalTargetProjectId,
+      publishCurrentProject,
+    ]
+  );
+
+  const handleSaveAsAlternativeProject = useCallback(
+    async (
+      sourceProject: CreativeProject,
+      newName: string,
+      options?: {
+        stagedProposal?: UnifiedProposal | null;
+        originSandbox?: StoryLabSandbox | null;
+      }
+    ): Promise<{
+      ok: boolean;
+      error?: string;
+      alternativeProjectId?: string;
+      alternativeProjectName?: string;
+    }> => {
+      if (!canWriteWorkspace()) {
+        return {
+          ok: false,
+          error: 'Workspace storage is not ready or is blocked. Wait before creating an Alternative Project.',
+        };
+      }
+      const cloned = cloneProjectAsIndependentAlternative(sourceProject, {
+        newName,
+        stagedProposal: options?.stagedProposal ?? null,
+        originSandbox: options?.originSandbox ?? null,
+        existingProjects: savedProjectsRef.current,
+        readerState: readerPerspectiveState,
+      });
+      if (!cloned.ok || !cloned.project) {
+        return { ok: false, error: cloned.error || 'Could not clone Alternative Project.' };
+      }
+      if (cloned.idempotentHit) {
+        return {
+          ok: true,
+          alternativeProjectId: cloned.project.id,
+          alternativeProjectName: cloned.project.name,
+        };
+      }
+      // Durable create-only write: expectedBaseProject=null & selectProject=false (NEVER auto-switches!)
+      const saveResult = await flushProjectDurably(cloned.project, {
+        expectedBaseProject: null,
+        selectProject: false,
+        intentId: cloned.project.narrative?.alternativeLineage?.idempotencyKey,
+      });
+      if (!saveResult.saved) {
+        return {
+          ok: false,
+          error:
+            saveResult.error ||
+            'Durable storage write failed for Alternative Project; original project remains untouched.',
+        };
+      }
+      const persistedAlt = saveResult.storedProject ?? {
+        ...cloned.project,
+        persistedRevision: saveResult.persistedRevision ?? cloned.project.revision,
+      };
+      const nextSaved = [
+        persistedAlt,
+        ...savedProjectsRef.current.filter((p) => p.id !== persistedAlt.id),
+      ];
+      savedProjectsRef.current = nextSaved;
+      setSavedProjects(nextSaved);
       setStatusNotification(
-        `Applied proposal "${proposal.title}" atomically and saved durably (Revision #${committedProject.revision}).`
+        `Created independent Alternative Project "${persistedAlt.name}". Current project "${activeProjectRef.current.name}" remains active.`
       );
       return {
         ok: true,
-        message: `Applied "${proposal.title}" at Revision #${committedProject.revision}. Undo is ready if needed.`,
+        alternativeProjectId: persistedAlt.id,
+        alternativeProjectName: persistedAlt.name,
       };
     },
-    [canWriteWorkspace, flushProjectDurably, publishCurrentProject]
+    [canWriteWorkspace, flushProjectDurably, readerPerspectiveState]
+  );
+
+  const handleApplyWorkspacePreset = useCallback(
+    (presetId: string) => {
+      const preset = BUILTIN_WORKSPACE_PRESETS.find((p) => p.id === presetId);
+      if (!preset) return;
+      navigateWithFlush(() => {
+        setWorkspaceMode(preset.workspaceMode);
+        setDisclosureMode(preset.disclosureMode);
+        setCompanionState((prev) => ({
+          ...prev,
+          kind: preset.companionKind,
+        }));
+        setStatusNotification(`Applied Workspace Preset: ${preset.label}.`);
+      });
+    },
+    [navigateWithFlush]
+  );
+
+  const handleTogglePinElement = useCallback(
+    (pin: Omit<PinnedStoryElement, 'id' | 'pinnedAt'>) => {
+      const existing = activeProjectRef.current.narrative?.pinnedElements ?? [];
+      const already = existing.find(
+        (item) => item.kind === pin.kind && item.targetId === pin.targetId
+      );
+      const nextPins: PinnedStoryElement[] = already
+        ? existing.filter((item) => item.id !== already.id)
+        : [
+            {
+              ...pin,
+              id: `pin-${pin.kind}-${pin.targetId.slice(0, 12)}-${Date.now().toString(36)}`,
+              pinnedAt: Date.now(),
+            },
+            ...existing,
+          ].slice(0, 12);
+      handleSaveCreativeData({ pinnedElements: nextPins });
+    },
+    [handleSaveCreativeData]
   );
 
   const handleSaveCreativeLocks = useCallback(
@@ -1364,6 +1555,22 @@ function App() {
         </div>
 
         <div className="flex max-w-full items-center gap-1 overflow-x-auto pb-0.5 sm:ml-auto sm:flex-wrap sm:pb-0">
+          <select
+            aria-label="Workspace layout preset"
+            data-testid="workspace-preset-select"
+            value=""
+            onChange={(e) => {
+              if (e.target.value) handleApplyWorkspacePreset(e.target.value);
+            }}
+            className="hidden sm:inline-block min-h-8 sm:min-h-10 shrink-0 rounded-md border border-pcc-line bg-pcc-canvas px-2 text-xs font-medium text-pcc-muted hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted"
+          >
+            <option value="">Presets…</option>
+            {BUILTIN_WORKSPACE_PRESETS.map((preset) => (
+              <option key={preset.id} value={preset.id}>
+                {preset.label}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
             data-testid="toggle-qa-companion-btn"
@@ -1583,6 +1790,25 @@ function App() {
                 setWorkspaceMode('write');
               });
             }}
+            readerPerspectiveState={readerPerspectiveState}
+            onExitReaderMode={resetReaderBoundary}
+            onSaveLocks={handleSaveCreativeLocks}
+            onSaveAsAlternativeProject={(proposal, newName, originSandbox) =>
+              handleSaveAsAlternativeProject(activeProjectRef.current, newName, {
+                stagedProposal: proposal,
+                originSandbox: originSandbox ?? null,
+              })
+            }
+            onOpenAlternativeProject={(projectId) => {
+              navigateWithFlush(() => {
+                handleSwitchProject(projectId);
+                setWorkspaceMode('write');
+              });
+            }}
+            onOpenOriginalCompanion={() =>
+              setCompanionState((prev) => ({ ...prev, kind: 'original-reference' }))
+            }
+            requestedSubView={requestedStudioSubView}
           />
         </div>
       )}
@@ -1718,9 +1944,18 @@ function App() {
         >
           <Suspense fallback={<LazyViewFallback label="Projects" />}>
             <ProjectHub
-              key={activeProject.id}
+              key={`${activeProject.id}:${projectHubInitialView}`}
               project={activeProject}
               savedProjects={savedProjects}
+              initialHubView={projectHubInitialView}
+              readerPerspectiveState={readerPerspectiveState}
+              onExitReaderMode={resetReaderBoundary}
+              onCreateBlankAlternative={(sourceProj, newName) =>
+                handleSaveAsAlternativeProject(sourceProj, newName)
+              }
+              onStageTransferProposalForTarget={(targetProj, proposal) =>
+                handleOpenUnifiedProposalReview(proposal, 'diff', targetProj.id)
+              }
               onResumeWorkspace={() =>
                 navigateWithFlush(() => setWorkspaceMode(lastStableWorkspaceModeRef.current))
               }
@@ -2227,6 +2462,8 @@ function App() {
               <option value="story-bible">Story Bible Quick View</option>
               <option value="story-map">Scene Map &amp; Index</option>
               <option value="studio">Creative Studio Companion</option>
+              <option value="original-reference">Original Story (Read-Only)</option>
+              <option value="alternative-compare">Alternative Project Diff (Read-Only)</option>
             </select>
             <div className="flex items-center gap-2">
               <label className="flex items-center gap-1 text-[10px] text-pcc-muted dark:text-pcc-dark-muted">
@@ -2483,6 +2720,156 @@ function App() {
               </div>
             )}
 
+            {/* Project-Scoped Pinned Story Elements Strip (`D7`) */}
+            {(activeProject.narrative?.pinnedElements ?? []).length > 0 && (
+              <div
+                data-testid="companion-pinned-elements"
+                className="mb-3 rounded-lg border border-pcc-line bg-pcc-canvas p-2 space-y-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+              >
+                <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
+                  Pinned in {activeProject.name} ({(activeProject.narrative?.pinnedElements ?? []).length})
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {(activeProject.narrative?.pinnedElements ?? []).map((pin) => (
+                    <span
+                      key={pin.id}
+                      className="inline-flex items-center gap-1 rounded border border-pcc-line bg-pcc-surface px-1.5 py-0.5 text-[10px] dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (pin.kind === 'section') {
+                            navigateWithFlush(() => {
+                              setFocusedSectionId(pin.targetId);
+                              setWorkspaceMode('write');
+                            });
+                          } else {
+                            navigateWithFlush(() => {
+                              setSelectedEntityId(pin.targetId);
+                              setRightPanelTab('inspector');
+                              setWorkspaceMode('world');
+                            });
+                          }
+                        }}
+                        className="font-semibold hover:underline"
+                      >
+                        {pin.label}
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Unpin ${pin.label}`}
+                        onClick={() =>
+                          handleTogglePinElement({
+                            kind: pin.kind,
+                            targetId: pin.targetId,
+                            label: pin.label,
+                          })
+                        }
+                        className="text-pcc-muted hover:text-rose-600"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {companionState.kind === 'original-reference' && (
+              <div className="space-y-3" data-testid="companion-original-reference">
+                <div className="rounded-lg border border-sky-500/40 bg-sky-50/70 p-2.5 text-[11px] text-sky-950 dark:bg-sky-950/35 dark:text-sky-100">
+                  <div className="font-bold">Read-Only Original Story Reference</div>
+                  <div>Active Write Target: <strong>{activeProject.name}</strong> (r{activeProject.revision})</div>
+                </div>
+                {readerProjection.permittedSections.map((sec) => (
+                  <div
+                    key={sec.id}
+                    className="rounded-lg border border-pcc-line bg-pcc-canvas p-2.5 space-y-1 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                        {sec.title || 'Untitled Section'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleTogglePinElement({
+                            kind: 'section',
+                            targetId: sec.id,
+                            label: sec.title || 'Untitled Section',
+                          })
+                        }
+                        className="rounded border border-pcc-line px-1.5 py-0.5 text-[10px] hover:bg-pcc-surface dark:border-pcc-dark-line"
+                      >
+                        Pin
+                      </button>
+                    </div>
+                    <p className="whitespace-pre-wrap font-serif text-[11px] leading-relaxed text-pcc-muted dark:text-pcc-dark-muted">
+                      {sec.text.slice(0, 600)}
+                      {sec.text.length > 600 ? '…' : ''}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {companionState.kind === 'alternative-compare' && (
+              <div className="space-y-3" data-testid="companion-alternative-compare">
+                <div className="rounded-lg border border-indigo-500/40 bg-indigo-50/70 p-2.5 text-[11px] text-indigo-950 dark:bg-indigo-950/35 dark:text-indigo-100">
+                  <div className="font-bold">Side-by-Side Alternative Diff (Read-Only)</div>
+                  <div>Active Write Target: <strong>{activeProject.name}</strong></div>
+                </div>
+                {savedProjects.filter((p) => p.id !== activeProject.id).length === 0 ? (
+                  <p className="text-[11px] text-pcc-muted">
+                    Create an Alternative Project from Story Lab or E3 Proposal Review to compare branches side by side.
+                  </p>
+                ) : (
+                  (() => {
+                    const otherProjects = savedProjects.filter((p) => p.id !== activeProject.id);
+                    const compareTarget =
+                      otherProjects.find((p) => p.id === companionCompareProjectId) ?? otherProjects[0];
+                    const diff = compareProjectsLocally(activeProject, compareTarget);
+                    return (
+                      <div className="space-y-2.5">
+                        <select
+                          aria-label="Select alternative project to compare"
+                          value={compareTarget.id}
+                          onChange={(e) => setCompanionCompareProjectId(e.target.value)}
+                          className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                        >
+                          {otherProjects.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name} (r{p.revision})
+                            </option>
+                          ))}
+                        </select>
+                        <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                          <div className="rounded border border-pcc-line bg-pcc-canvas p-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+                            <div className="text-pcc-muted">Changed Sections</div>
+                            <div className="font-bold">{diff.summary.changedSections}</div>
+                          </div>
+                          <div className="rounded border border-pcc-line bg-pcc-canvas p-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+                            <div className="text-pcc-muted">Changed Entities</div>
+                            <div className="font-bold">{diff.summary.changedEntities}</div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setProjectHubInitialView('multiverse');
+                            navigateWithFlush(() => setWorkspaceMode('projects'));
+                          }}
+                          className="w-full rounded-lg border border-indigo-500/40 bg-indigo-950/10 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-950/20 dark:text-indigo-200"
+                        >
+                          Open Full Multiverse &amp; Selective Transfer →
+                        </button>
+                      </div>
+                    );
+                  })()
+                )}
+              </div>
+            )}
+
             {companionState.kind === 'studio' && (
               <CreativeStudioWorkspace
                 key={`companion-studio:${activeProject.id}`}
@@ -2500,6 +2887,24 @@ function App() {
                   setShowContextInspector(true);
                 }}
                 onNavigateToWorldOutput={() => navigateWithFlush(() => setWorkspaceMode('world'))}
+                readerPerspectiveState={readerPerspectiveState}
+                onExitReaderMode={resetReaderBoundary}
+                onSaveLocks={handleSaveCreativeLocks}
+                onSaveAsAlternativeProject={(proposal, newName, originSandbox) =>
+                  handleSaveAsAlternativeProject(activeProjectRef.current, newName, {
+                    stagedProposal: proposal,
+                    originSandbox: originSandbox ?? null,
+                  })
+                }
+                onOpenAlternativeProject={(projectId) => {
+                  navigateWithFlush(() => {
+                    handleSwitchProject(projectId);
+                    setWorkspaceMode('write');
+                  });
+                }}
+                onOpenOriginalCompanion={() =>
+                  setCompanionState((prev) => ({ ...prev, kind: 'original-reference' }))
+                }
               />
             )}
           </div>
@@ -2572,13 +2977,36 @@ function App() {
 
       <UnifiedProposalReviewModal
         isOpen={showUnifiedProposalModal}
-        onClose={() => setShowUnifiedProposalModal(false)}
-        project={activeProject}
+        onClose={() => {
+          setShowUnifiedProposalModal(false);
+          setProposalTargetProjectId(null);
+        }}
+        project={proposalModalProject}
         proposal={activeUnifiedProposal}
-        lastUndoProposal={lastUndoProposal}
+        lastUndoProposal={
+          proposalModalProject.id === activeProject.id ? lastUndoProposal : null
+        }
+        targetProjectLabel={
+          proposalModalProject.id !== activeProject.id ? proposalModalProject.name : undefined
+        }
         onApplyProposal={handleApplyUnifiedProposal}
-        onSaveProposalDraft={handleSaveProposalDraft}
-        onSaveLocks={handleSaveCreativeLocks}
+        onSaveProposalDraft={
+          proposalModalProject.id === activeProject.id ? handleSaveProposalDraft : undefined
+        }
+        onSaveLocks={
+          proposalModalProject.id === activeProject.id ? handleSaveCreativeLocks : undefined
+        }
+        onSaveAsAlternativeProject={(proposal, newName) =>
+          handleSaveAsAlternativeProject(proposalModalProject, newName, {
+            stagedProposal: proposal,
+          })
+        }
+        onOpenAlternativeProject={(projectId) => {
+          navigateWithFlush(() => {
+            handleSwitchProject(projectId);
+            setWorkspaceMode('write');
+          });
+        }}
         initialTab={unifiedProposalInitialTab}
       />
 
@@ -2619,9 +3047,19 @@ function App() {
           setShowContextInspector(true);
         }}
         onOpenProposalsLocks={() => {
+          setProposalTargetProjectId(null);
           setUnifiedProposalInitialTab('diff');
           setShowUnifiedProposalModal(true);
         }}
+        onOpenStudioSubView={(subView) => {
+          setRequestedStudioSubView({ view: subView, seq: Date.now() });
+          navigateWithFlush(() => setWorkspaceMode('studio'));
+        }}
+        onOpenMultiverse={() => {
+          setProjectHubInitialView('multiverse');
+          navigateWithFlush(() => setWorkspaceMode('projects'));
+        }}
+        onApplyWorkspacePreset={handleApplyWorkspacePreset}
       />
     </div>
   );

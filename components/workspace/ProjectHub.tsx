@@ -13,6 +13,12 @@ import { ExportAndArchiveSection } from './hub/ExportAndArchiveSection';
 import { BrowserBackupsSection } from './hub/BrowserBackupsSection';
 import { RecoveryAssistantSection } from './hub/RecoveryAssistantSection';
 import type { HydrationWriteGate } from '../../lib/controller/projectListSync';
+import type { UnifiedProposal } from '../../shared/unifiedProposalTypes';
+import {
+  DEFAULT_READER_PERSPECTIVE_STATE,
+  type ReaderPerspectiveState,
+} from '../../lib/narrative/readerScope';
+import { StoryMultiversePanel } from '../storyLab/StoryMultiversePanel';
 
 interface Props {
   project: CreativeProject;
@@ -43,6 +49,22 @@ interface Props {
   hasStorageAlert?: boolean;
   onExportJsonBackup?: () => void;
   onOpenReviewSync?: () => void;
+  initialHubView?: 'projects' | 'multiverse' | 'recovery' | 'history';
+  readerPerspectiveState?: ReaderPerspectiveState;
+  onExitReaderMode?: () => void;
+  onCreateBlankAlternative?: (
+    sourceProject: CreativeProject,
+    newName: string
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    alternativeProjectName?: string;
+    alternativeProjectId?: string;
+  }>;
+  onStageTransferProposalForTarget?: (
+    targetProject: CreativeProject,
+    proposal: UnifiedProposal
+  ) => void;
 }
 
 export default function ProjectHub({
@@ -70,13 +92,20 @@ export default function ProjectHub({
   hasStorageAlert,
   onExportJsonBackup,
   onOpenReviewSync,
+  initialHubView = 'projects',
+  readerPerspectiveState = DEFAULT_READER_PERSPECTIVE_STATE,
+  onExitReaderMode,
+  onCreateBlankAlternative,
+  onStageTransferProposalForTarget,
 }: Props) {
   const [backups, setBackups] = useState<ProjectBackup[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [retentionEnabled, setRetentionEnabled] = useState(false);
   const [maxBackups, setMaxBackups] = useState(5);
-  const [activeHubView, setActiveHubView] = useState<'projects' | 'recovery' | 'history'>('projects');
+  const [activeHubView, setActiveHubView] = useState<
+    'projects' | 'multiverse' | 'recovery' | 'history'
+  >(initialHubView);
 
   const mountedRef = useRef(true);
   const activeProjectIdRef = useRef(project.id);
@@ -142,12 +171,14 @@ export default function ProjectHub({
         <nav aria-label="Project workspace sections" className="flex flex-wrap gap-2 border-b border-[#dad8d2] pb-3 dark:border-gray-700">
           {([
             ['projects', 'Projects'],
+            ['multiverse', 'Story Multiverse & Transfer'],
             ['recovery', 'Backup & export'],
             ['history', 'Revision history'],
           ] as const).map(([id, label]) => (
             <button
               key={id}
               type="button"
+              data-testid={`hub-tab-${id}`}
               aria-current={activeHubView === id ? 'page' : undefined}
               onClick={() => setActiveHubView(id)}
               className={`min-h-10 rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#62445e] ${
@@ -170,6 +201,26 @@ export default function ProjectHub({
             onResumeWorkspace={onResumeWorkspace}
             onOpenProject={onOpenProject}
             onCreateNewProject={onCreateNewProject}
+          />
+        )}
+
+        {activeHubView === 'multiverse' && (
+          <StoryMultiversePanel
+            projects={savedProjects}
+            activeProjectId={project.id}
+            readerPerspectiveState={readerPerspectiveState}
+            onExitReaderMode={() => onExitReaderMode?.()}
+            onOpenProject={(id) => onOpenProject?.(id)}
+            onCreateBlankAlternative={
+              onCreateBlankAlternative ??
+              (async () => ({
+                ok: false,
+                error: 'Alternative Project creation handler is not connected.',
+              }))
+            }
+            onStageTransferProposalForTarget={(target, proposal) =>
+              onStageTransferProposalForTarget?.(target, proposal)
+            }
           />
         )}
 

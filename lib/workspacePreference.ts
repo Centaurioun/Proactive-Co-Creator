@@ -18,7 +18,19 @@ export type CompanionPaneKind =
   | 'qa'
   | 'studio'
   | 'story-map'
-  | 'citation';
+  | 'citation'
+  | 'original-reference'
+  | 'alternative-compare';
+
+export interface WorkspacePresetRecord {
+  id: string;
+  name: string;
+  description: string;
+  primaryMode: WorkspaceMode;
+  companionKind: CompanionPaneKind;
+  disclosureMode: WorkspaceDisclosureMode;
+  builtIn?: boolean;
+}
 
 export interface CompanionPaneState {
   kind: CompanionPaneKind;
@@ -45,6 +57,8 @@ export const WORKSPACE_PREFERENCE_KEY = 'proactive_co_creator_workspace_preferen
 export const WORKSPACE_DISCLOSURE_KEY = 'proactive_co_creator_workspace_disclosure_v1';
 export const WORKSPACE_COMPANION_KEY = 'proactive_co_creator_workspace_companion_v1';
 export const WORKSPACE_RESUME_KEY = 'proactive_co_creator_workspace_resume_v1';
+export const WORKSPACE_PRESETS_KEY = 'proactive_co_creator_workspace_presets_v1';
+export const GENERAL_CREATIVE_DNA_KEY = 'proactive_co_creator_general_creative_dna_v1';
 
 function browserPreferenceStorage(): WorkspacePreferenceStorage | null {
   try {
@@ -141,6 +155,8 @@ export function readBrowserCompanionState(): CompanionPaneState {
       'studio',
       'story-map',
       'citation',
+      'original-reference',
+      'alternative-compare',
     ]);
     const kind = validKinds.has(parsed.kind as CompanionPaneKind)
       ? (parsed.kind as CompanionPaneKind)
@@ -195,6 +211,82 @@ export function writeBrowserResumeBreadcrumb(
   if (!storage) return false;
   try {
     storage.setItem(`${WORKSPACE_RESUME_KEY}:${crumb.projectId}`, JSON.stringify(crumb));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const BUILTIN_WORKSPACE_PRESETS: WorkspacePresetRecord[] = [
+  {
+    id: 'preset-drafting-calm',
+    name: 'Focused Drafting',
+    description: 'Manuscript editor in calm mode with Story Bible reference pane.',
+    primaryMode: 'write',
+    companionKind: 'story-bible',
+    disclosureMode: 'calm',
+    builtIn: true,
+  },
+  {
+    id: 'preset-studio-map',
+    name: 'Studio + Story Map',
+    description: 'Creative Studio & Story Lab paired with read-only Story Map.',
+    primaryMode: 'studio',
+    companionKind: 'story-map',
+    disclosureMode: 'deep',
+    builtIn: true,
+  },
+  {
+    id: 'preset-lab-original',
+    name: 'Story Lab + Original Story',
+    description: 'Sandbox experimentation alongside read-only original manuscript.',
+    primaryMode: 'studio',
+    companionKind: 'original-reference',
+    disclosureMode: 'deep',
+    builtIn: true,
+  },
+  {
+    id: 'preset-develop-source',
+    name: 'Development + Source Reference',
+    description: 'Story Development craft lenses beside original source excerpts.',
+    primaryMode: 'develop',
+    companionKind: 'source',
+    disclosureMode: 'deep',
+    builtIn: true,
+  },
+  {
+    id: 'preset-multiverse-compare',
+    name: 'Alternative Compare',
+    description: 'Projects & Story Multiverse paired with read-only original/alternative diff.',
+    primaryMode: 'projects',
+    companionKind: 'alternative-compare',
+    disclosureMode: 'deep',
+    builtIn: true,
+  },
+];
+
+export function readBrowserCustomWorkspacePresets(): WorkspacePresetRecord[] {
+  const storage = browserPreferenceStorage();
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(WORKSPACE_PRESETS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (p): p is WorkspacePresetRecord =>
+        Boolean(p && typeof p === 'object' && typeof p.id === 'string' && typeof p.name === 'string')
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function writeBrowserCustomWorkspacePresets(presets: WorkspacePresetRecord[]): boolean {
+  const storage = browserPreferenceStorage();
+  if (!storage) return false;
+  try {
+    storage.setItem(WORKSPACE_PRESETS_KEY, JSON.stringify(presets.filter((p) => !p.builtIn).slice(0, 12)));
     return true;
   } catch {
     return false;

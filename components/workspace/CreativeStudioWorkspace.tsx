@@ -6,14 +6,15 @@ import type {
   CreativeSession,
   CreativeStudioMode,
   InterviewBehavioralMode,
-  ReadingMarginNote,
 } from '../../shared/creativeSessionTypes';
-import type { UnifiedProposal } from '../../shared/unifiedProposalTypes';
+import type { CreativeLock, UnifiedProposal } from '../../shared/unifiedProposalTypes';
+import type { StoryLabSandbox } from '../../shared/storyLabTypes';
 import {
   addSessionCreativeLock,
   answerGuidedQuestion,
   appendGuidedQuestions,
   appendSuggestedDirections,
+  applyCreativeWorkspaceMetadataToProject,
   attachIdeaReflection,
   buildAggregateUnifiedProposalFromCards,
   buildCreativeSessionBriefMarkdown,
@@ -37,7 +38,16 @@ import {
 } from '../../lib/narrative/sessions/creativeSessionEngine';
 import { executeGroundedCreativeAction } from '../../lib/narrative/sessions/creativeActionService';
 import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
+import {
+  DEFAULT_READER_PERSPECTIVE_STATE,
+  type ReaderPerspectiveState,
+} from '../../lib/narrative/readerScope';
 import type { WorkspaceDisclosureMode } from '../../lib/workspacePreference';
+import { CreativePreferencesPanel } from '../storyLab/CreativePreferencesPanel';
+import { AdvancedCreativeToolbelt } from '../storyLab/AdvancedCreativeToolbelt';
+import { StoryLabWorkspace } from '../storyLab/StoryLabWorkspace';
+
+export type StudioSubView = 'sessions' | 'compass' | 'toolbelt';
 
 interface CreativeStudioWorkspaceProps {
   project: CreativeProject;
@@ -45,15 +55,29 @@ interface CreativeStudioWorkspaceProps {
   disclosureMode?: WorkspaceDisclosureMode;
   activeSessionId?: string | null;
   onSelectSessionId?: (sessionId: string | null) => void;
-  onSaveCreativeData: (updates: {
-    creativeSessions?: CreativeSession[];
-    creativeIdeas?: CreativeIdeaCard[];
-    readingMarginNotes?: ReadingMarginNote[];
-  }) => void;
+  onSaveCreativeData: (
+    updates: Parameters<typeof applyCreativeWorkspaceMetadataToProject>[1]
+  ) => void;
   onReviewUnifiedProposal: (proposal: UnifiedProposal) => void;
   onOpenContextInspector?: () => void;
   onNavigateToWorldOutput?: () => void;
   onJumpToSection?: (sectionId: string) => void;
+  readerPerspectiveState?: ReaderPerspectiveState;
+  onExitReaderMode?: () => void;
+  onSaveLocks?: (locks: CreativeLock[]) => void;
+  onSaveAsAlternativeProject?: (
+    proposal: UnifiedProposal,
+    newName: string,
+    originSandbox?: StoryLabSandbox
+  ) => Promise<{
+    ok: boolean;
+    error?: string;
+    alternativeProjectName?: string;
+    alternativeProjectId?: string;
+  }>;
+  onOpenAlternativeProject?: (projectId: string) => void;
+  onOpenOriginalCompanion?: () => void;
+  requestedSubView?: { view: StudioSubView | 'story-lab'; seq: number } | null;
 }
 
 const STUDIO_MODE_META: Array<{
@@ -79,7 +103,7 @@ const STUDIO_MODE_META: Array<{
   {
     id: 'story-lab',
     label: 'Story Lab',
-    subtitle: 'Safe exploratory "What-If" scenario sandbox (advanced sims in WP05)',
+    subtitle: 'What-If, Scene Simulator, Alternative Endings & Reverse Plotting',
   },
 ];
 
@@ -88,16 +112,31 @@ const SHOW_ME_HOW_EXAMPLES = [
     label: 'Escalation Dilemma',
     goal: 'Create a high-stakes choice where the protagonist’s loyalty compromises a hidden secret.',
     mode: 'discover' as CreativeStudioMode,
+    subView: 'sessions' as StudioSubView,
   },
   {
     label: 'Grill Me on Continuity',
     goal: 'Stress-test scene motives and reveal causal gaps before drafting the climax.',
     mode: 'guided' as CreativeStudioMode,
+    subView: 'sessions' as StudioSubView,
   },
   {
-    label: 'What-If Betrayal Pivot',
-    goal: 'Test an alternate causal branch where an ally withholds critical evidence.',
+    label: 'What-If Betrayal Pivot (Story Lab)',
+    goal: 'Simulate an alternate causal branch where an ally withholds critical evidence.',
     mode: 'story-lab' as CreativeStudioMode,
+    subView: 'sessions' as StudioSubView,
+  },
+  {
+    label: 'Reverse Plotting from Final Twist',
+    goal: 'Start from a target ending reveal and trace backward setup beats across chapters.',
+    mode: 'story-lab' as CreativeStudioMode,
+    subView: 'sessions' as StudioSubView,
+  },
+  {
+    label: 'Connection Discovery & Story Seeds',
+    goal: 'Combine two canon details (object + event) to uncover hidden causal hypotheses.',
+    mode: 'discover' as CreativeStudioMode,
+    subView: 'toolbelt' as StudioSubView,
   },
 ];
 
@@ -111,7 +150,29 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
   onReviewUnifiedProposal,
   onOpenContextInspector,
   onNavigateToWorldOutput,
+  onJumpToSection,
+  readerPerspectiveState = DEFAULT_READER_PERSPECTIVE_STATE,
+  onExitReaderMode,
+  onSaveLocks,
+  onSaveAsAlternativeProject,
+  onOpenAlternativeProject,
+  onOpenOriginalCompanion,
+  requestedSubView,
 }) => {
+  const [studioSubView, setStudioSubView] = useState<StudioSubView>('sessions');
+  const [storyLabActive, setStoryLabActive] = useState(false);
+  const [lastRequestedSeq, setLastRequestedSeq] = useState<number>(0);
+
+  if (requestedSubView && requestedSubView.seq !== lastRequestedSeq) {
+    setLastRequestedSeq(requestedSubView.seq);
+    if (requestedSubView.view === 'story-lab') {
+      setStudioSubView('sessions');
+      setStoryLabActive(true);
+    } else {
+      setStudioSubView(requestedSubView.view);
+      setStoryLabActive(false);
+    }
+  }
   const sessions = useMemo(
     () => project.narrative?.creativeSessions ?? [],
     [project.narrative?.creativeSessions]
@@ -715,6 +776,35 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
+          {/* WP05 Studio Sub-View Switcher */}
+          <div
+            className="inline-flex rounded-lg border border-pcc-line bg-pcc-canvas p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+            role="tablist"
+            aria-label="Creative Studio sections"
+          >
+            {([
+              ['sessions', 'Sessions & Lab'],
+              ['compass', 'Compass & DNA'],
+              ['toolbelt', 'Advanced Tools'],
+            ] as Array<[StudioSubView, string]>).map(([viewKey, label]) => (
+              <button
+                key={viewKey}
+                type="button"
+                role="tab"
+                aria-selected={studioSubView === viewKey}
+                data-testid={`studio-subview-${viewKey}`}
+                onClick={() => setStudioSubView(viewKey)}
+                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  studioSubView === viewKey
+                    ? 'bg-pcc-surface text-pcc-action shadow-sm dark:bg-pcc-dark-surface dark:text-pcc-dark-ink'
+                    : 'text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           <button
             type="button"
             data-testid="studio-show-examples-btn"
@@ -745,7 +835,11 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
           <button
             type="button"
             data-testid="studio-new-session-btn"
-            onClick={() => handleCreateNewSession()}
+            onClick={() => {
+              setStudioSubView('sessions');
+              setStoryLabActive(false);
+              handleCreateNewSession();
+            }}
             className="min-h-9 rounded-lg bg-pcc-action px-3 py-1.5 font-semibold text-white hover:bg-pcc-action-hover"
           >
             + New Session
@@ -757,7 +851,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       {showExamples && (
         <div className="border-b border-pcc-line bg-pcc-canvas px-4 py-2.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
           <div className="mb-1.5 font-semibold text-pcc-ink dark:text-pcc-dark-ink">
-            Starter Workflows — Click to launch a persistent session:
+            Starter Workflows — Click to launch a persistent session or advanced tool:
           </div>
           <div className="flex flex-wrap gap-2">
             {SHOW_ME_HOW_EXAMPLES.map((ex) => (
@@ -765,11 +859,18 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                 key={ex.label}
                 type="button"
                 onClick={() => {
-                  handleCreateNewSession({
-                    title: ex.label,
-                    mode: ex.mode,
-                    goal: ex.goal,
-                  });
+                  if (ex.subView === 'toolbelt') {
+                    setStudioSubView('toolbelt');
+                    setStoryLabActive(false);
+                  } else {
+                    setStudioSubView('sessions');
+                    setStoryLabActive(ex.mode === 'story-lab');
+                    handleCreateNewSession({
+                      title: ex.label,
+                      mode: ex.mode,
+                      goal: ex.goal,
+                    });
+                  }
                   setShowExamples(false);
                 }}
                 className="rounded-lg border border-pcc-line bg-pcc-surface px-3 py-1.5 text-left hover:border-pcc-action dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
@@ -1023,35 +1124,97 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
 
         {/* Right Primary Creative Canvas */}
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 space-y-4">
-          {/* 4 Studio Mode Switcher */}
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            {STUDIO_MODE_META.map((item) => {
-              const active = (currentSession?.mode ?? 'discover') === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-testid={`studio-mode-btn-${item.id}`}
-                  onClick={() => ensureWorkingSession(item.id)}
-                  className={`rounded-xl border p-3 text-left transition-all ${
-                    active
-                      ? 'border-pcc-action bg-pcc-surface shadow-sm ring-1 ring-pcc-action/30 dark:bg-pcc-dark-surface'
-                      : 'border-pcc-line bg-pcc-surface/50 hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-surface/50'
-                  }`}
-                >
-                  <div className="text-xs font-bold text-pcc-ink dark:text-pcc-dark-ink">
-                    {item.label}
-                  </div>
-                  <div className="mt-0.5 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
-                    {item.subtitle}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+          {studioSubView === 'compass' && (
+            <CreativePreferencesPanel
+              project={project}
+              onSaveCompass={(nextCompass) => {
+                onSaveCreativeData({ creativeCompass: nextCompass });
+                setStatusNotice('Saved Creative Compass, Intensity & Creative DNA preferences.');
+              }}
+              onSaveLocks={(nextLocks) => {
+                onSaveLocks?.(nextLocks);
+                setStatusNotice('Updated Hard Structural Locks.');
+              }}
+            />
+          )}
+
+          {studioSubView === 'toolbelt' && (
+            <AdvancedCreativeToolbelt
+              project={project}
+              readerPerspectiveState={readerPerspectiveState}
+              onExitReaderMode={() => onExitReaderMode?.()}
+              onSaveToolbeltData={(patch) => {
+                onSaveCreativeData(patch);
+              }}
+              onStageProposalForReview={onReviewUnifiedProposal}
+              onJumpToSection={onJumpToSection}
+            />
+          )}
+
+          {studioSubView === 'sessions' && (
+            <>
+              {/* 4 Studio Mode Switcher */}
+              <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                {STUDIO_MODE_META.map((item) => {
+                  const isLabMode =
+                    storyLabActive || currentSession?.mode === 'story-lab';
+                  const active =
+                    item.id === 'story-lab'
+                      ? isLabMode
+                      : !storyLabActive && (currentSession?.mode ?? 'discover') === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      data-testid={`studio-mode-btn-${item.id}`}
+                      onClick={() => {
+                        if (item.id === 'story-lab') {
+                          setStoryLabActive(true);
+                          ensureWorkingSession('story-lab');
+                        } else {
+                          setStoryLabActive(false);
+                          ensureWorkingSession(item.id);
+                        }
+                      }}
+                      className={`rounded-xl border p-3 text-left transition-all ${
+                        active
+                          ? 'border-pcc-action bg-pcc-surface shadow-sm ring-1 ring-pcc-action/30 dark:bg-pcc-dark-surface'
+                          : 'border-pcc-line bg-pcc-surface/50 hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-surface/50'
+                      }`}
+                    >
+                      <div className="text-xs font-bold text-pcc-ink dark:text-pcc-dark-ink">
+                        {item.label}
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                        {item.subtitle}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {(storyLabActive || currentSession?.mode === 'story-lab') && (
+                <StoryLabWorkspace
+                  project={project}
+                  readerPerspectiveState={readerPerspectiveState}
+                  onExitReaderMode={() => onExitReaderMode?.()}
+                  onSaveSandboxes={(sandboxes) => onSaveCreativeData({ storyLabSandboxes: sandboxes })}
+                  onStageProposalForReview={onReviewUnifiedProposal}
+                  onSaveAsAlternativeProject={
+                    onSaveAsAlternativeProject ??
+                    (async () => ({
+                      ok: false,
+                      error: 'Alternative Project creation handler is not connected.',
+                    }))
+                  }
+                  onOpenAlternativeProject={onOpenAlternativeProject}
+                  onOpenOriginalCompanion={onOpenOriginalCompanion}
+                  initialPremise={currentSession?.goal}
+                />
+              )}
 
           {/* Scope, Creative Compass & Session Locks Bar */}
-          {currentSession ? (
+          {!(storyLabActive || currentSession?.mode === 'story-lab') && (currentSession ? (
             <div className="pcc-canon-surface rounded-xl border p-3.5 space-y-3 text-xs shadow-sm">
               <div className="grid gap-3 md:grid-cols-3">
                 <div>
@@ -1202,10 +1365,10 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                 Start Creative Session
               </button>
             </div>
-          )}
+          ))}
 
           {/* GUIDED EXPLORATION / GRILL ME VIEW (`B4`) */}
-          {currentSession && currentSession.mode === 'guided' && (
+          {!(storyLabActive || currentSession?.mode === 'story-lab') && currentSession && currentSession.mode === 'guided' && (
             <div className="space-y-4" data-testid="guided-exploration-view">
               {/* Behavioral Mode + Grounding Bar */}
               <div className="pcc-canon-surface rounded-xl border p-4 space-y-3 text-xs">
@@ -1522,8 +1685,8 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             </div>
           )}
 
-          {/* DISCOVER / FOCUSED / STORY LAB VIEW (`B3`) */}
-          {currentSession && currentSession.mode !== 'guided' && (
+          {/* DISCOVER / FOCUSED VIEW (`B3`) */}
+          {!(storyLabActive || currentSession?.mode === 'story-lab') && currentSession && currentSession.mode !== 'guided' && (
             <div className="space-y-4">
               {/* Step 1: Directions & Custom Dual-Action Box */}
               <div className="pcc-canon-surface rounded-xl border p-4 space-y-3 text-xs shadow-sm">
@@ -2089,6 +2252,8 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                 )}
               </div>
             </div>
+          )}
+            </>
           )}
         </div>
       </div>

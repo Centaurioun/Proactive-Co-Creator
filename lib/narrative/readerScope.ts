@@ -393,9 +393,20 @@ export function filterCreativeSessionsForReaderScope(
 
 /**
  * Guards operations/paths that cannot safely enforce Reader-only isolation (fail-closed + explicit exit).
+ * Covers WP04 full-manuscript actions and WP05 author-only operations (`D-18`).
  */
 export function guardActionUnderReaderScope(
-  actionKind: 'full-story-develop' | 'full-project-diagnostics' | 'project-export' | 'scoped-qa' | 'scene-edit',
+  actionKind:
+    | 'full-story-develop'
+    | 'full-project-diagnostics'
+    | 'project-export'
+    | 'scoped-qa'
+    | 'scene-edit'
+    | 'story-lab'
+    | 'alternative-project'
+    | 'alternative-compare'
+    | 'selective-transfer'
+    | 'advanced-creative-toolbelt',
   state: ReaderPerspectiveState
 ): { allowed: boolean; reason?: string } {
   if (state.mode !== 'reader') return { allowed: true };
@@ -409,6 +420,30 @@ export function guardActionUnderReaderScope(
     return {
       allowed: false,
       reason: 'Full-manuscript diagnostics and canon sync require Author Mode to compare all scenes accurately.',
+    };
+  }
+  if (actionKind === 'story-lab') {
+    return {
+      allowed: false,
+      reason: 'Story Lab simulations inspect the full story canon and causal graph. Exit Reader Mode to Author (Full Manuscript) before running or applying Story Lab scenarios.',
+    };
+  }
+  if (actionKind === 'alternative-project') {
+    return {
+      allowed: false,
+      reason: 'Creating an independent Alternative Project clones the complete manuscript and canon. Exit Reader Mode to Author (Full Manuscript) first.',
+    };
+  }
+  if (actionKind === 'alternative-compare' || actionKind === 'selective-transfer') {
+    return {
+      allowed: false,
+      reason: 'Comparing alternative projects or selectively transferring elements requires full Author Mode access across both projects.',
+    };
+  }
+  if (actionKind === 'advanced-creative-toolbelt') {
+    return {
+      allowed: false,
+      reason: 'Cross-manuscript Connection Discovery, Story Seeds, Foreshadowing, and Mystery tools inspect full canon. Exit Reader Mode to Author Mode to avoid spoiler-boundary mismatch.',
     };
   }
   return { allowed: true };

@@ -8,4 +8,6 @@ export type ArtifactAnchor = z.infer<typeof artifactAnchorSchema>;
 export type NarrativeIssue = NarrativeRecords['issues'][number];
 export type OpportunityProposal = NonNullable<NarrativeRecords['opportunities']>[number];
 export * from './narrativeIntelligenceTypes.ts';
+export * from './storyLabTypes.ts';
+
 

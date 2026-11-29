@@ -688,4 +688,127 @@ export type StoryQaAskResponse = z.infer<typeof StoryQaAskResponseSchema>;
 export type DiagnosticsReconcileRequest = z.infer<typeof DiagnosticsReconcileRequestSchema>;
 export type DiagnosticsReconcileResponse = z.infer<typeof DiagnosticsReconcileResponseSchema>;
 
+// 9. WP05 Contracts: Story Lab Simulation, Speculative Narrative Impact, and Bounded Alternative Comparison
+
+export const StoryLabSimulateRequestSchema = z.object({
+  projectId: z.string().min(1).max(160),
+  baseRevision: z.number().int().positive(),
+  sandboxId: z.string().min(1).max(160),
+  workflowKind: z.enum([
+    'what-if',
+    'butterfly-effect',
+    'scene-simulator',
+    'alternative-endings',
+    'reverse-plotting',
+    'creative-crossroads',
+  ]),
+  premise: z.string().min(1).max(2_000),
+  intensity: z.enum(['subtle', 'balanced', 'bold', 'radical']).default('balanced'),
+  compassSummary: z.string().max(1_000).default(''),
+  dnaSummary: z.string().max(1_000).default(''),
+  relaxedLockLabels: z.array(z.string().max(240)).max(20).default([]),
+  activeLockLabels: z.array(z.string().max(240)).max(30).default([]),
+  sections: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(240),
+        title: z.string().min(1).max(240),
+        text: z.string().max(6_000),
+      })
+    )
+    .max(8)
+    .default([]),
+  entities: z
+    .array(
+      z.object({
+        id: z.string().max(240),
+        name: z.string().max(160),
+        summary: z.string().max(400),
+      })
+    )
+    .max(30)
+    .default([]),
+  language: z.enum(['en', 'tr']).default('en'),
+});
+
+export const StoryLabSimulateResponseSchema = z.object({
+  workflowKind: StoryLabSimulateRequestSchema.shape.workflowKind,
+  hypothesisSummary: z.string().min(1).max(3_000),
+  branchDecisions: z.array(z.string().min(1).max(400)).max(8).default([]),
+  proposedProse: z.string().max(12_000).default(''),
+  speculativeConsequences: z.array(z.string().min(1).max(500)).max(10).default([]),
+  assumptions: z.array(z.string().min(1).max(400)).max(8).default([]),
+  coverageNote: z.string().min(1).max(500),
+  usage: AiUsageReportSchema.optional(),
+});
+
+export const ImpactSpeculateRequestSchema = z.object({
+  projectId: z.string().min(1).max(160),
+  baseRevision: z.number().int().positive(),
+  proposalTitle: z.string().min(1).max(240),
+  directChangesSummary: z.array(z.string().min(1).max(600)).min(1).max(20),
+  affectedSections: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(240),
+        title: z.string().min(1).max(240),
+        excerpt: z.string().max(2_500),
+      })
+    )
+    .max(10)
+    .default([]),
+  affectedEntities: z.array(z.string().max(200)).max(25).default([]),
+  language: z.enum(['en', 'tr']).default('en'),
+});
+
+export const SpeculativeImpactItemSchema = z.object({
+  id: z.string().min(1).max(120),
+  targetKind: z.enum(['section', 'entity', 'relationship', 'thread', 'ending', 'arc']),
+  targetLabel: z.string().min(1).max(240),
+  rationale: z.string().min(1).max(800),
+  severity: z.enum(['note', 'attention']),
+  assumptions: z.array(z.string().max(300)).max(5).default([]),
+});
+
+export const ImpactSpeculateResponseSchema = z.object({
+  speculativeImpacts: z.array(SpeculativeImpactItemSchema).max(12).default([]),
+  coverageNote: z.string().min(1).max(500),
+  usage: AiUsageReportSchema.optional(),
+});
+
+export const AlternativeCompareRequestSchema = z.object({
+  leftProjectName: z.string().min(1).max(200),
+  rightProjectName: z.string().min(1).max(200),
+  leftSummary: z.object({
+    sectionSnippets: z.array(z.object({ title: z.string().max(200), excerpt: z.string().max(2_000) })).max(8),
+    entities: z.array(z.string().max(200)).max(30),
+    storyBible: z.record(z.string(), z.string().max(500)),
+  }),
+  rightSummary: z.object({
+    sectionSnippets: z.array(z.object({ title: z.string().max(200), excerpt: z.string().max(2_000) })).max(8),
+    entities: z.array(z.string().max(200)).max(30),
+    storyBible: z.record(z.string(), z.string().max(500)),
+  }),
+  localDiffSummary: z.string().max(2_500).default(''),
+  language: z.enum(['en', 'tr']).default('en'),
+});
+
+export const AlternativeCompareResponseSchema = z.object({
+  narrativeDivergenceSummary: z.string().min(1).max(3_000),
+  characterArcDifferences: z.array(z.string().min(1).max(600)).max(8).default([]),
+  thematicTradeoffs: z.array(z.string().min(1).max(600)).max(8).default([]),
+  pacingAndToneNotes: z.array(z.string().min(1).max(600)).max(8).default([]),
+  coverageNote: z.string().min(1).max(500),
+  usage: AiUsageReportSchema.optional(),
+});
+
+export type StoryLabSimulateRequest = z.infer<typeof StoryLabSimulateRequestSchema>;
+export type StoryLabSimulateResponse = z.infer<typeof StoryLabSimulateResponseSchema>;
+export type ImpactSpeculateRequest = z.infer<typeof ImpactSpeculateRequestSchema>;
+export type SpeculativeImpactItem = z.infer<typeof SpeculativeImpactItemSchema>;
+export type ImpactSpeculateResponse = z.infer<typeof ImpactSpeculateResponseSchema>;
+export type AlternativeCompareRequest = z.infer<typeof AlternativeCompareRequestSchema>;
+export type AlternativeCompareResponse = z.infer<typeof AlternativeCompareResponseSchema>;
+
+
 
