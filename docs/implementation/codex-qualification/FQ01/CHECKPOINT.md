@@ -6,6 +6,7 @@
 - **Runtime:** Node `v26.12.1`, npm `11.20.0`
 - **Updated:** 2026-11-29
 - **Report:** [REPORT.md](REPORT.md)
+- **CodeScene register:** [../CODESCENE-REMEDIATION.md](../CODESCENE-REMEDIATION.md); reported analysis SHA and several frequency metrics unavailable
 
 ## Completed
 
@@ -22,6 +23,7 @@
 - Replaced the ambiguous preview helper contract; fixed persisted plan editing, word-count display, and fail-closed multi-section staging; added targeted regression tests.
 - Confirmed Story Development files are clear of type diagnostics. 48 diagnostics remain across six unrelated schema/model files and are documented in `FINDINGS.md` and `REPORT.md`.
 - Final lint and production build pass. Full suite: 670/671, with the unrelated IA-13 route expectation failure. Automated browser smoke stops at E2E-A due to its stale selector; a partial manual local UI smoke is documented.
+- Added the Architect-requested CodeScene remediation register, distinguishing reported historical metrics from verified source evidence and routing candidates to FQ02–FQ08.
 - No provider request, push, merge, deployment, or release approval occurred.
 
 ## Remaining qualification blockers

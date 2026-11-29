@@ -6,6 +6,8 @@
 **Runtime:** Node `v26.12.1`, npm `11.20.0`
 **Date:** 2026-11-29
 
+CodeScene-informed observations from the Project Architect have been recorded in [CODESCENE-REMEDIATION.md](../CODESCENE-REMEDIATION.md), with the exact analyzed commit and some per-file change-frequency metrics explicitly marked unknown.
+
 ## Summary
 
 FQ01 repaired a reproducible clean-install lockfile failure and a Story Development editor/staging defect. Story Development's edited paths now typecheck, and regression tests cover preview construction, segment editing, and the multi-section staging guard. The qualification is **not fully green**: strict typecheck still reports 48 out-of-scope schema/model diagnostics; the full test suite has one unrelated failing legacy rate-limit test; and the scripted browser smoke is blocked by a stale navigation selector. No release approval is implied.
@@ -53,4 +55,4 @@ The server health endpoint was checked with a dummy `GEMINI_API_KEY=fq01-disable
 4. Qualify persisted segment edits across an actual reload with dedicated browser coverage. Unit regressions cover plan mutation and unsafe staging, but this report does not claim that full browser reload scenario was exercised.
 5. Remove the default Story Lab session created during the manual feature-open smoke only if the owner explicitly wants that local test data removed.
 
-No push, merge, deployment, live-provider call, or release approval occurred.
+No push, merge, deployment, live-provider call, or release approval occurred. The CodeScene register records reported metrics as historical leads because job 8653033's source SHA is not verified; the App.tsx analysis items remain follow-up hypotheses rather than confirmed FQ01 defects.
