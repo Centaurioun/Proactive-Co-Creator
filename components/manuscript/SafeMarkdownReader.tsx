@@ -4,6 +4,12 @@ import type { ManuscriptSection } from '../../shared/narrativeTypes';
 import type { ReadingMarginNote } from '../../shared/creativeSessionTypes';
 import { createReadingMarginNote } from '../../lib/narrative/sessions/creativeSessionEngine';
 import { computeDeterministicDigest } from '../../lib/narrative/memory/textNormalization';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 interface SafeMarkdownReaderProps {
   project: CreativeProject;
@@ -146,7 +152,7 @@ function renderSafeInline(text: string): React.ReactNode[] {
       tokens.push(<em key={keyIdx++} className="italic">{token.slice(1, -1)}</em>);
     } else if (token.startsWith('`') && token.endsWith('`')) {
       tokens.push(
-        <code key={keyIdx++} className="rounded bg-pcc-line/40 px-1 py-0.5 font-mono text-[0.85em] dark:bg-pcc-dark-line/50">
+        <code key={keyIdx++} className="rounded bg-pcc-mat px-1 py-0.5 font-mono text-[0.85em] dark:bg-pcc-dark-mat">
           {token.slice(1, -1)}
         </code>
       );
@@ -258,7 +264,7 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
       <div
         aria-label="Section preview"
         onMouseUp={handleCaptureBrowserSelection}
-        className="pcc-editorial pcc-canon-surface min-h-[56vh] max-w-[74ch] overflow-auto rounded-lg border p-6 text-[17px] leading-[1.78] shadow-sm"
+        className="pcc-prose-measure pcc-canon-surface mx-auto min-h-[56vh] w-full overflow-auto rounded-lg p-7 shadow-sm"
       >
         {blocks.length === 0 ? (
           <p className="text-sm text-pcc-muted dark:text-pcc-dark-muted">
@@ -301,7 +307,7 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
                     onDoubleClick={() =>
                       handleSelectBlockForNote(block.text, block.startOffset)
                     }
-                    className="border-l-4 border-pcc-action/50 pl-4 italic text-pcc-muted dark:text-pcc-dark-muted"
+                    className="rounded-md border border-pcc-line bg-pcc-canvas/60 px-4 py-2.5 italic text-pcc-muted dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/60 dark:text-pcc-dark-muted"
                   >
                     {renderSafeInline(block.text)}
                   </blockquote>
@@ -351,24 +357,24 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
               Select or double-click any passage in Read Mode to attach notes.
             </p>
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-pcc-muted">
+          <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
             <input
               type="checkbox"
               checked={showArchivedNotes}
               onChange={(e) => setShowArchivedNotes(e.target.checked)}
-              className="h-3.5 w-3.5 rounded"
+              className="h-3.5 w-3.5 rounded accent-pcc-action"
             />
             Archived
           </label>
         </div>
 
         {/* Active Passage Selection Bar */}
-        <div className="rounded-lg border border-pcc-line bg-pcc-surface p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
-          <div className="text-[10px] font-semibold uppercase tracking-wide text-pcc-muted">
+        <div className="pcc-sheet space-y-2 rounded-lg p-2.5">
+          <div className="text-[11px] font-semibold text-pcc-muted dark:text-pcc-dark-muted">
             {selectedPassage ? 'Selected Passage Anchor' : 'Add Margin Note to Scene'}
           </div>
           {selectedPassage && (
-            <div className="mt-1 rounded bg-pcc-canvas px-2 py-1 font-serif text-[11px] italic text-pcc-ink dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink">
+            <div className="pcc-editorial rounded bg-pcc-canvas px-2 py-1 text-[11px] italic text-pcc-ink dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink">
               “{selectedPassage.text.slice(0, 140)}”
             </div>
           )}
@@ -378,15 +384,15 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
             onChange={(e) => setNoteDraft(e.target.value)}
             rows={2}
             placeholder="Write a margin note or revision reminder…"
-            className="mt-2 w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1.5 text-xs text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink"
+            className={ATELIER_INPUT}
           />
-          <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               data-testid="save-margin-note-btn"
               onClick={handleAddMarginNote}
               disabled={!noteDraft.trim()}
-              className="rounded-md bg-pcc-action px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-pcc-action-hover disabled:opacity-45"
+              className={`${ATELIER_BTN_PRIMARY} px-2.5 py-1 text-[11px]`}
             >
               Save Note
             </button>
@@ -403,7 +409,7 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
                     selectedText: selectedPassage.text,
                   })
                 }
-                className="rounded-md border border-pcc-line px-2 py-1 text-[11px] font-medium hover:bg-pcc-canvas dark:border-pcc-dark-line"
+                className={`${ATELIER_BTN_SECONDARY} px-2 py-1 text-[11px]`}
               >
                 Explore in Studio
               </button>
@@ -414,7 +420,7 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
                 onClick={() =>
                   onAskQaAboutPassage(`Clarify canon for: "${selectedPassage.text.slice(0, 80)}"`)
                 }
-                className="rounded-md border border-pcc-line px-2 py-1 text-[11px] font-medium hover:bg-pcc-canvas dark:border-pcc-dark-line"
+                className={`${ATELIER_BTN_SECONDARY} px-2 py-1 text-[11px]`}
               >
                 Ask Q&amp;A
               </button>
@@ -425,7 +431,7 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
         {/* Saved Notes List */}
         <div className="max-h-[42vh] space-y-2 overflow-y-auto">
           {sectionNotes.length === 0 ? (
-            <div className="rounded-lg border border-pcc-line/60 bg-pcc-surface/60 p-3 text-center text-[11px] text-pcc-muted dark:border-pcc-dark-line dark:bg-pcc-dark-surface/60">
+            <div className="pcc-mat rounded-lg p-3 text-center text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
               No margin notes attached to this scene yet.
             </div>
           ) : (
@@ -435,24 +441,21 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
                 <div
                   key={note.id}
                   data-testid={`margin-note-card-${note.id}`}
-                  className={`rounded-lg border bg-pcc-surface p-2.5 space-y-1.5 dark:bg-pcc-dark-surface ${
-                    note.status === 'resolved'
-                      ? 'border-emerald-500/40 opacity-75'
-                      : 'border-pcc-line dark:border-pcc-dark-line'
+                  className={`pcc-sheet space-y-1.5 rounded-lg p-2.5 ${
+                    note.status === 'resolved' ? 'opacity-75' : ''
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="rounded bg-pcc-canvas px-1.5 py-0.5 text-[10px] font-semibold uppercase text-pcc-muted dark:bg-pcc-dark-canvas">
-                      {note.status} · r{note.baseRevision}
-                    </span>
+                    <AtelierStatusBadge
+                      tone={note.status === 'resolved' ? 'canon' : 'neutral'}
+                      label={`${note.status} · r${note.baseRevision}`}
+                    />
                     {isStale && (
-                      <span className="rounded bg-pcc-stale px-1.5 py-0.5 text-[10px] font-semibold text-pcc-stale-ink">
-                        Text changed since note
-                      </span>
+                      <AtelierStatusBadge tone="belief" label="Text changed since note" />
                     )}
                   </div>
                   {note.quotedExcerpt && (
-                    <div className="truncate font-serif text-[11px] italic text-pcc-muted">
+                    <div className="pcc-editorial truncate text-[11px] italic text-pcc-muted dark:text-pcc-dark-muted">
                       “{note.quotedExcerpt}”
                     </div>
                   )}
@@ -473,7 +476,7 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
                             initialGoal: note.noteText,
                           })
                         }
-                        className="rounded border border-pcc-line px-2 py-0.5 text-[10px] font-semibold hover:bg-pcc-canvas dark:border-pcc-dark-line"
+                        className="rounded border border-pcc-line px-2 py-0.5 text-[10px] font-semibold text-pcc-ink hover:bg-pcc-canvas dark:border-pcc-dark-line dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-canvas"
                       >
                         Send to Studio
                       </button>
@@ -482,7 +485,7 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
                       <button
                         type="button"
                         onClick={() => handleUpdateNoteStatus(note.id, 'resolved')}
-                        className="rounded border border-emerald-500/40 px-2 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300"
+                        className="rounded border border-pcc-evidence-ink/40 px-2 py-0.5 text-[10px] font-medium text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/40 dark:text-pcc-dark-evidence-ink"
                       >
                         Resolve
                       </button>
@@ -490,7 +493,7 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
                       <button
                         type="button"
                         onClick={() => handleUpdateNoteStatus(note.id, 'open')}
-                        className="rounded border border-pcc-line px-2 py-0.5 text-[10px]"
+                        className="rounded border border-pcc-line px-2 py-0.5 text-[10px] text-pcc-ink dark:border-pcc-dark-line dark:text-pcc-dark-ink"
                       >
                         Reopen
                       </button>
@@ -499,7 +502,7 @@ export const SafeMarkdownReader: React.FC<SafeMarkdownReaderProps> = ({
                       <button
                         type="button"
                         onClick={() => handleUpdateNoteStatus(note.id, 'archived')}
-                        className="rounded border border-pcc-line px-2 py-0.5 text-[10px] text-pcc-muted"
+                        className="rounded border border-pcc-line px-2 py-0.5 text-[10px] text-pcc-muted dark:border-pcc-dark-line dark:text-pcc-dark-muted"
                       >
                         Archive
                       </button>

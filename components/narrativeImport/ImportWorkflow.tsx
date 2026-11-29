@@ -758,12 +758,14 @@ export default function ImportWorkflow({
   });
 
   return (
-    <main className="min-h-0 flex-1 overflow-auto bg-[#fbfaf7] p-4 text-[#25262a] dark:bg-gray-950 dark:text-gray-100 sm:p-6 lg:p-8">
+    <main className="min-h-0 flex-1 overflow-auto bg-pcc-canvas p-4 text-pcc-ink dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink sm:p-6 lg:p-8">
       <div className="mx-auto max-w-6xl space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="font-serif text-3xl font-semibold">Import story</h1>
-            <p className="mt-1 max-w-2xl text-sm text-gray-600 dark:text-gray-300">
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-pcc-ink dark:text-pcc-dark-ink">
+              Import story
+            </h1>
+            <p className="mt-1 max-w-2xl text-sm text-pcc-muted dark:text-pcc-dark-muted">
               Inspect the source first. Analysis is optional, and nothing enters a project until you review candidates and commit.
             </p>
           </div>
@@ -789,10 +791,20 @@ export default function ImportWorkflow({
           <ol className="flex min-w-max items-center gap-2 text-xs sm:text-sm">
             {steps.map((step, index) => (
               <li key={step.label} className="flex items-center gap-2">
-                <span aria-current={step.current ? 'step' : undefined} className={`whitespace-nowrap rounded-full px-3 py-2 font-medium ${step.current ? 'bg-[#62445e] text-white' : step.complete ? 'bg-[#e9dfe8] text-[#62445e] dark:bg-purple-950 dark:text-purple-200' : 'bg-white text-gray-600 dark:bg-gray-900 dark:text-gray-400'}`}>
-                  <span className="mr-1.5 tabular-nums">{index + 1}</span>{step.label}
+                <span
+                  aria-current={step.current ? 'step' : undefined}
+                  className={`whitespace-nowrap rounded-md border px-3 py-1.5 font-medium ${
+                    step.current
+                      ? 'border-pcc-action bg-pcc-action text-pcc-action-contrast dark:border-pcc-dark-action dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast'
+                      : step.complete
+                        ? 'border-pcc-evidence-ink/40 bg-pcc-evidence text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/40 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink'
+                        : 'border-pcc-line bg-pcc-surface text-pcc-muted dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-muted'
+                  }`}
+                >
+                  <span className="pcc-tabular mr-1.5 font-mono">{index + 1}.</span>
+                  {step.label}
                 </span>
-                {index < 4 && <span aria-hidden="true" className="text-gray-400">›</span>}
+                {index < 4 && <span aria-hidden="true" className="text-pcc-muted dark:text-pcc-dark-muted">›</span>}
               </li>
             ))}
           </ol>
@@ -974,18 +986,18 @@ interface AnalysisConfigSectionProps {
 
 function StrategyFieldset({ strategy, onSetStrategy }: { strategy: 'faithful' | 'enhance'; onSetStrategy: (s: 'faithful' | 'enhance') => void }) {
   return (
-    <fieldset className="space-y-2 rounded-lg bg-[#fbfaf7] p-4 dark:bg-gray-950">
-      <legend className="font-semibold">Import approach</legend>
+    <fieldset className="pcc-mat space-y-2 rounded-lg p-4">
+      <legend className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">Import approach</legend>
       <label className="flex gap-2">
-        <input type="radio" name="import-strategy" checked={strategy === 'faithful'} onChange={() => onSetStrategy('faithful')} />
-        <span><strong>Faithful reconstruction</strong> <span className="text-gray-600 dark:text-gray-400">(default)</span><span className="mt-1 block text-xs text-gray-600 dark:text-gray-400">Keeps source text and extracted facts distinct; it does not rewrite the manuscript.</span></span>
+        <input type="radio" name="import-strategy" checked={strategy === 'faithful'} onChange={() => onSetStrategy('faithful')} className="accent-pcc-action" />
+        <span><strong>Faithful reconstruction</strong> <span className="text-pcc-muted dark:text-pcc-dark-muted">(default)</span><span className="mt-1 block text-xs text-pcc-muted dark:text-pcc-dark-muted">Keeps source text and extracted facts distinct; it does not rewrite the manuscript.</span></span>
       </label>
       <label className="flex gap-2">
-        <input type="radio" name="import-strategy" checked={strategy === 'enhance'} onChange={() => onSetStrategy('enhance')} />
-        <span><strong>Faithful import with optional enhancements</strong><span className="mt-1 block text-xs text-gray-600 dark:text-gray-400">Enhancement suggestions are separate proposals for review after extraction.</span></span>
+        <input type="radio" name="import-strategy" checked={strategy === 'enhance'} onChange={() => onSetStrategy('enhance')} className="accent-pcc-action" />
+        <span><strong>Faithful import with optional enhancements</strong><span className="mt-1 block text-xs text-pcc-muted dark:text-pcc-dark-muted">Enhancement suggestions are separate proposals for review after extraction.</span></span>
       </label>
       {strategy === 'enhance' && (
-        <p className="text-xs text-[#62445e] dark:text-purple-200">
+        <p className="text-xs font-medium text-pcc-action dark:text-pcc-dark-action">
           Stage 1 always performs strict faithful extraction first. After Stage 1 completes, you can explicitly run Stage 2 to generate separate, labeled enhancement and correction proposals without modifying the immutable original source.
         </p>
       )}
@@ -1002,15 +1014,15 @@ function ScopeFieldset({
   onToggleCategory: (id: Category, checked: boolean) => void;
 }) {
   return (
-    <fieldset className="space-y-2">
+    <fieldset className="space-y-2 text-sm text-pcc-ink dark:text-pcc-dark-ink">
       <legend className="text-sm font-medium">Extraction scope</legend>
-      <label className="flex gap-2"><input type="radio" name="import-scope" checked={scope === 'complete'} onChange={() => onSetScope('complete')} />Complete extraction</label>
-      <label className="flex gap-2"><input type="radio" name="import-scope" checked={scope === 'selective'} onChange={() => onSetScope('selective')} />Selective extraction</label>
+      <label className="flex gap-2"><input type="radio" name="import-scope" checked={scope === 'complete'} onChange={() => onSetScope('complete')} className="accent-pcc-action" />Complete extraction</label>
+      <label className="flex gap-2"><input type="radio" name="import-scope" checked={scope === 'selective'} onChange={() => onSetScope('selective')} className="accent-pcc-action" />Selective extraction</label>
       {scope === 'selective' && (
         <div className="grid gap-2 sm:grid-cols-2">
           {IMPORT_CATEGORY_OPTIONS.map(([id, label]) => (
             <label key={id} className="flex gap-2">
-              <input type="checkbox" checked={categories.includes(id)} onChange={(event) => onToggleCategory(id, event.target.checked)} />
+              <input type="checkbox" checked={categories.includes(id)} onChange={(event) => onToggleCategory(id, event.target.checked)} className="accent-pcc-action" />
               {label}
             </label>
           ))}
@@ -1032,12 +1044,12 @@ function SavedCheckpointsPanel({
 }) {
   if (candidates.length === 0) return null;
   return (
-    <section className="space-y-2 rounded border border-gray-200 p-3 text-sm dark:border-gray-700" aria-label="Saved analysis checkpoints">
-      <h3 className="font-medium">Saved analysis checkpoints</h3>
-      <p>These checkpoints contain verified proposals and source references, not manuscript text or credentials. Restoring never starts provider requests.</p>
+    <section className="pcc-mat space-y-2 rounded-md p-3 text-sm" aria-label="Saved analysis checkpoints">
+      <h3 className="font-medium text-pcc-ink dark:text-pcc-dark-ink">Saved analysis checkpoints</h3>
+      <p className="text-pcc-muted dark:text-pcc-dark-muted">These checkpoints contain verified proposals and source references, not manuscript text or credentials. Restoring never starts provider requests.</p>
       {candidates.map(checkpoint => (
         <div key={checkpoint.id} className="flex flex-wrap items-center gap-2">
-          <span>{checkpoint.plan.scope} · {checkpoint.segments.filter(segment => segment.status === 'complete').length}/{checkpoint.segments.length} segments · {checkpoint.budget.callsUsed}/{checkpoint.budget.maxCalls} attempts used</span>
+          <span className="pcc-tabular">{checkpoint.plan.scope} · {checkpoint.segments.filter(segment => segment.status === 'complete').length}/{checkpoint.segments.length} segments · {checkpoint.budget.callsUsed}/{checkpoint.budget.maxCalls} attempts used</span>
           <button type="button" className={workspaceButton} disabled={busy || !hasProviderPlan} onClick={() => onRestore(checkpoint)}>Restore checkpoint</button>
           <button type="button" className={workspaceButton} disabled={busy || activeCheckpointId === checkpoint.id} onClick={() => onDelete(checkpoint.id)}>Delete checkpoint</button>
         </div>
@@ -1062,19 +1074,19 @@ function AnalysisPlanBanner({
   if (!plan) return null;
   const ineligibleModel = Boolean(providerPlanContext && !providerPlanContext.operationEligible);
   return (
-    <div className="space-y-1 rounded border border-gray-200 p-3 text-sm dark:border-gray-700" aria-label="Local analysis plan">
-      <p className="font-medium">Automatic analysis plan</p>
-      <p>{plan.chunks.length} suggested source segment(s) · {plan.scheduledRequests} scheduled request(s) covering {sourceLength - plan.unplannedChars} character units in this pass, within the {MAX_EXTRACTION_CALLS}-call total ceiling.</p>
+    <div className="pcc-mat space-y-1 rounded-md p-3 text-sm" aria-label="Local analysis plan">
+      <p className="font-medium text-pcc-ink dark:text-pcc-dark-ink">Automatic analysis plan</p>
+      <p className="pcc-tabular">{plan.chunks.length} suggested source segment(s) · {plan.scheduledRequests} scheduled request(s) covering {sourceLength - plan.unplannedChars} character units in this pass, within the {MAX_EXTRACTION_CALLS}-call total ceiling.</p>
       <p>{formatProviderPlanSummary(providerPlanContext)}</p>
       {ineligibleModel && providerPlanContext && (
-        <p role="status" className="text-amber-800 dark:text-amber-200">
+        <p role="status" className="text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
           The selected model ({providerPlanContext.modelId}) is not currently verified for narrative import. Refresh the model catalog or choose a supported model in AI Settings.
         </p>
       )}
-      {providerPlanContext === null && <p role="status" className="text-amber-800 dark:text-amber-200">Provider selection could not be verified. Refresh provider status in AI Settings before starting analysis.</p>}
+      {providerPlanContext === null && <p role="status" className="text-pcc-stale-ink dark:text-pcc-dark-stale-ink">Provider selection could not be verified. Refresh provider status in AI Settings before starting analysis.</p>}
       <p>Adaptive local estimate: up to {plan.limits.payloadTokenBudget.toLocaleString()} source tokens per segment, with {plan.limits.envelopeReserveTokens.toLocaleString()} reserved for instructions and schema. A supported model context limit is used when the account catalog provides one; otherwise the conservative narrative-import limit applies. The server remains authoritative and blocks transports that cannot meet operation preflight.</p>
-      {!plan.completeWithinCallBudget && <p className="text-amber-800 dark:text-amber-200">The current limits permit only partial source coverage: {plan.unplannedChars.toLocaleString()} source character units remain outside the scheduled segments. The original manuscript is preserved.</p>}
-      <p className="text-xs text-gray-600 dark:text-gray-300">The plan is pinned to this source digest, narrative-import task, current provider preference snapshot, and the displayed policy limits when analysis starts. A provider change stops remaining segments. Estimates do not guarantee quota, cost, or semantic completeness.</p>
+      {!plan.completeWithinCallBudget && <p className="text-pcc-stale-ink dark:text-pcc-dark-stale-ink">The current limits permit only partial source coverage: {plan.unplannedChars.toLocaleString()} source character units remain outside the scheduled segments. The original manuscript is preserved.</p>}
+      <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">The plan is pinned to this source digest, narrative-import task, current provider preference snapshot, and the displayed policy limits when analysis starts. A provider change stops remaining segments. Estimates do not guarantee quota, cost, or semantic completeness.</p>
     </div>
   );
 }
@@ -1118,14 +1130,14 @@ function AnalysisStatusNotices({
 }) {
   return (
     <>
-      {!aiConfigured && <p role="status">Analysis is unavailable because no AI provider is currently connected. Configure a provider in AI Settings; local source preview remains available.</p>}
-      {busy && <p role="status" aria-live="polite">{progress} · {callsUsed}/{MAX_EXTRACTION_CALLS} requests used</p>}
-      {cancelled && <p className="text-sm">Analysis was cancelled. Completed segment results remain available for review.</p>}
-      {requestError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{requestError}</p>}
+      {!aiConfigured && <p role="status" className="text-sm text-pcc-muted dark:text-pcc-dark-muted">Analysis is unavailable because no AI provider is currently connected. Configure a provider in AI Settings; local source preview remains available.</p>}
+      {busy && <p role="status" aria-live="polite" className="text-sm font-medium text-pcc-action dark:text-pcc-dark-action">{progress} · {callsUsed}/{MAX_EXTRACTION_CALLS} requests used</p>}
+      {cancelled && <p className="text-sm text-pcc-muted dark:text-pcc-dark-muted">Analysis was cancelled. Completed segment results remain available for review.</p>}
+      {requestError && <p role="alert" className="text-sm font-medium text-pcc-danger-ink dark:text-pcc-dark-danger-ink">{requestError}</p>}
       {showIncompletePrompt && (
-        <div className="space-y-2 rounded bg-amber-50 p-3 dark:bg-amber-950">
+        <div className="space-y-2 rounded-md border border-pcc-stale/45 bg-pcc-stale/15 p-3 text-sm text-pcc-stale-ink dark:border-pcc-dark-stale/45 dark:bg-pcc-dark-stale/15 dark:text-pcc-dark-stale-ink">
           <p>Coverage is incomplete: {progress}. Unprocessed source remains visible in the original. Saving stays disabled unless you explicitly approve an incomplete import.</p>
-          <label className="flex gap-2"><input type="checkbox" checked={allowIncomplete} onChange={(event) => onSetAllowIncomplete(event.target.checked)} />Approve an explicitly incomplete import with unprocessed coverage recorded</label>
+          <label className="flex gap-2"><input type="checkbox" checked={allowIncomplete} onChange={(event) => onSetAllowIncomplete(event.target.checked)} className="accent-pcc-action" />Approve an explicitly incomplete import with unprocessed coverage recorded</label>
         </div>
       )}
     </>
@@ -1146,15 +1158,21 @@ function AnalysisConfigSection(props: AnalysisConfigSectionProps) {
   const showIncompletePrompt = hasIncompleteCoverage && !busy && chunksLength > 0;
 
   return (
-    <section className="space-y-4 rounded-xl border border-[#dad8d2] bg-white p-4 dark:border-gray-700 dark:bg-gray-900 sm:p-5" aria-labelledby="import-config-title">
-      <h2 id="import-config-title" className="font-display text-xl font-semibold">2. Choose source-only import or optional analysis</h2>
-      <p className="text-sm">Source-only import keeps the inspected manuscript and provenance intact without analysis, AI provider calls, or extracted claims. Analysis is optional and adds separately reviewable candidate records.</p>
+    <section className="pcc-sheet space-y-4 rounded-xl p-4 sm:p-5" aria-labelledby="import-config-title">
+      <h2 id="import-config-title" className="font-display text-xl font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+        2. Choose source-only import or optional analysis
+      </h2>
+      <p className="text-sm text-pcc-muted dark:text-pcc-dark-muted">
+        Source-only import keeps the inspected manuscript and provenance intact without analysis, AI provider calls, or extracted claims. Analysis is optional and adds separately reviewable candidate records.
+      </p>
       <StrategyFieldset strategy={strategy} onSetStrategy={onSetStrategy} />
       <ScopeFieldset scope={scope} categories={categories} onSetScope={onSetScope} onToggleCategory={onToggleCategory} />
-      <label className="block text-sm" htmlFor="import-instructions">Optional import-specific guidance (cannot override faithful extraction)</label>
-      <textarea id="import-instructions" className="min-h-20 w-full rounded border p-2 dark:bg-gray-950" maxLength={1000} value={instruction} onChange={(event) => onChangeInstruction(event.target.value)} />
-      <p className="text-sm">Analysis sends selected source segments through the configured narrative-import AI route. No analysis request is made until Analyze source.</p>
-      {checkpointMessage && <p role="status" className="text-sm">{checkpointMessage}</p>}
+      <label className="block text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink" htmlFor="import-instructions">
+        Optional import-specific guidance (cannot override faithful extraction)
+      </label>
+      <textarea id="import-instructions" className="min-h-20 w-full rounded-md border border-pcc-control bg-pcc-canvas p-2.5 text-sm text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-control dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink" maxLength={1000} value={instruction} onChange={(event) => onChangeInstruction(event.target.value)} />
+      <p className="text-sm text-pcc-muted dark:text-pcc-dark-muted">Analysis sends selected source segments through the configured narrative-import AI route. No analysis request is made until Analyze source.</p>
+      {checkpointMessage && <p role="status" className="text-sm text-pcc-ink dark:text-pcc-dark-ink">{checkpointMessage}</p>}
       <SavedCheckpointsPanel candidates={checkpointCandidates} busy={busy} hasProviderPlan={Boolean(providerPlanContext)} activeCheckpointId={activeCheckpointId} onRestore={onRestoreCheckpoint} onDelete={onDeleteCheckpoint} />
       <AnalysisPlanBanner plan={initialAnalysisPlan} sourceLength={source.text.length} providerPlanContext={providerPlanContext} />
       <AnalysisActionRow

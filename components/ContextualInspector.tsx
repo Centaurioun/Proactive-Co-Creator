@@ -198,14 +198,14 @@ const ContextualInspector: React.FC<ContextualInspectorProps> = (props) => {
   return (
     <aside
       aria-label="Contextual Inspector and Story Bible"
-      className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg flex flex-col h-full min-h-0 overflow-hidden"
+      className="pcc-canon-surface rounded-lg flex flex-col h-full min-h-0 overflow-hidden"
     >
-      {/* Top Segmented Mode Selector — non-overlapping horizontally scrollable tablist */}
+      {/* Top Segmented Mode Selector — non-overlapping horizontally wrapping tablist */}
       <div
         role="tablist"
         aria-label="Inspector views"
         onKeyDown={handleTabKeyDown}
-        className="flex flex-wrap items-center gap-1 p-1.5 bg-gray-100 dark:bg-gray-950 border-b border-gray-200 dark:border-gray-800 flex-shrink-0"
+        className="flex flex-wrap items-center gap-1 p-1.5 bg-pcc-mat dark:bg-pcc-dark-mat border-b border-pcc-line dark:border-pcc-dark-line flex-shrink-0"
       >
         {tabs.map(([key, label]) => (
           <button
@@ -217,10 +217,10 @@ const ContextualInspector: React.FC<ContextualInspectorProps> = (props) => {
             role="tab"
             aria-selected={activeTab === key}
             onClick={() => onSelectTab(key)}
-            className={`shrink-0 px-2.5 py-1.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+            className={`shrink-0 px-2.5 py-1.5 text-[11px] font-semibold rounded transition-colors whitespace-nowrap text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus ${
               activeTab === key
-                ? 'bg-white dark:bg-gray-800 text-blue-600 dark:text-blue-400 shadow-xs'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
+                ? 'bg-pcc-surface dark:bg-pcc-dark-surface text-pcc-action dark:text-pcc-dark-action shadow-xs border border-pcc-line/80 dark:border-pcc-dark-line/80'
+                : 'text-pcc-secondary dark:text-pcc-dark-secondary hover:text-pcc-ink dark:hover:text-pcc-dark-ink'
             }`}
           >
             {label}

@@ -132,14 +132,23 @@ const GraphNodeLayer: React.FC<GraphNodeLayerProps> = ({
               width={dims.width}
               height={dims.height}
               rx="8"
-              className={
+              fill={
                 entity.excluded
-                  ? 'fill-red-50 dark:fill-red-950/50 stroke-red-400'
+                  ? 'var(--accent-danger-tint)'
                   : isSelected
-                    ? 'fill-amber-50 dark:fill-amber-900/50 stroke-amber-500'
+                    ? 'var(--accent-belief-tint)'
                     : hasConfirmedUserEdit
-                      ? 'fill-blue-50 dark:fill-blue-900/40 stroke-blue-500 dark:stroke-blue-400'
-                      : 'fill-white dark:fill-gray-800 stroke-slate-300 dark:stroke-gray-600'
+                      ? 'var(--bg-draft)'
+                      : 'var(--bg-sheet)'
+              }
+              stroke={
+                entity.excluded
+                  ? 'var(--accent-danger)'
+                  : isSelected
+                    ? 'var(--accent-belief)'
+                    : hasConfirmedUserEdit
+                      ? 'var(--accent-primary)'
+                      : 'var(--border-control)'
               }
               strokeWidth={isSelected ? 2.5 : 2}
               strokeDasharray={entity.presence_in_prompt ? 'none' : '4 2'}
@@ -149,9 +158,8 @@ const GraphNodeLayer: React.FC<GraphNodeLayerProps> = ({
               dy="0.32em"
               fontSize="12"
               fontWeight="600"
-              className={`fill-slate-800 dark:fill-gray-100 ${
-                entity.excluded ? 'line-through opacity-70' : ''
-              }`}
+              fill={entity.excluded ? 'var(--accent-danger)' : 'var(--text-primary)'}
+              className={entity.excluded ? 'line-through opacity-75' : ''}
             >
               {entity.name}
             </text>

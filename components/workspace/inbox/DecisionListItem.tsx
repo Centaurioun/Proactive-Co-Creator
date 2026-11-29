@@ -5,6 +5,11 @@
 
 import React from 'react';
 import type { DecisionItem } from '../../../shared/types';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_QUIET,
+  ATELIER_INPUT,
+} from '../../ui/AtelierPrimitives';
 
 interface DecisionListItemProps {
   item: DecisionItem;
@@ -32,18 +37,18 @@ export const DecisionListItem: React.FC<DecisionListItemProps> = ({
   <div
     className={`p-3.5 transition-colors ${
       isChecked
-        ? 'bg-blue-50/40 dark:bg-blue-950/20'
-        : 'hover:bg-gray-50/60 dark:hover:bg-gray-800/40'
+        ? 'bg-pcc-action/8 dark:bg-pcc-dark-action/12'
+        : 'hover:bg-pcc-mat/70 dark:hover:bg-pcc-dark-mat/70'
     }`}
   >
-    <div className="flex items-center justify-between gap-2 text-[11px] text-gray-500 dark:text-gray-400 mb-1">
+    <div className="flex items-center justify-between gap-2 text-[11px] text-pcc-muted dark:text-pcc-dark-muted mb-1">
       <div className="flex items-center gap-1.5 truncate">
         <input
           type="checkbox"
           checked={isChecked}
           onChange={() => onToggleSelect(item.id)}
           aria-label={`Select decision: ${item.title}`}
-          className="rounded border-gray-300 text-blue-600 focus:ring-blue-500 mr-1"
+          className="rounded border-pcc-control focus:ring-pcc-focus dark:border-pcc-dark-control mr-1"
         />
         <span className="capitalize">{item.category.replace('-', ' ')}</span>
         <span aria-hidden="true">·</span>
@@ -54,7 +59,7 @@ export const DecisionListItem: React.FC<DecisionListItemProps> = ({
             <button
               type="button"
               onClick={() => onInspectTarget(item)}
-              className="text-blue-600 dark:text-blue-400 hover:underline truncate"
+              className="text-pcc-action dark:text-pcc-dark-action hover:underline truncate"
             >
               {item.targetEntityName}
             </button>
@@ -63,11 +68,11 @@ export const DecisionListItem: React.FC<DecisionListItemProps> = ({
       </div>
     </div>
 
-    <h3 className="text-xs sm:text-sm font-semibold text-gray-900 dark:text-gray-100 mb-1 leading-snug">
+    <h3 className="text-xs sm:text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink mb-1 leading-snug">
       {item.title}
     </h3>
 
-    <p className="text-xs text-gray-600 dark:text-gray-400 mb-2.5">
+    <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary mb-2.5">
       {item.description}
     </p>
 
@@ -85,10 +90,10 @@ export const DecisionListItem: React.FC<DecisionListItemProps> = ({
               type="button"
               onClick={() => onChangeDraftValue(item.id, opt)}
               aria-pressed={isSelectedOpt}
-              className={`px-2.5 py-1 text-xs rounded border transition-colors ${
+              className={`px-2.5 py-1 text-xs rounded-md border transition-colors ${
                 isSelectedOpt
-                  ? 'bg-blue-50 dark:bg-blue-900/50 border-blue-500 text-blue-800 dark:text-blue-100 font-semibold'
-                  : 'bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700'
+                  ? 'bg-pcc-action/12 dark:bg-pcc-dark-action/18 border-pcc-action dark:border-pcc-dark-action text-pcc-ink dark:text-pcc-dark-ink font-semibold'
+                  : 'bg-pcc-surface dark:bg-pcc-dark-surface border-pcc-control dark:border-pcc-dark-control text-pcc-secondary dark:text-pcc-dark-secondary hover:bg-pcc-mat dark:hover:bg-pcc-dark-mat'
               }`}
             >
               {opt}
@@ -98,7 +103,7 @@ export const DecisionListItem: React.FC<DecisionListItemProps> = ({
         <button
           type="button"
           onClick={() => onToggleCustomOpen(isCustomOpen ? null : item.id)}
-          className="px-2 py-1 text-xs rounded border border-dashed border-gray-300 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white"
+          className="px-2 py-1 text-xs rounded-md border border-dashed border-pcc-control dark:border-pcc-dark-control text-pcc-muted dark:text-pcc-dark-muted hover:text-pcc-ink dark:hover:text-pcc-dark-ink"
         >
           Custom...
         </button>
@@ -113,7 +118,7 @@ export const DecisionListItem: React.FC<DecisionListItemProps> = ({
           onChange={(e) => onChangeDraftValue(item.id, e.target.value)}
           placeholder="Enter custom value..."
           aria-label={`Custom value for ${item.title}`}
-          className="flex-1 text-xs bg-white dark:bg-gray-800 border border-blue-500 rounded px-2.5 py-1.5 text-gray-900 dark:text-gray-100 focus:outline-none"
+          className={`${ATELIER_INPUT} flex-1 py-1 text-xs`}
         />
         <button
           type="button"
@@ -121,7 +126,7 @@ export const DecisionListItem: React.FC<DecisionListItemProps> = ({
             onToggleCustomOpen(null);
             onSingleAction(item.id, 'accept', activeValue);
           }}
-          className="px-2.5 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded"
+          className={`${ATELIER_BTN_PRIMARY} min-h-8 px-2.5 py-1 text-xs`}
         >
           Save &amp; Accept
         </button>
@@ -133,21 +138,21 @@ export const DecisionListItem: React.FC<DecisionListItemProps> = ({
         <button
           type="button"
           onClick={() => onSingleAction(item.id, 'accept', activeValue)}
-          className="px-2.5 py-1 text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white rounded transition-colors whitespace-nowrap"
+          className={`${ATELIER_BTN_PRIMARY} min-h-7 px-2.5 py-1 text-xs`}
         >
           Accept
         </button>
         <button
           type="button"
           onClick={() => onSingleAction(item.id, 'defer')}
-          className="px-2 py-1 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded transition-colors whitespace-nowrap"
+          className={`${ATELIER_BTN_QUIET} min-h-7 px-2 py-1 text-xs`}
         >
           Defer
         </button>
         <button
           type="button"
           onClick={() => onSingleAction(item.id, 'reject')}
-          className="px-2 py-1 text-xs font-medium text-gray-500 hover:text-red-600 dark:text-gray-400 dark:hover:text-red-400 rounded transition-colors whitespace-nowrap"
+          className="min-h-7 px-2 py-1 text-xs font-medium text-pcc-muted hover:text-pcc-danger-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-danger-ink rounded transition-colors whitespace-nowrap"
         >
           Reject
         </button>
@@ -157,7 +162,7 @@ export const DecisionListItem: React.FC<DecisionListItemProps> = ({
         <button
           type="button"
           onClick={() => onInspectTarget(item)}
-          className="text-xs text-gray-500 dark:text-gray-400 hover:text-blue-600 dark:hover:text-blue-400 whitespace-nowrap"
+          className="text-xs text-pcc-muted dark:text-pcc-dark-muted hover:text-pcc-action dark:hover:text-pcc-dark-action whitespace-nowrap"
         >
           Inspect &rarr;
         </button>

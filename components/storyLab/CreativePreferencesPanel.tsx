@@ -7,7 +7,6 @@ import {
   Lock,
   Plus,
   RotateCcw,
-  ShieldAlert,
   Sparkles,
   Trash2,
   Upload,
@@ -36,6 +35,17 @@ import {
   updateCreativeCompass,
   writeGeneralCreativeDna,
 } from '../../lib/narrative/creative/creativePreferencesEngine';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+  ATELIER_SELECT,
+  AtelierAsyncBanner,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 interface CreativePreferencesPanelProps {
   project: CreativeProject;
@@ -249,27 +259,25 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
   };
 
   return (
-    <div className="space-y-6" data-testid="creative-preferences-panel">
+    <div className="space-y-6 text-pcc-ink dark:text-pcc-dark-ink" data-testid="creative-preferences-panel">
       {/* Status / Error Banner */}
       {statusMessage && (
-        <div className="rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2.5 text-xs text-teal-900">
-          {statusMessage}
-        </div>
+        <AtelierAsyncBanner tone="canon" phaseLabel={statusMessage} />
       )}
       {errorMessage && (
-        <div className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
-          {errorMessage}
-        </div>
+        <AtelierAsyncBanner tone="danger" role="alert" phaseLabel={errorMessage} />
       )}
 
       {/* 1. Creative Compass */}
-      <section className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
-        <div className="mb-4 flex items-center justify-between gap-3 border-b border-stone-100 pb-3">
+      <section className="pcc-canon-surface rounded-xl p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-pcc-line pb-3 dark:border-pcc-dark-line">
           <div className="flex items-center gap-2">
-            <Compass className="h-4 w-4 text-amber-700" />
+            <Compass className="h-4 w-4 text-pcc-action dark:text-pcc-dark-action" />
             <div>
-              <h3 className="text-sm font-semibold text-stone-900">Creative Compass</h3>
-              <p className="text-xs text-stone-500">
+              <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                Creative Compass
+              </h3>
+              <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                 Explicit, editable story direction guiding Creative Studio and Story Lab.
               </p>
             </div>
@@ -277,7 +285,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
           <button
             type="button"
             onClick={handleSaveDirectionAndDna}
-            className="rounded-lg bg-stone-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-stone-800"
+            className={ATELIER_BTN_PRIMARY}
           >
             Save Compass &amp; DNA
           </button>
@@ -285,32 +293,38 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
 
         <div className="grid gap-4 md:grid-cols-3">
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-stone-700">Current Story Direction</span>
+            <span className="text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+              Current Story Direction
+            </span>
             <textarea
               value={direction}
               onChange={(e) => setDirection(e.target.value)}
               rows={2}
-              className="w-full rounded-lg border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs text-stone-900 focus:border-amber-600 focus:bg-white focus:outline-none"
+              className={`${ATELIER_INPUT} text-xs`}
               placeholder="e.g., Slow-burn mystery anchored in character guilt"
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-stone-700">Desired Atmosphere</span>
+            <span className="text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+              Desired Atmosphere
+            </span>
             <textarea
               value={atmosphere}
               onChange={(e) => setAtmosphere(e.target.value)}
               rows={2}
-              className="w-full rounded-lg border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs text-stone-900 focus:border-amber-600 focus:bg-white focus:outline-none"
+              className={`${ATELIER_INPUT} text-xs`}
               placeholder="e.g., Rain-soaked archival tension, understated dialogue"
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-stone-700">Active Focus</span>
+            <span className="text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+              Active Focus
+            </span>
             <textarea
               value={focus}
               onChange={(e) => setFocus(e.target.value)}
               rows={2}
-              className="w-full rounded-lg border border-stone-200 bg-stone-50/70 px-3 py-2 text-xs text-stone-900 focus:border-amber-600 focus:bg-white focus:outline-none"
+              className={`${ATELIER_INPUT} text-xs`}
               placeholder="e.g., Connect the stopped 03:17 watch with Chapter 7's signal"
             />
           </label>
@@ -318,23 +332,25 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
       </section>
 
       {/* 2. Creative Intensity (Literary Risk ONLY — NOT model temperature/reasoning) */}
-      <section className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
+      <section className="pcc-canon-surface rounded-xl p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Flame className="h-4 w-4 text-amber-700" />
+            <Flame className="h-4 w-4 text-pcc-stale-ink dark:text-pcc-dark-stale-ink" />
             <div>
-              <h3 className="text-sm font-semibold text-stone-900">
+              <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                 Creative Intensity (Literary Risk Preference)
               </h3>
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                 Controls creative boldness of suggestions ONLY. Never overrides provider model,
                 reasoning depth, or temperature.
               </p>
             </div>
           </div>
-          <span className="rounded-md bg-stone-100 px-2 py-1 text-[11px] font-medium text-stone-700">
-            Active: {CREATIVE_INTENSITY_DESCRIPTORS[compass.intensity].label}
-          </span>
+          <AtelierStatusBadge
+            tone="action"
+            hideGlyph
+            label={`Active: ${CREATIVE_INTENSITY_DESCRIPTORS[compass.intensity].label}`}
+          />
         </div>
 
         <div className="grid gap-3 md:grid-cols-4">
@@ -349,15 +365,17 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
                 aria-pressed={selected}
                 className={`flex flex-col items-start rounded-lg border p-3 text-left transition ${
                   selected
-                    ? 'border-amber-600 bg-amber-50/70 ring-1 ring-amber-600'
-                    : 'border-stone-200 bg-stone-50/50 hover:border-stone-300 hover:bg-white'
+                    ? 'border-pcc-action bg-pcc-action/10 ring-1 ring-pcc-action dark:border-pcc-dark-action dark:bg-pcc-dark-action/15 dark:ring-pcc-dark-action'
+                    : 'border-pcc-line bg-pcc-mat/70 hover:border-pcc-control hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-mat/70 dark:hover:border-pcc-dark-control dark:hover:bg-pcc-dark-surface'
                 }`}
               >
-                <span className="text-xs font-semibold text-stone-900">{desc.label}</span>
-                <span className="mt-1 text-[11px] leading-snug text-stone-600">
+                <span className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                  {desc.label}
+                </span>
+                <span className="mt-1 text-[11px] leading-snug text-pcc-secondary dark:text-pcc-dark-secondary">
                   {desc.shortRule}
                 </span>
-                <span className="mt-2 border-t border-stone-200/70 pt-1.5 text-[10px] italic text-stone-500">
+                <span className="mt-2 border-t border-pcc-line/70 pt-1.5 text-[10px] italic text-pcc-muted dark:border-pcc-dark-line/70 dark:text-pcc-dark-muted">
                   Ex: {desc.exampleTransformation}
                 </span>
               </button>
@@ -367,22 +385,22 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
       </section>
 
       {/* 3. Project Creative DNA + Strict Opt-In General Creative DNA */}
-      <section className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+      <section className="pcc-canon-surface rounded-xl p-5">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-pcc-line pb-3 dark:border-pcc-dark-line">
           <div className="flex items-center gap-2">
-            <Dna className="h-4 w-4 text-teal-700" />
+            <Dna className="h-4 w-4 text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink" />
             <div>
-              <h3 className="text-sm font-semibold text-stone-900">
+              <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                 Creative DNA (Explicit Author Preferences)
               </h3>
-              <p className="text-xs text-stone-500">
+              <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                 Strictly author-entered; never auto-inferred or leaked across projects without
                 explicit opt-in.
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className={ATELIER_SEGMENT_GROUP}>
             {(['follow', 'blend', 'challenge'] as CreativePreferenceMode[]).map((mode) => {
               const active = compass.projectDna.preferenceMode === mode;
               return (
@@ -391,11 +409,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
                   type="button"
                   onClick={() => handlePreferenceModeChange(mode)}
                   aria-pressed={active}
-                  className={`rounded-md border px-2.5 py-1 text-[11px] font-medium capitalize ${
-                    active
-                      ? 'border-teal-700 bg-teal-700 text-white'
-                      : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
-                  }`}
+                  className={ATELIER_SEGMENT_TAB(active)}
                 >
                   {mode === 'follow'
                     ? 'Follow Preferences'
@@ -410,7 +424,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
 
         <div className="grid gap-3 md:grid-cols-2">
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-stone-700">
+            <span className="text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
               Favorite Themes (comma-separated)
             </span>
             <input
@@ -418,11 +432,11 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
               value={themesText}
               onChange={(e) => setThemesText(e.target.value)}
               placeholder="memory, betrayal, fractured time"
-              className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900"
+              className={`${ATELIER_INPUT} py-1.5 text-xs`}
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-stone-700">
+            <span className="text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
               Tone Keywords (comma-separated)
             </span>
             <input
@@ -430,11 +444,11 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
               value={toneText}
               onChange={(e) => setToneText(e.target.value)}
               placeholder="noir, restrained, atmospheric"
-              className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900"
+              className={`${ATELIER_INPUT} py-1.5 text-xs`}
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-stone-700">
+            <span className="text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
               Favorite Archetypes (comma-separated)
             </span>
             <input
@@ -442,11 +456,11 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
               value={archetypesText}
               onChange={(e) => setArchetypesText(e.target.value)}
               placeholder="reluctant archivist, unreliable mentor"
-              className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900"
+              className={`${ATELIER_INPUT} py-1.5 text-xs`}
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-stone-700">
+            <span className="text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
               Avoided Tropes (comma-separated)
             </span>
             <input
@@ -454,44 +468,50 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
               value={avoidTropesText}
               onChange={(e) => setAvoidTropesText(e.target.value)}
               placeholder="amnesia reset, deus ex machina"
-              className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900"
+              className={`${ATELIER_INPUT} py-1.5 text-xs`}
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-stone-700">Preferred Pacing</span>
+            <span className="text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+              Preferred Pacing
+            </span>
             <input
               type="text"
               value={pacingText}
               onChange={(e) => setPacingText(e.target.value)}
-              className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900"
+              className={`${ATELIER_INPUT} py-1.5 text-xs`}
             />
           </label>
           <label className="block space-y-1">
-            <span className="text-xs font-medium text-stone-700">Narrative Style Note</span>
+            <span className="text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+              Narrative Style Note
+            </span>
             <input
               type="text"
               value={styleText}
               onChange={(e) => setStyleText(e.target.value)}
-              className="w-full rounded-lg border border-stone-200 px-3 py-1.5 text-xs text-stone-900"
+              className={`${ATELIER_INPUT} py-1.5 text-xs`}
             />
           </label>
         </div>
 
         {/* General Profile Isolation Controls */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-stone-200 bg-stone-50 px-3.5 py-3">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-pcc-line bg-pcc-mat px-3.5 py-3 dark:border-pcc-dark-line dark:bg-pcc-dark-mat">
           <div className="space-y-0.5">
-            <label className="flex items-center gap-2 text-xs font-medium text-stone-800">
+            <label className="flex items-center gap-2 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
               <input
                 type="checkbox"
                 checked={compass.useGeneralDnaOptIn}
                 onChange={(e) => handleToggleGeneralOptIn(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-stone-300 text-teal-700"
+                className="h-3.5 w-3.5 rounded border-pcc-control focus:ring-pcc-focus dark:border-pcc-dark-control"
               />
               Opt in to General Creative DNA fallback for this project
             </label>
-            <p className="text-[11px] text-stone-500">
+            <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
               Active resolution:{' '}
-              <span className="font-medium text-stone-700">{resolution.sourceLabel}</span>
+              <span className="font-medium text-pcc-ink dark:text-pcc-dark-ink">
+                {resolution.sourceLabel}
+              </span>
               {generalDna
                 ? ` · Browser General Profile saved (${generalDna.favoriteThemes.length} theme(s))`
                 : ' · No General Profile saved yet'}
@@ -501,7 +521,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
             <button
               type="button"
               onClick={handleSaveToGeneralDna}
-              className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
+              className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
             >
               Copy to General Profile
             </button>
@@ -509,7 +529,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
               <button
                 type="button"
                 onClick={handleClearGeneralDna}
-                className="rounded-md border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-600 hover:bg-stone-100"
+                className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
               >
                 Clear General Profile
               </button>
@@ -517,21 +537,21 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
             <button
               type="button"
               onClick={handleExportDna}
-              className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
+              className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
             >
               <Download className="h-3 w-3" /> Export JSON
             </button>
             <button
               type="button"
               onClick={() => setDnaImportOpen((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-100"
+              className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
             >
               <Upload className="h-3 w-3" /> Import JSON
             </button>
             <button
               type="button"
               onClick={handleResetProjectDna}
-              className="inline-flex items-center gap-1 rounded-md border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-600 hover:bg-stone-100"
+              className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
             >
               <RotateCcw className="h-3 w-3" /> Reset
             </button>
@@ -539,28 +559,28 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
         </div>
 
         {dnaImportOpen && (
-          <div className="mt-3 space-y-2 rounded-lg border border-stone-200 bg-stone-50 p-3">
-            <label className="block text-xs font-medium text-stone-700">
+          <div className="mt-3 space-y-2 rounded-lg border border-pcc-line bg-pcc-mat p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-mat">
+            <label className="block text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
               Creative DNA JSON (Inspect, copy, or paste to import)
             </label>
             <textarea
               value={dnaImportJson}
               onChange={(e) => setDnaImportJson(e.target.value)}
               rows={5}
-              className="w-full rounded border border-stone-300 bg-white p-2 font-mono text-[11px] text-stone-800"
+              className={`${ATELIER_INPUT} font-mono text-[11px]`}
             />
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setDnaImportOpen(false)}
-                className="rounded-md border border-stone-300 px-3 py-1 text-xs text-stone-700"
+                className={`${ATELIER_BTN_SECONDARY} min-h-7 px-3 py-1 text-xs`}
               >
                 Close
               </button>
               <button
                 type="button"
                 onClick={handleImportDna}
-                className="rounded-md bg-teal-700 px-3 py-1 text-xs font-medium text-white hover:bg-teal-800"
+                className={`${ATELIER_BTN_PRIMARY} min-h-7 px-3 py-1 text-xs`}
               >
                 Apply Imported DNA
               </button>
@@ -570,28 +590,28 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
       </section>
 
       {/* 4. Repeatable Constraints + Promote to Hard Structural Lock */}
-      <section className="rounded-xl border border-stone-200 bg-white p-5 shadow-xs">
+      <section className="pcc-canon-surface rounded-xl p-5">
         <div className="mb-3 flex items-center gap-2">
-          <Lock className="h-4 w-4 text-stone-800" />
+          <Lock className="h-4 w-4 text-pcc-ink dark:text-pcc-dark-ink" />
           <div>
-            <h3 className="text-sm font-semibold text-stone-900">
+            <h3 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
               Repeatable Constraints &amp; Hard Structural Locks
             </h3>
-            <p className="text-xs text-stone-500">
+            <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
               Advisory rows guide prompts; promote any critical rule to a Hard Structural Lock so
               E3 deterministically blocks violations.
             </p>
           </div>
         </div>
 
-        <div className="mb-4 grid gap-2 rounded-lg border border-stone-200 bg-stone-50 p-3 md:grid-cols-12">
+        <div className="mb-4 grid gap-2 rounded-lg border border-pcc-line bg-pcc-mat p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-mat md:grid-cols-12">
           <input
             type="text"
             value={newConstraintLabel}
             onChange={(e) => setNewConstraintLabel(e.target.value)}
             placeholder="Constraint rule (e.g., Elena must survive Act III)"
             aria-label="New constraint rule label"
-            className="rounded-md border border-stone-200 bg-white px-2.5 py-1.5 text-xs md:col-span-4"
+            className={`${ATELIER_INPUT} py-1.5 text-xs md:col-span-4`}
           />
           <input
             type="text"
@@ -599,7 +619,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
             onChange={(e) => setNewConstraintTarget(e.target.value)}
             placeholder="Target character/scene (optional)"
             aria-label="New constraint target"
-            className="rounded-md border border-stone-200 bg-white px-2.5 py-1.5 text-xs md:col-span-3"
+            className={`${ATELIER_INPUT} py-1.5 text-xs md:col-span-3`}
           />
           <select
             value={newConstraintKind}
@@ -607,7 +627,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
               setNewConstraintKind(e.target.value as 'advisory' | 'hard-lock-candidate')
             }
             aria-label="Constraint type"
-            className="rounded-md border border-stone-200 bg-white px-2 py-1.5 text-xs md:col-span-3"
+            className={`${ATELIER_SELECT} text-xs md:col-span-3`}
           >
             <option value="advisory">Advisory Guidance</option>
             <option value="hard-lock-candidate">Hard Lock Candidate</option>
@@ -615,7 +635,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
           <button
             type="button"
             onClick={handleAddConstraint}
-            className="inline-flex items-center justify-center gap-1 rounded-md bg-stone-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800 md:col-span-2"
+            className={`${ATELIER_BTN_PRIMARY} md:col-span-2`}
           >
             <Plus className="h-3.5 w-3.5" /> Add
           </button>
@@ -625,12 +645,12 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
             onChange={(e) => setNewConstraintDetail(e.target.value)}
             placeholder="Optional detail or condition..."
             aria-label="New constraint detail"
-            className="rounded-md border border-stone-200 bg-white px-2.5 py-1.5 text-xs md:col-span-12"
+            className={`${ATELIER_INPUT} py-1.5 text-xs md:col-span-12`}
           />
         </div>
 
         {compass.constraints.length === 0 ? (
-          <p className="text-xs text-stone-500">
+          <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
             No repeatable creative constraints added yet. Add as many rows as needed above.
           </p>
         ) : (
@@ -638,7 +658,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
             {compass.constraints.map((row) => (
               <div
                 key={row.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 px-3 py-2.5"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-line bg-pcc-surface px-3 py-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
               >
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -650,23 +670,25 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
                     />
                     <span
                       className={`text-xs font-medium ${
-                        row.active ? 'text-stone-900' : 'text-stone-400 line-through'
+                        row.active
+                          ? 'text-pcc-ink dark:text-pcc-dark-ink'
+                          : 'text-pcc-muted line-through dark:text-pcc-dark-muted'
                       }`}
                     >
                       {row.label}
                     </span>
                     {row.linkedLockId ? (
-                      <span className="inline-flex items-center gap-1 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-800">
-                        <ShieldAlert className="h-3 w-3" /> Enforced Hard Lock
-                      </span>
+                      <AtelierStatusBadge tone="danger" label="Enforced Hard Lock" />
                     ) : (
-                      <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-600">
-                        {row.kind === 'hard-lock-candidate' ? 'Lock Candidate' : 'Advisory'}
-                      </span>
+                      <AtelierStatusBadge
+                        tone="neutral"
+                        hideGlyph
+                        label={row.kind === 'hard-lock-candidate' ? 'Lock Candidate' : 'Advisory'}
+                      />
                     )}
                   </div>
                   {(row.targetEntityOrSection || row.detail) && (
-                    <p className="mt-0.5 pl-5 text-[11px] text-stone-500">
+                    <p className="mt-0.5 pl-5 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                       {row.targetEntityOrSection ? `[${row.targetEntityOrSection}] ` : ''}
                       {row.detail}
                     </p>
@@ -678,7 +700,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
                     <button
                       type="button"
                       onClick={() => handlePromoteToHardLock(row.id)}
-                      className="inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-medium text-rose-800 hover:bg-rose-100"
+                      className={`${ATELIER_BTN_DANGER} min-h-7 px-2.5 py-1 text-[11px]`}
                     >
                       <Lock className="h-3 w-3" /> Promote to Hard Lock
                     </button>
@@ -687,7 +709,7 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
                     type="button"
                     onClick={() => onSaveCompass(removeCreativeConstraintRow(compass, row.id))}
                     aria-label={`Remove constraint ${row.label}`}
-                    className="rounded-md border border-stone-200 p-1 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+                    className={`${ATELIER_BTN_SECONDARY} min-h-7 p-1.5`}
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
@@ -700,16 +722,16 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
 
       {/* 5. Recent Compass Evolution History */}
       {compass.history.length > 0 && (
-        <section className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
-          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-stone-700">
-            <Sparkles className="h-3.5 w-3.5 text-amber-700" />
+        <section className="pcc-reference-surface rounded-xl p-4">
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-pcc-secondary dark:text-pcc-dark-secondary">
+            <Sparkles className="h-3.5 w-3.5 text-pcc-action dark:text-pcc-dark-action" />
             Recent Direction History
           </div>
-          <ul className="space-y-1 text-[11px] text-stone-600">
+          <ul className="space-y-1 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
             {compass.history.slice(0, 6).map((h) => (
               <li key={h.id} className="flex items-center justify-between gap-2">
                 <span className="truncate">{h.summary}</span>
-                <span className="shrink-0 text-[10px] text-stone-400">
+                <span className="shrink-0 font-mono text-[10px] text-pcc-muted dark:text-pcc-dark-muted">
                   {h.intensity} · {new Date(h.timestamp).toLocaleTimeString()}
                 </span>
               </li>

@@ -5,6 +5,13 @@
 
 import React, { useState } from 'react';
 import type { Relationship } from '../../shared/types';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 interface RelationshipDetailInspectorProps {
   selectedRelationship: Relationship;
@@ -35,29 +42,29 @@ const RelationshipDetailInspector: React.FC<RelationshipDetailInspectorProps> = 
   }
 
   return (
-    <div className="space-y-3 p-3 rounded-lg border border-blue-200 dark:border-blue-800/60 bg-blue-50/30 dark:bg-blue-950/20">
+    <div className="space-y-3 p-3 rounded-lg border border-pcc-action/35 bg-pcc-mat/45 dark:border-pcc-dark-action/35 dark:bg-pcc-dark-mat/45">
       <div className="flex items-start justify-between gap-2">
         <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-pcc-action dark:text-pcc-dark-action">
             Directed Relationship Inspector
           </span>
-          <h3 className="font-display text-sm font-bold text-gray-900 dark:text-gray-100 mt-0.5">
+          <h3 className="font-display text-sm font-bold text-pcc-ink dark:text-pcc-dark-ink mt-0.5">
             {selectedRelationship.source} &rarr; {selectedRelationship.target}
           </h3>
           <div className="flex flex-wrap items-center gap-1.5 mt-1">
-            <span
-              className={`text-[10px] px-1.5 py-0.5 rounded font-semibold uppercase ${
+            <AtelierStatusBadge
+              tone={
                 selectedRelationship.status === 'confirmed'
-                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                  ? 'canon'
                   : selectedRelationship.status === 'rejected'
-                  ? 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
-                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-              }`}
-            >
-              {selectedRelationship.status ?? 'confirmed'}
-            </span>
+                    ? 'danger'
+                    : 'belief'
+              }
+              label={selectedRelationship.status ?? 'confirmed'}
+              className="text-[10px] uppercase"
+            />
             {selectedRelationship.provenance && (
-              <span className="text-[11px] text-gray-500 dark:text-gray-400">
+              <span className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                 · {selectedRelationship.provenance}
               </span>
             )}
@@ -66,14 +73,14 @@ const RelationshipDetailInspector: React.FC<RelationshipDetailInspectorProps> = 
         <button
           type="button"
           onClick={() => onSelectRelationship(null)}
-          className="text-xs text-blue-600 dark:text-blue-400 hover:underline font-medium shrink-0"
+          className="text-xs text-pcc-action dark:text-pcc-dark-action hover:underline font-medium shrink-0"
         >
           All Entities
         </button>
       </div>
 
       {/* Direction & Status Controls */}
-      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-blue-200/60 dark:border-blue-800/50">
+      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-pcc-line dark:border-pcc-dark-line">
         {selectedRelationship.id && (
           <>
             <button
@@ -83,7 +90,7 @@ const RelationshipDetailInspector: React.FC<RelationshipDetailInspectorProps> = 
                   reverseDirection: true,
                 })
               }
-              className="text-xs font-semibold px-2.5 py-1 rounded bg-white dark:bg-gray-800 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-700 hover:bg-blue-50"
+              className={`${ATELIER_BTN_SECONDARY} !min-h-7 !px-2.5 !py-1 !text-xs`}
               title="Reverse edge direction (Source ⇄ Target)"
             >
               ⇄ Reverse Direction
@@ -95,11 +102,11 @@ const RelationshipDetailInspector: React.FC<RelationshipDetailInspectorProps> = 
                   status: 'confirmed',
                 })
               }
-              className={`text-xs font-semibold px-2.5 py-1 rounded border ${
+              className={
                 selectedRelationship.status === 'confirmed'
-                  ? 'bg-emerald-600 text-white border-emerald-600'
-                  : 'bg-white dark:bg-gray-800 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-700'
-              }`}
+                  ? `${ATELIER_BTN_PRIMARY} !min-h-7 !px-2.5 !py-1 !text-xs`
+                  : `${ATELIER_BTN_SECONDARY} !min-h-7 !px-2.5 !py-1 !text-xs !border-pcc-evidence-ink/40 !text-pcc-evidence-ink dark:!border-pcc-dark-evidence-ink/40 dark:!text-pcc-dark-evidence-ink`
+              }
             >
               Confirm
             </button>
@@ -111,7 +118,7 @@ const RelationshipDetailInspector: React.FC<RelationshipDetailInspectorProps> = 
                 });
                 onSelectRelationship(null);
               }}
-              className="text-xs font-semibold px-2.5 py-1 rounded bg-white dark:bg-gray-800 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-700 hover:bg-amber-50"
+              className={`${ATELIER_BTN_SECONDARY} !min-h-7 !px-2.5 !py-1 !text-xs !border-pcc-stale-ink/40 !text-pcc-stale-ink dark:!border-pcc-dark-stale-ink/40 dark:!text-pcc-dark-stale-ink`}
             >
               Reject
             </button>
@@ -130,7 +137,7 @@ const RelationshipDetailInspector: React.FC<RelationshipDetailInspectorProps> = 
             }
             onSelectRelationship(null);
           }}
-          className="text-xs font-semibold px-2.5 py-1 rounded bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60 hover:bg-red-100 ml-auto"
+          className={`${ATELIER_BTN_DANGER} !min-h-7 !px-2.5 !py-1 !text-xs ml-auto`}
         >
           Delete Edge
         </button>
@@ -147,11 +154,11 @@ const RelationshipDetailInspector: React.FC<RelationshipDetailInspectorProps> = 
               status: 'confirmed',
             });
           }}
-          className="pt-2 border-t border-blue-200/60 dark:border-blue-800/50 space-y-2"
+          className="pt-2 border-t border-pcc-line dark:border-pcc-dark-line space-y-2"
         >
           <label
             htmlFor="inspector-rel-label"
-            className="block text-xs font-semibold text-gray-700 dark:text-gray-300"
+            className="block text-xs font-semibold text-pcc-secondary dark:text-pcc-dark-secondary"
           >
             Relationship Predicate / Label
           </label>
@@ -163,11 +170,11 @@ const RelationshipDetailInspector: React.FC<RelationshipDetailInspectorProps> = 
               onChange={(e) => setLabelDraft(e.target.value)}
               placeholder="Relationship label..."
               aria-label="Edit relationship label"
-              className="flex-1 text-xs rounded border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2.5 py-1.5 text-gray-800 dark:text-gray-100"
+              className={`${ATELIER_INPUT} flex-1 !px-2.5 !py-1.5 !text-xs`}
             />
             <button
               type="submit"
-              className="text-xs font-semibold px-3 py-1.5 rounded bg-blue-600 hover:bg-blue-700 text-white"
+              className={`${ATELIER_BTN_PRIMARY} !min-h-8 !px-3 !py-1.5 !text-xs`}
             >
               Save Label
             </button>
@@ -176,7 +183,7 @@ const RelationshipDetailInspector: React.FC<RelationshipDetailInspectorProps> = 
           {selectedRelationship.alternatives &&
             selectedRelationship.alternatives.length > 0 && (
               <div className="pt-1">
-                <span className="block text-[11px] text-gray-500 mb-1">
+                <span className="block text-[11px] text-pcc-muted dark:text-pcc-dark-muted mb-1">
                   Suggested Alternatives (click to apply):
                 </span>
                 <div className="flex flex-wrap gap-1">
@@ -191,7 +198,7 @@ const RelationshipDetailInspector: React.FC<RelationshipDetailInspectorProps> = 
                           status: 'confirmed',
                         });
                       }}
-                      className="text-xs px-2 py-0.5 rounded bg-white dark:bg-gray-800 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-gray-700 dark:text-gray-300 border border-gray-200 dark:border-gray-700 transition-colors"
+                      className="text-xs px-2 py-0.5 rounded bg-pcc-surface hover:bg-pcc-mat text-pcc-secondary border border-pcc-line dark:bg-pcc-dark-surface dark:hover:bg-pcc-dark-mat dark:text-pcc-dark-secondary dark:border-pcc-dark-line transition-colors"
                     >
                       {alt.name}
                     </button>

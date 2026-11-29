@@ -31,12 +31,12 @@ const EgoMapView: React.FC<EgoMapViewProps> = ({
 }) => {
   return (
     <div className="flex-1 overflow-y-auto p-4 min-h-0 space-y-4 text-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-200 pb-3 dark:border-gray-800">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-pcc-line pb-3 dark:border-pcc-dark-line">
         <div>
-          <h3 className="font-display text-sm font-bold text-gray-900 dark:text-gray-100">
+          <h3 className="font-display text-sm font-bold text-pcc-ink dark:text-pcc-dark-ink">
             Character Ego Network
           </h3>
-          <p className="text-gray-500 dark:text-gray-400">
+          <p className="text-pcc-muted dark:text-pcc-dark-muted">
             Shows direct (1-hop) or extended (2-hop) canonical relationships centered on one selected entity.
           </p>
         </div>
@@ -45,7 +45,7 @@ const EgoMapView: React.FC<EgoMapViewProps> = ({
             aria-label="Focus entity for ego map"
             value={resolvedEgoFocusId}
             onChange={(e) => onChangeEgoFocusId(e.target.value)}
-            className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-800"
+            className="rounded border border-pcc-control/70 bg-pcc-surface px-2 py-1 text-xs text-pcc-ink dark:border-pcc-dark-control/70 dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
           >
             {rawObjectEntities
               .filter((e) => !e.excluded && e.id)
@@ -58,7 +58,7 @@ const EgoMapView: React.FC<EgoMapViewProps> = ({
           <div
             role="group"
             aria-label="Ego network depth"
-            className="flex rounded bg-gray-200/70 p-0.5 dark:bg-gray-800"
+            className="flex rounded border border-pcc-line bg-pcc-mat p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-mat"
           >
             {([1, 2] as const).map((h) => (
               <button
@@ -68,8 +68,8 @@ const EgoMapView: React.FC<EgoMapViewProps> = ({
                 onClick={() => onChangeEgoHops(h)}
                 className={`rounded px-2 py-0.5 text-xs font-semibold ${
                   egoHops === h
-                    ? 'bg-white text-gray-900 shadow-xs dark:bg-gray-900 dark:text-gray-100'
-                    : 'text-gray-600 dark:text-gray-400'
+                    ? 'bg-pcc-surface text-pcc-action shadow-xs dark:bg-pcc-dark-surface dark:text-pcc-dark-action'
+                    : 'text-pcc-muted dark:text-pcc-dark-muted hover:text-pcc-ink dark:hover:text-pcc-dark-ink'
                 }`}
               >
                 {h}-hop
@@ -80,7 +80,7 @@ const EgoMapView: React.FC<EgoMapViewProps> = ({
       </div>
 
       {egoNetwork.edges.length === 0 ? (
-        <p className="rounded border border-gray-200 p-4 text-gray-600 dark:border-gray-800 dark:text-gray-400">
+        <p className="rounded border border-pcc-line bg-pcc-mat/50 p-4 text-pcc-secondary dark:border-pcc-dark-line dark:bg-pcc-dark-mat/50 dark:text-pcc-dark-secondary">
           No canonical-ID relationships connect to this entity within {egoHops} hop
           {egoHops === 1 ? '' : 's'}.
         </p>
@@ -102,18 +102,18 @@ const EgoMapView: React.FC<EgoMapViewProps> = ({
                     }}
                     className={`rounded border px-2.5 py-1.5 text-left transition-colors ${
                       isCenter
-                        ? 'border-blue-500 bg-blue-50 font-bold text-blue-900 dark:bg-blue-950/60 dark:text-blue-200'
-                        : 'border-gray-200 bg-gray-50 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-800'
+                        ? 'border-pcc-action bg-pcc-draft font-bold text-pcc-action dark:border-pcc-dark-action dark:bg-pcc-dark-draft dark:text-pcc-dark-action'
+                        : 'border-pcc-line bg-pcc-surface hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:hover:bg-pcc-dark-mat'
                     }`}
                   >
                     <span>{ent.name}</span>
                     {isCenter && (
-                      <span className="ml-1.5 text-[10px] uppercase text-blue-600 dark:text-blue-400">
+                      <span className="ml-1.5 text-[10px] uppercase text-pcc-action dark:text-pcc-dark-action">
                         (Focus)
                       </span>
                     )}
                     {count > 0 && (
-                      <span className="ml-1.5 rounded bg-amber-100 px-1 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+                      <span className="ml-1.5 rounded bg-pcc-stale px-1 py-0.5 text-[10px] font-semibold text-pcc-stale-ink dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink">
                         ⚠ {count}
                       </span>
                     )}
@@ -125,7 +125,7 @@ const EgoMapView: React.FC<EgoMapViewProps> = ({
             {egoNetwork.edges.map((rel) => (
               <li
                 key={rel.id ?? `${rel.source}-${rel.target}-${rel.label}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-gray-200 p-2 dark:border-gray-800"
+                className="flex flex-wrap items-center justify-between gap-2 rounded border border-pcc-line bg-pcc-surface p-2 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
               >
                 <button
                   type="button"
@@ -133,10 +133,10 @@ const EgoMapView: React.FC<EgoMapViewProps> = ({
                   className="text-left hover:underline"
                 >
                   <strong>{rel.source}</strong> →{' '}
-                  <span className="text-blue-700 dark:text-blue-300 font-medium">{rel.label}</span>{' '}
+                  <span className="text-pcc-action dark:text-pcc-dark-action font-medium">{rel.label}</span>{' '}
                   → <strong>{rel.target}</strong>
                 </button>
-                <span className="capitalize text-gray-500">{rel.status ?? 'confirmed'}</span>
+                <span className="capitalize text-pcc-muted dark:text-pcc-dark-muted">{rel.status ?? 'confirmed'}</span>
               </li>
             ))}
           </ul>

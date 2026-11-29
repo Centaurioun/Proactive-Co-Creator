@@ -25,6 +25,11 @@ import {
   type ReaderPerspectiveState,
 } from '../../lib/narrative/readerScope';
 import { StoryMultiversePanel } from '../storyLab/StoryMultiversePanel';
+import {
+  ATELIER_BTN_QUIET,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+} from '../ui/AtelierPrimitives';
 
 interface Props {
   project: CreativeProject;
@@ -189,30 +194,28 @@ export default function ProjectHub({
   );
 
   return (
-    <main className="min-h-0 flex-1 overflow-auto bg-[#fbfaf7] p-4 text-[#25262a] dark:bg-gray-950 dark:text-gray-100 sm:p-6 lg:p-8">
+    <main className="min-h-0 flex-1 overflow-auto bg-pcc-canvas p-4 text-pcc-ink dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink sm:p-6 lg:p-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        <nav aria-label="Project workspace sections" className="flex flex-wrap gap-2 border-b border-[#dad8d2] pb-3 dark:border-gray-700">
-          {([
-            ['projects', 'Projects'],
-            ['multiverse', 'Story Multiverse & Transfer'],
-            ['recovery', 'Backup & export'],
-            ['history', 'Revision history'],
-          ] as const).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              data-testid={`hub-tab-${id}`}
-              aria-current={activeHubView === id ? 'page' : undefined}
-              onClick={() => setActiveHubView(id)}
-              className={`min-h-10 rounded-lg px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#62445e] ${
-                activeHubView === id
-                  ? 'bg-[#e9dfe8] text-[#62445e] dark:bg-purple-950 dark:text-purple-100'
-                  : 'text-gray-600 hover:bg-white dark:text-gray-300 dark:hover:bg-gray-900'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <nav aria-label="Project workspace sections" className="border-b border-pcc-line pb-3 dark:border-pcc-dark-line">
+          <div className={ATELIER_SEGMENT_GROUP}>
+            {([
+              ['projects', 'Projects'],
+              ['multiverse', 'Story Multiverse & Transfer'],
+              ['recovery', 'Backup & export'],
+              ['history', 'Revision history'],
+            ] as const).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                data-testid={`hub-tab-${id}`}
+                aria-current={activeHubView === id ? 'page' : undefined}
+                onClick={() => setActiveHubView(id)}
+                className={ATELIER_SEGMENT_TAB(activeHubView === id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </nav>
 
         {activeHubView === 'projects' && (
@@ -327,9 +330,13 @@ export default function ProjectHub({
         {activeHubView === 'history' && (
           <section aria-label="Revision history" className="min-w-0">
             {historyContent ?? (
-              <div className="rounded-xl border border-dashed border-[#b9b4b8] bg-white p-5 text-sm text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
+              <div className="pcc-reference-surface rounded-xl border-dashed p-5 text-sm text-pcc-secondary dark:text-pcc-dark-secondary">
                 The full-width revision view is not connected here yet. Open revision history from the plan workspace.
-                <button type="button" className="ml-2 font-semibold text-[#62445e] underline dark:text-purple-200" onClick={openProjects}>
+                <button
+                  type="button"
+                  className={`${ATELIER_BTN_QUIET} ml-2 font-semibold text-pcc-action underline dark:text-pcc-dark-action`}
+                  onClick={openProjects}
+                >
                   Open plan workspace
                 </button>
               </div>

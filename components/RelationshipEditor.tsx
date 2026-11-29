@@ -134,27 +134,27 @@ const RelationshipEditor: React.FC<RelationshipEditorProps> = ({
       role="dialog"
       aria-modal="false"
       aria-label={`Edit relationship between ${rel.source} and ${rel.target}`}
-      className="absolute bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm p-3.5 rounded-lg border border-gray-300 dark:border-gray-600 shadow-xl z-40 w-64 max-h-[300px] overflow-y-auto flex flex-col"
+      className="pcc-canon-surface backdrop-blur-sm p-3.5 rounded-lg border border-pcc-control/80 dark:border-pcc-dark-control/80 shadow-xl z-40 w-64 max-h-[300px] overflow-y-auto flex flex-col absolute"
       style={adjustedStyle}
       onPointerDown={(e) => e.stopPropagation()}
       onWheel={(e) => e.stopPropagation()}
     >
       <div className="flex justify-between items-center mb-2 flex-shrink-0">
-        <h4 className="font-semibold text-sm text-gray-900 dark:text-gray-100">
+        <h4 className="font-semibold text-sm text-pcc-ink dark:text-pcc-dark-ink">
           Edit Relationship
         </h4>
         <button
           ref={closeButtonRef}
           type="button"
           onClick={onClose}
-          className="text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100 text-lg leading-none px-1.5 py-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-ink text-lg leading-none px-1.5 py-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus"
           aria-label="Close relationship editor"
         >
           &times;
         </button>
       </div>
 
-      <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+      <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted mb-2">
         {rel.source} &rarr; {rel.target}
       </p>
 
@@ -171,10 +171,10 @@ const RelationshipEditor: React.FC<RelationshipEditorProps> = ({
                 onChange(alt.name);
                 onClose();
               }}
-              className={`text-left text-sm py-1.5 px-2.5 rounded-md transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+              className={`text-left text-sm py-1.5 px-2.5 rounded-md transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus ${
                 isCurrent
-                  ? 'bg-blue-100 dark:bg-blue-900 text-blue-900 dark:text-blue-100 font-semibold'
-                  : 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200'
+                  ? 'bg-pcc-draft dark:bg-pcc-dark-draft text-pcc-action dark:text-pcc-dark-action font-semibold border border-pcc-action/35 dark:border-pcc-dark-action/35'
+                  : 'hover:bg-pcc-mat dark:hover:bg-pcc-dark-mat text-pcc-ink dark:text-pcc-dark-ink'
               } disabled:opacity-50`}
             >
               {alt.name}
@@ -183,7 +183,7 @@ const RelationshipEditor: React.FC<RelationshipEditorProps> = ({
         })}
       </div>
 
-      <div className="pt-2 border-t border-gray-200 dark:border-gray-700 flex-shrink-0">
+      <div className="pt-2 border-t border-pcc-line dark:border-pcc-dark-line flex-shrink-0">
         <div className="flex gap-1.5">
           <input
             type="text"
@@ -194,14 +194,14 @@ const RelationshipEditor: React.FC<RelationshipEditorProps> = ({
             }}
             placeholder="Type custom label..."
             aria-label="Custom relationship label"
-            className="flex-grow text-xs border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 rounded-md p-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="flex-grow text-xs border border-pcc-control/70 dark:border-pcc-dark-control/70 bg-pcc-canvas dark:bg-pcc-dark-canvas text-pcc-ink dark:text-pcc-dark-ink rounded-md p-1.5 focus:outline-none focus:ring-2 focus:ring-pcc-focus dark:focus:ring-pcc-dark-focus"
             disabled={isLoading}
           />
           <button
             type="button"
             onClick={handleCustomSubmit}
             disabled={isLoading || !customLabel.trim()}
-            className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-2.5 rounded-md disabled:bg-gray-300 dark:disabled:bg-gray-600"
+            className="bg-pcc-action hover:bg-pcc-action-hover dark:bg-pcc-dark-action dark:hover:bg-pcc-dark-action-hover text-pcc-action-contrast dark:text-pcc-dark-action-contrast text-xs font-semibold px-2.5 rounded-md disabled:opacity-45"
           >
             Save
           </button>

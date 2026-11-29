@@ -100,6 +100,8 @@ interface Props {
   ) => void;
   permittedSectionsForInsights?: ManuscriptSection[];
   onSaveWritingMotifs?: (motifs: import('../../shared/narrativeTypes').WritingMotifRecord[]) => void;
+  prosePreference?: import('../../lib/workspacePreference').ProseTypographyPreference;
+  onChangeProsePreference?: (next: import('../../lib/workspacePreference').ProseTypographyPreference) => void;
 }
 
 function deriveManuscriptMetadata(
@@ -151,6 +153,8 @@ export default function ManuscriptEditor({
   onAskQaAboutPassage,
   permittedSectionsForInsights,
   onSaveWritingMotifs,
+  prosePreference,
+  onChangeProsePreference,
 }: Props) {
   const [selectedId, setSelectedId] = useState(focusedSectionId ?? '');
   const [prevFocusedSectionId, setPrevFocusedSectionId] = useState(focusedSectionId);
@@ -159,6 +163,7 @@ export default function ManuscriptEditor({
   const [isComposing, setIsComposing] = useState(false);
   const [focus, setFocus] = useState(false);
   const [focusToolsOpen, setFocusToolsOpen] = useState(false);
+  const [assistOpen, setAssistOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [chapterFilter, setChapterFilter] = useState('');
@@ -319,6 +324,8 @@ export default function ManuscriptEditor({
             storyCount={storyCount}
             error={error}
             buttonClassName={workspaceButton}
+            prosePreference={prosePreference}
+            onChangeProsePreference={onChangeProsePreference}
             onToggleFocus={toggleFocus}
             onUndo={onUndo}
             onRedo={onRedo}
@@ -356,7 +363,7 @@ export default function ManuscriptEditor({
           {hydrationGate === 'unavailable' && !enabled && (
             <div
               role="status"
-              className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-100"
+              className="mb-3 rounded-lg border border-pcc-stale/45 bg-pcc-stale/15 px-3 py-2 text-xs text-pcc-stale-ink dark:border-pcc-dark-stale/45 dark:bg-pcc-dark-stale/15 dark:text-pcc-dark-stale-ink"
             >
               Durable browser storage (IndexedDB) is unavailable in this session. You can browse your projects and export portable JSON backups at any time.
             </div>
@@ -399,7 +406,7 @@ export default function ManuscriptEditor({
             {selected && !focus && (
               <div
                 data-testid="manuscript-contextual-assist-bar"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-line bg-pcc-canvas/70 px-3 py-2 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/70"
+                className="pcc-mat flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs"
               >
                 <div className="flex flex-wrap items-center gap-2 text-pcc-muted dark:text-pcc-dark-muted">
                   <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
@@ -413,11 +420,12 @@ export default function ManuscriptEditor({
                   <button
                     type="button"
                     data-testid="manuscript-ai-assist-trigger"
+                    aria-expanded={assistOpen}
                     onClick={() => {
-                      if (focus) setFocusToolsOpen(true);
+                      setAssistOpen(true);
                       writingAssistPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                     }}
-                    className="rounded-md border border-indigo-500/40 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-200 dark:hover:bg-indigo-900/60"
+                    className="rounded-md border border-pcc-action/45 bg-pcc-action/10 px-2.5 py-1 text-xs font-semibold text-pcc-action hover:bg-pcc-action/15 dark:border-pcc-dark-action/45 dark:bg-pcc-dark-action/15 dark:text-pcc-dark-action"
                   >
                     AI Assist
                   </button>
@@ -442,7 +450,7 @@ export default function ManuscriptEditor({
                             : `Brainstorm creative directions continuing "${selected.title || 'Scene'}".`,
                         });
                       }}
-                      className="rounded-md border border-emerald-500/40 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-200 dark:hover:bg-emerald-900/60"
+                      className="rounded-md border border-pcc-evidence-ink/45 bg-pcc-evidence px-2.5 py-1 text-xs font-semibold text-pcc-evidence-ink hover:opacity-90 dark:border-pcc-dark-evidence-ink/45 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink"
                     >
                       Explore in Studio
                     </button>
@@ -613,6 +621,8 @@ export default function ManuscriptEditor({
                 selectionEnd={selectionRange.end}
                 aiConfigured={aiConfigured}
                 disabled={!enabled || saving || adopting}
+                expanded={assistOpen}
+                onToggleExpanded={setAssistOpen}
                 onReplaceOrInsert={(nextText) => {
                   if (selected) update({ text: nextText });
                 }}

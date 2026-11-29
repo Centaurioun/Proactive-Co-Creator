@@ -5,6 +5,13 @@
 
 import React, { useState } from 'react';
 import type { GenerationMode } from '../shared/types';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+} from './ui/AtelierPrimitives';
 
 interface PromptInputProps {
   prompt: string;
@@ -58,23 +65,23 @@ const PromptInput: React.FC<PromptInputProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg px-3 py-2 flex flex-col gap-1.5 flex-shrink-0">
+    <div className="pcc-sheet flex flex-shrink-0 flex-col gap-1.5 rounded-lg px-3 py-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           <label
             htmlFor="prompt-textarea"
-            className="font-display text-xs font-bold text-gray-900 dark:text-gray-100 whitespace-nowrap"
+            className="font-display whitespace-nowrap text-xs font-bold text-pcc-ink dark:text-pcc-dark-ink"
           >
             Original Story / Scene Seed
           </label>
-          <span aria-hidden="true" className="text-gray-300 dark:text-gray-700">
+          <span aria-hidden="true" className="text-pcc-line dark:text-pcc-dark-line">
             ·
           </span>
           <span
-            className={`max-w-[48vw] break-words text-right text-[11px] font-mono tabular-nums leading-tight sm:max-w-none sm:whitespace-nowrap ${
+            className={`pcc-tabular max-w-[48vw] break-words text-right font-mono text-[11px] leading-tight sm:max-w-none sm:whitespace-nowrap ${
               isOverLimit
-                ? 'text-red-600 dark:text-red-400 font-semibold'
-                : 'text-gray-500 dark:text-gray-400'
+                ? 'font-semibold text-pcc-danger-ink dark:text-pcc-dark-danger-ink'
+                : 'text-pcc-muted dark:text-pcc-dark-muted'
             }`}
             title="Seed characters and compiled prompt character limit (max 8,000 chars)"
           >
@@ -86,18 +93,14 @@ const PromptInput: React.FC<PromptInputProps> = ({
           <div
             role="group"
             aria-label="Workspace mode"
-            className="flex bg-gray-100 dark:bg-gray-800 p-0.5 rounded-md border border-gray-200 dark:border-gray-700"
+            className={ATELIER_SEGMENT_GROUP}
           >
             <button
               type="button"
               onClick={() => setMode('story')}
               disabled={isLoading}
               aria-pressed={mode === 'story'}
-              className={`px-2 py-0.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
-                mode === 'story'
-                  ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-              }`}
+              className={ATELIER_SEGMENT_TAB(mode === 'story')}
             >
               Story Mode
             </button>
@@ -106,11 +109,7 @@ const PromptInput: React.FC<PromptInputProps> = ({
               onClick={() => setMode('image')}
               disabled={isLoading}
               aria-pressed={mode === 'image'}
-              className={`px-2 py-0.5 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
-                mode === 'image'
-                  ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                  : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-              }`}
+              className={ATELIER_SEGMENT_TAB(mode === 'image')}
             >
               Image Mode
             </button>
@@ -120,7 +119,7 @@ const PromptInput: React.FC<PromptInputProps> = ({
             type="button"
             onClick={handleAnalyzeClick}
             disabled={isLoading || !hasPromptText}
-            className="px-2.5 py-1 text-xs font-semibold rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 transition-colors whitespace-nowrap disabled:opacity-50"
+            className={`${ATELIER_BTN_SECONDARY} whitespace-nowrap px-2.5 py-1`}
           >
             Reanalyze Idea
           </button>
@@ -129,7 +128,7 @@ const PromptInput: React.FC<PromptInputProps> = ({
             type="button"
             onClick={handleSubmitClick}
             disabled={isLoading || !hasPromptText}
-            className="px-2.5 py-1 text-xs font-semibold rounded-md bg-blue-600 hover:bg-blue-700 text-white transition-colors whitespace-nowrap disabled:opacity-50"
+            className={`${ATELIER_BTN_PRIMARY} whitespace-nowrap px-2.5 py-1`}
           >
             {isGenerating
               ? 'Generating...'
@@ -151,13 +150,13 @@ const PromptInput: React.FC<PromptInputProps> = ({
           }
         }}
         placeholder="Describe your story or scene idea (e.g. A cat hosting a party for its animal friends, sitting around a table eating and chatting)..."
-        className="w-full bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-md px-3 py-2 text-xs sm:text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 focus:ring-2 focus:ring-blue-500 focus:outline-none resize-none leading-relaxed"
+        className={`${ATELIER_INPUT} resize-none leading-relaxed sm:text-sm`}
         disabled={isLoading}
         aria-invalid={Boolean(validationError)}
       />
 
       {validationError && (
-        <p className="text-xs font-medium text-red-600 dark:text-red-400" role="alert">
+        <p className="text-xs font-medium text-pcc-danger-ink dark:text-pcc-dark-danger-ink" role="alert">
           {validationError}
         </p>
       )}

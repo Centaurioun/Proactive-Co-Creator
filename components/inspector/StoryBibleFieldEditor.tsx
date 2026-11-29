@@ -6,6 +6,7 @@
 import React from 'react';
 import type { StoryBibleField, StoryBibleFields } from '../../shared/types';
 import type { StoryBibleFieldConfig } from './storyBibleConfig';
+import { ATELIER_BTN_PRIMARY, AtelierStatusBadge } from '../ui/AtelierPrimitives';
 
 interface StoryBibleFieldEditorProps {
   config: StoryBibleFieldConfig;
@@ -30,11 +31,11 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
 
   const inputClassBase =
     variant === 'grid'
-      ? 'w-full text-xs bg-white dark:bg-gray-900 border rounded text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2'
-      : 'w-full text-xs bg-gray-50 dark:bg-gray-800 border rounded-md text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2';
+      ? 'w-full text-xs bg-pcc-surface dark:bg-pcc-dark-surface border rounded text-pcc-ink dark:text-pcc-dark-ink placeholder:text-pcc-muted dark:placeholder:text-pcc-dark-muted focus-visible:outline-none focus-visible:ring-2'
+      : 'w-full text-xs bg-pcc-surface dark:bg-pcc-dark-surface border rounded-md text-pcc-ink dark:text-pcc-dark-ink placeholder:text-pcc-muted dark:placeholder:text-pcc-dark-muted focus-visible:outline-none focus-visible:ring-2';
   const errorRing = fieldError
-    ? 'border-red-500 focus:ring-red-500'
-    : 'border-gray-300 dark:border-gray-700 focus:ring-blue-500';
+    ? 'border-pcc-danger-ink focus-visible:ring-pcc-danger-ink dark:border-pcc-dark-danger-ink dark:focus-visible:ring-pcc-dark-danger-ink'
+    : 'border-pcc-control focus-visible:ring-pcc-focus dark:border-pcc-dark-control dark:focus-visible:ring-pcc-dark-focus';
 
   const control = multiline ? (
     <textarea
@@ -71,11 +72,11 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
         <div className="flex items-center justify-between text-xs">
           <label
             htmlFor={`bible-${key}`}
-            className="font-semibold text-gray-800 dark:text-gray-200"
+            className="font-semibold text-pcc-ink dark:text-pcc-dark-ink"
           >
             {label}
           </label>
-          <div className="text-[11px] text-gray-500 dark:text-gray-400 flex items-center gap-1.5">
+          <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted flex items-center gap-1.5">
             <span className="capitalize">{hasValue ? field.status : 'unset'}</span>
             <span aria-hidden="true">·</span>
             <span>{field.provenance}</span>
@@ -83,7 +84,7 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateStoryBible(key, field.value)}
-                className="text-blue-600 dark:text-blue-400 font-semibold hover:underline ml-1"
+                className="text-pcc-action dark:text-pcc-dark-action font-semibold hover:underline ml-1"
               >
                 Confirm
               </button>
@@ -92,7 +93,7 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
               <button
                 type="button"
                 onClick={() => onUpdateStoryBible(key, '')}
-                className="text-gray-500 hover:text-red-600 dark:hover:text-red-400 font-medium ml-1"
+                className="text-pcc-secondary hover:text-pcc-danger-ink dark:text-pcc-dark-secondary dark:hover:text-pcc-dark-danger-ink font-medium ml-1"
                 title={`Clear ${shortLabel}`}
               >
                 Clear
@@ -105,7 +106,7 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
           <p
             id={inputErrorId}
             role="alert"
-            className="text-[11px] font-medium text-red-600 dark:text-red-400"
+            className="text-[11px] font-medium text-pcc-danger-ink dark:text-pcc-dark-danger-ink"
           >
             {fieldError}
           </p>
@@ -120,32 +121,26 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
         span === 'full' ? 'sm:col-span-2' : 'col-span-1'
       } min-w-0 overflow-hidden rounded-md border p-2.5 flex flex-col justify-between gap-1.5 transition-colors ${
         isConfirmed
-          ? 'border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/20 dark:bg-emerald-950/15'
+          ? 'border-pcc-evidence-ink/35 bg-pcc-evidence/40 dark:border-pcc-dark-evidence-ink/35 dark:bg-pcc-dark-evidence/35'
           : isPending
-            ? 'border-amber-300 dark:border-amber-800 border-dashed bg-amber-50/25 dark:bg-amber-950/15'
-            : 'border-gray-200 dark:border-gray-800 bg-gray-50/40 dark:bg-gray-950/30'
+            ? 'border-pcc-stale-ink/45 border-dashed bg-pcc-stale/50 dark:border-pcc-dark-stale-ink/45 dark:bg-pcc-dark-stale/40'
+            : 'border-pcc-line bg-pcc-mat/55 dark:border-pcc-dark-line dark:bg-pcc-dark-mat/55'
       }`}
     >
       <div className="flex items-center justify-between gap-1.5 min-w-0">
         <label
           htmlFor={`bible-${key}`}
           title={label}
-          className="text-xs font-semibold text-gray-900 dark:text-gray-100 truncate"
+          className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink truncate"
         >
           {shortLabel}
         </label>
 
-        <span
-          className={`text-[10px] px-1.5 py-0.2 rounded font-semibold uppercase tracking-wide shrink-0 ${
-            isConfirmed
-              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
-              : isPending
-                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
-                : 'bg-gray-200/70 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
-          }`}
-        >
-          {isConfirmed ? 'Confirmed' : isPending ? 'Pending' : 'Unset'}
-        </span>
+        <AtelierStatusBadge
+          tone={isConfirmed ? 'canon' : isPending ? 'belief' : 'neutral'}
+          label={isConfirmed ? 'Confirmed' : isPending ? 'Pending' : 'Unset'}
+          className="text-[10px] uppercase tracking-wide shrink-0"
+        />
       </div>
 
       {control}
@@ -154,7 +149,7 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
         <p
           id={inputErrorId}
           role="alert"
-          className="text-[11px] font-medium text-red-600 dark:text-red-400"
+          className="text-[11px] font-medium text-pcc-danger-ink dark:text-pcc-dark-danger-ink"
         >
           {fieldError}
         </p>
@@ -169,7 +164,7 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
                 key={example}
                 type="button"
                 onClick={() => onUpdateStoryBible(key, example)}
-                className="text-[10px] px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:border-blue-400 hover:text-blue-600 dark:hover:text-blue-300 truncate max-w-full"
+                className="text-[10px] px-1.5 py-0.5 rounded border border-pcc-line bg-pcc-surface text-pcc-secondary hover:border-pcc-action hover:text-pcc-action dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary dark:hover:border-pcc-dark-action dark:hover:text-pcc-dark-action truncate max-w-full"
                 title={`Set ${shortLabel} to "${example}"`}
               >
                 + {example}
@@ -177,7 +172,7 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
             ))}
           </div>
         ) : (
-          <span className="text-[10px] text-gray-400 dark:text-gray-500 truncate">
+          <span className="text-[10px] text-pcc-muted dark:text-pcc-dark-muted truncate">
             {field.provenance}
           </span>
         )}
@@ -187,7 +182,7 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
             <button
               type="button"
               onClick={() => onUpdateStoryBible(key, field.value)}
-              className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-600 hover:bg-blue-700 text-white"
+              className={`${ATELIER_BTN_PRIMARY} !min-h-6 !px-1.5 !py-0.5 !text-[10px]`}
               title={`Confirm ${label}`}
             >
               Confirm
@@ -197,7 +192,7 @@ const StoryBibleFieldEditor: React.FC<StoryBibleFieldEditorProps> = ({
             <button
               type="button"
               onClick={() => onUpdateStoryBible(key, '')}
-              className="text-[10px] text-gray-400 hover:text-red-600 dark:hover:text-red-400"
+              className="text-[10px] text-pcc-muted hover:text-pcc-danger-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-danger-ink"
               title={`Clear ${shortLabel}`}
             >
               Clear

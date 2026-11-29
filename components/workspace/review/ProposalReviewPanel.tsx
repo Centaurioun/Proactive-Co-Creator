@@ -3,6 +3,13 @@ import type { NarrativeIssue } from '../../../shared/narrativeTypes.ts';
 import type { DiagnosticFixAlternative } from '../../../shared/narrativeAiSchemas.ts';
 import { manuscriptSections } from '../../../lib/narrative/manuscriptModel.ts';
 import type { PendingProposalReview, ProposalReviewContext } from './proposalReviewContext.ts';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_QUIET,
+  ATELIER_BTN_SECONDARY,
+  AtelierAsyncBanner,
+  AtelierStatusBadge,
+} from '../../ui/AtelierPrimitives.tsx';
 
 interface Props {
   project: CreativeProject;
@@ -131,67 +138,95 @@ export default function ProposalReviewPanel({
   };
 
   return (
-    <section aria-labelledby={`proposal-review-${issue.id}`} className="space-y-3 rounded-lg border border-pcc-line bg-pcc-surface p-4 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
+    <section aria-labelledby={`proposal-review-${issue.id}`} className="pcc-canon-surface space-y-3 rounded-xl p-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-semibold text-pcc-muted dark:text-pcc-dark-muted">REVIEW PROPOSAL</p>
-          <h5 id={`proposal-review-${issue.id}`} className="mt-1 text-lg font-semibold">{issue.title}</h5>
-          <p className="mt-1 text-xs text-pcc-muted dark:text-pcc-dark-muted">
+          <p className="text-xs font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
+            Review Proposal
+          </p>
+          <h5 id={`proposal-review-${issue.id}`} className="mt-1 text-lg font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+            {issue.title}
+          </h5>
+          <p className="mt-1 text-xs text-pcc-muted dark:text-pcc-dark-muted pcc-tabular">
             Current project · Revision {project.revision} · Proposal base · Revision {context.baseRevision} · {source === 'ai' ? 'AI-generated suggestion' : 'Local deterministic suggestion'}
           </p>
         </div>
-        <span className={`rounded-full border px-3 py-1 text-xs font-semibold ${stale
-          ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/50 dark:text-red-200'
-          : 'border-pcc-line bg-gray-50 text-gray-800 dark:border-pcc-dark-line dark:bg-gray-900 dark:text-gray-100'}`}>
-          {stale ? `Stale · Rev ${context.baseRevision} → Rev ${project.revision}` : 'Ready for author review'}
-        </span>
+        <AtelierStatusBadge
+          tone={stale ? 'danger' : 'neutral'}
+          label={stale ? `Stale · Rev ${context.baseRevision} → Rev ${project.revision}` : 'Ready for author review'}
+        />
       </header>
 
       {stale && (
-        <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
-          The project changed after this proposal was generated. The old suggestion remains visible for comparison, but it cannot be applied. Refresh to create a new proposal from the current revision.
-        </p>
+        <AtelierAsyncBanner
+          tone="danger"
+          role="alert"
+          phaseLabel="Proposal is stale"
+          detail="The project changed after this proposal was generated. The old suggestion remains visible for comparison, but it cannot be applied. Refresh to create a new proposal from the current revision."
+        />
       )}
 
       <div className="grid gap-3 xl:grid-cols-[minmax(0,1.25fr)_minmax(260px,.85fr)]">
         <div className="space-y-3">
           <div className="grid gap-3 md:grid-cols-2">
-            <section aria-label="Current project value" className="min-w-0 rounded-lg border border-pcc-line bg-white p-3 dark:border-pcc-dark-line dark:bg-gray-950/30">
-              <p className="text-xs font-semibold text-pcc-muted dark:text-pcc-dark-muted">CURRENT · REVISION {project.revision}</p>
+            <section aria-label="Current project value" className="min-w-0 rounded-lg border border-pcc-line bg-pcc-canvas/50 p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/50">
+              <p className="text-xs font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted pcc-tabular">
+                Current · Revision {project.revision}
+              </p>
               {current ? (
                 <>
-                  <h6 className="mt-2 text-sm font-semibold">{current.label}</h6>
-                  <pre className="pcc-editorial mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[15px] leading-6">{current.value}</pre>
+                  <h6 className="mt-2 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">{current.label}</h6>
+                  <pre className="pcc-editorial mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[15px] leading-6 text-pcc-ink dark:text-pcc-dark-ink">
+                    {current.value}
+                  </pre>
                 </>
               ) : (
                 <p className="mt-2 text-sm text-pcc-muted dark:text-pcc-dark-muted">
                   The live target could not be resolved. The value saved with the proposal is shown as its recorded base below.
                 </p>
               )}
-              {!current && <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-sm">{alternative.beforeText || '(no recorded base value)'}</pre>}
+              {!current && (
+                <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-sm text-pcc-secondary dark:text-pcc-dark-secondary">
+                  {alternative.beforeText || '(no recorded base value)'}
+                </pre>
+              )}
             </section>
 
-            <section aria-label="Suggested change, not applied" className="min-w-0 rounded-lg border border-pcc-action/50 bg-blue-50/40 p-3 dark:border-pcc-action dark:bg-blue-950/20">
-              <p className="text-xs font-semibold text-pcc-action dark:text-pcc-dark-ink">SUGGESTED CHANGE · BASE REVISION {context.baseRevision}</p>
-              <h6 className="mt-2 text-sm font-semibold">{alternative.title}</h6>
+            <section aria-label="Suggested change, not applied" className="pcc-draft-surface min-w-0 rounded-lg p-3">
+              <p className="text-xs font-semibold uppercase tracking-wide text-pcc-action dark:text-pcc-dark-action pcc-tabular">
+                Suggested Change · Base Revision {context.baseRevision}
+              </p>
+              <h6 className="mt-2 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">{alternative.title}</h6>
               <p className="mt-1 text-xs text-pcc-muted dark:text-pcc-dark-muted">Scope: {alternative.affectedScope}</p>
-              <pre className="pcc-editorial mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[15px] leading-6">{alternative.afterText || '(no text change)'}</pre>
-              <p className="mt-2 text-xs font-medium text-pcc-action dark:text-pcc-dark-muted">Not applied · This suggestion is not a confirmed story fact.</p>
+              <pre className="pcc-editorial mt-2 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[15px] leading-6 text-pcc-ink dark:text-pcc-dark-ink">
+                {alternative.afterText || '(no text change)'}
+              </pre>
+              <p className="mt-2 text-xs font-medium text-pcc-action dark:text-pcc-dark-action">
+                Not applied · This suggestion is not a confirmed story fact.
+              </p>
             </section>
           </div>
 
           {affectedTargetIds.length > 0 && (
             <section aria-labelledby={`affected-${issue.id}`} className="rounded-lg border border-pcc-line p-3 dark:border-pcc-dark-line">
-              <h6 id={`affected-${issue.id}`} className="text-xs font-semibold">Affected objects</h6>
+              <h6 id={`affected-${issue.id}`} className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                Affected objects
+              </h6>
               <ul className="mt-2 flex flex-wrap gap-2">
                 {affectedTargetIds.map((targetId) => (
                   <li key={targetId}>
                     {onOpenTarget ? (
-                      <button type="button" onClick={() => onOpenTarget(targetId)} className="min-h-9 rounded-md border border-pcc-line bg-white px-3 py-1.5 text-left text-xs font-medium text-pcc-action hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-gray-950 dark:text-pcc-dark-ink">
+                      <button
+                        type="button"
+                        onClick={() => onOpenTarget(targetId)}
+                        className={ATELIER_BTN_SECONDARY}
+                      >
                         {affectedLabel(project, targetId)}
                       </button>
                     ) : (
-                      <span className="inline-flex min-h-9 items-center rounded-md border border-pcc-line px-3 py-1.5 text-xs dark:border-pcc-dark-line">{affectedLabel(project, targetId)}</span>
+                      <span className="inline-flex min-h-9 items-center rounded-md border border-pcc-line px-3 py-1.5 text-xs text-pcc-ink dark:border-pcc-dark-line dark:text-pcc-dark-ink">
+                        {affectedLabel(project, targetId)}
+                      </span>
                     )}
                   </li>
                 ))}
@@ -202,17 +237,25 @@ export default function ProposalReviewPanel({
 
         <aside aria-label="Evidence and proposal provenance" className="space-y-3 rounded-lg border border-pcc-line p-3 dark:border-pcc-dark-line">
           <div>
-            <p className="text-xs font-semibold text-pcc-muted dark:text-pcc-dark-muted">PROPOSAL · PROVENANCE</p>
-            <p className="mt-1 text-sm">{alternative.reason}</p>
-            {alternative.evidenceSummary && <p className="mt-2 text-xs text-pcc-muted dark:text-pcc-dark-muted">Proposal evidence summary: {alternative.evidenceSummary}</p>}
+            <p className="text-xs font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
+              Proposal · Provenance
+            </p>
+            <p className="mt-1 text-sm text-pcc-ink dark:text-pcc-dark-ink">{alternative.reason}</p>
+            {alternative.evidenceSummary && (
+              <p className="mt-2 text-xs text-pcc-muted dark:text-pcc-dark-muted">
+                Proposal evidence summary: {alternative.evidenceSummary}
+              </p>
+            )}
             {alternative.assumptions.length > 0 && (
               <ul className="mt-2 list-disc space-y-1 pl-5 text-xs text-pcc-muted dark:text-pcc-dark-muted">
-                {alternative.assumptions.map((assumption, index) => <li key={`${index}-${assumption}`}>Assumption: {assumption}</li>)}
+                {alternative.assumptions.map((assumption, index) => (
+                  <li key={`${index}-${assumption}`}>Assumption: {assumption}</li>
+                ))}
               </ul>
             )}
           </div>
           <div className="border-t border-pcc-line pt-3 dark:border-pcc-dark-line">
-            <h6 className="text-xs font-semibold">Source evidence</h6>
+            <h6 className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">Source evidence</h6>
             <p className="mt-1 text-xs text-pcc-muted dark:text-pcc-dark-muted">
               The proposal reasoning is an interpretation. These excerpts are attached to the tracked issue and do not by themselves verify the suggested change.
             </p>
@@ -221,16 +264,31 @@ export default function ProposalReviewPanel({
             ) : (
               <ul className="mt-2 space-y-2">
                 {issue.anchors.map((anchor, index) => {
-                  const source = sourceAnchorStatus(project, anchor);
+                  const sourceInfo = sourceAnchorStatus(project, anchor);
                   return (
-                    <li key={`${anchor.sourceId}-${anchor.version}-${anchor.start}-${index}`} className="rounded-md bg-pcc-evidence p-3 text-sm text-pcc-ink dark:bg-gray-900 dark:text-pcc-dark-ink">
-                      <blockquote className="pcc-editorial whitespace-pre-wrap break-words leading-6">{anchor.excerpt}</blockquote>
-                      <p className="mt-2 text-xs text-pcc-evidence-ink dark:text-pcc-dark-muted">{source.label}</p>
-                      <p className="mt-1 text-xs font-medium">{source.current ? 'Excerpt matches this recorded source version.' : 'Recorded excerpt could not be verified against the stored source version.'}</p>
-                      {source.contextExcerpt && (
+                    <li
+                      key={`${anchor.sourceId}-${anchor.version}-${anchor.start}-${index}`}
+                      className="rounded-md border border-pcc-evidence-ink/25 bg-pcc-evidence p-3 text-sm text-pcc-ink dark:border-pcc-dark-evidence-ink/25 dark:bg-pcc-dark-evidence dark:text-pcc-dark-ink"
+                    >
+                      <blockquote className="pcc-editorial whitespace-pre-wrap break-words leading-6">
+                        {anchor.excerpt}
+                      </blockquote>
+                      <p className="mt-2 text-xs text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
+                        {sourceInfo.label}
+                      </p>
+                      <p className="mt-1 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
+                        {sourceInfo.current
+                          ? 'Excerpt matches this recorded source version.'
+                          : 'Recorded excerpt could not be verified against the stored source version.'}
+                      </p>
+                      {sourceInfo.contextExcerpt && (
                         <details className="mt-2 text-xs">
-                          <summary className="cursor-pointer font-semibold">Inspect surrounding source text</summary>
-                          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words border-t border-pcc-line pt-2 dark:border-pcc-dark-line">{source.contextExcerpt}</pre>
+                          <summary className="cursor-pointer font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                            Inspect surrounding source text
+                          </summary>
+                          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words border-t border-pcc-line pt-2 text-pcc-secondary dark:border-pcc-dark-line dark:text-pcc-dark-secondary">
+                            {sourceInfo.contextExcerpt}
+                          </pre>
                         </details>
                       )}
                     </li>
@@ -239,7 +297,7 @@ export default function ProposalReviewPanel({
               </ul>
             )}
           </div>
-          <button type="button" onClick={onOpenHistory} className="min-h-9 rounded-md border border-pcc-line px-3 py-1.5 text-xs font-semibold hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:hover:bg-gray-900">
+          <button type="button" onClick={onOpenHistory} className={ATELIER_BTN_SECONDARY}>
             Open revision history
           </button>
         </aside>
@@ -248,23 +306,27 @@ export default function ProposalReviewPanel({
       <div className="flex flex-wrap items-center gap-2 border-t border-pcc-line pt-3 dark:border-pcc-dark-line">
         {stale ? (
           <>
-            <button type="button" onClick={onRefreshLocal} className="min-h-10 rounded-md bg-pcc-action px-4 py-2 text-sm font-semibold text-white hover:bg-pcc-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus focus-visible:ring-offset-2">
+            <button type="button" onClick={onRefreshLocal} className={ATELIER_BTN_PRIMARY}>
               Refresh local proposal
             </button>
-            <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">AI suggestions require a separate explicit request.</p>
+            <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
+              AI suggestions require a separate explicit request.
+            </p>
           </>
         ) : alternative.kind !== 'manual_guidance' && onAccept ? (
-          <button type="button" onClick={onAccept} className="min-h-10 rounded-md bg-pcc-action px-4 py-2 text-sm font-semibold text-white hover:bg-pcc-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus focus-visible:ring-offset-2">
+          <button type="button" onClick={onAccept} className={ATELIER_BTN_PRIMARY}>
             Accept this change
           </button>
         ) : (
-          <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">Manual guidance only. Edit the target directly in the workspace.</p>
+          <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
+            Manual guidance only. Edit the target directly in the workspace.
+          </p>
         )}
-        <button type="button" onClick={onKeepCurrent} className="min-h-10 rounded-md border border-pcc-line bg-white px-4 py-2 text-sm font-semibold hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-gray-950 dark:hover:bg-gray-900">
+        <button type="button" onClick={onKeepCurrent} className={ATELIER_BTN_SECONDARY}>
           Keep current text
         </button>
         {onReturnToWriting && (
-          <button type="button" onClick={returnToWriting} className="min-h-10 rounded-md px-3 py-2 text-sm font-semibold text-pcc-action underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-ink">
+          <button type="button" onClick={returnToWriting} className={ATELIER_BTN_QUIET}>
             Return to writing
           </button>
         )}

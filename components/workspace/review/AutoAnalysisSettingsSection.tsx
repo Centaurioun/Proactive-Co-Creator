@@ -5,7 +5,12 @@
 
 import React from 'react';
 import type { NarrativeRecords } from '../../../shared/narrativeTypes';
-import { workspaceButton } from '../../manuscript/ManuscriptEditor';
+import {
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SELECT,
+  AtelierAsyncBanner,
+} from '../../ui/AtelierPrimitives';
 
 type AutomationPrefs = NonNullable<NarrativeRecords['automationPreferences']>;
 
@@ -22,15 +27,20 @@ export const AutoAnalysisSettingsSection: React.FC<AutoAnalysisSettingsSectionPr
   autoAnalysisCallsUsed,
   onUpdateAutomationPreferences,
 }) => (
-  <section aria-labelledby="auto-analysis-heading" className="space-y-2.5 rounded-lg border border-gray-300 p-4 text-xs dark:border-gray-700">
-    <h2 id="auto-analysis-heading" className="text-sm font-semibold">Optional Semantic Auto-Analysis (Off by Default)</h2>
-    <p className="text-gray-600 dark:text-gray-400">
+  <section aria-labelledby="auto-analysis-heading" className="pcc-canon-surface space-y-3 rounded-xl p-4 text-xs">
+    <h2 id="auto-analysis-heading" className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+      Optional Semantic Auto-Analysis (Off by Default)
+    </h2>
+    <p className="text-pcc-secondary dark:text-pcc-dark-secondary">
       When explicitly enabled, runs a debounced semantic consistency check after edits within strict scope and session call caps. Never auto-edits your manuscript or canon.
     </p>
     {!aiConfigured && (
-      <p className="text-amber-800 dark:text-amber-300">Disabled because no AI provider is currently connected in AI Settings.</p>
+      <AtelierAsyncBanner
+        tone="belief"
+        phaseLabel="Disabled because no AI provider is currently connected in AI Settings."
+      />
     )}
-    <div className="flex flex-wrap items-center gap-4">
+    <div className="flex flex-wrap items-center gap-4 text-pcc-ink dark:text-pcc-dark-ink">
       <label className="flex items-center gap-1.5 font-medium">
         <input
           type="checkbox"
@@ -41,12 +51,12 @@ export const AutoAnalysisSettingsSection: React.FC<AutoAnalysisSettingsSectionPr
         Enable bounded auto-analysis
       </label>
       <label className="flex items-center gap-1.5">
-        <span>Scope</span>
+        <span className="text-pcc-secondary dark:text-pcc-dark-secondary">Scope</span>
         <select
           disabled={!aiConfigured || !autoPrefs.semanticAutoAnalysisEnabled}
           value={autoPrefs.scope}
           onChange={(e) => onUpdateAutomationPreferences({ ...autoPrefs, scope: e.target.value as 'changed' | 'scene' | 'full' })}
-          className="rounded border border-gray-300 bg-white px-2 py-0.5 dark:border-gray-700 dark:bg-gray-950"
+          className={`${ATELIER_SELECT} py-1 text-xs`}
         >
           <option value="changed">Changed scope</option>
           <option value="scene">Current scene</option>
@@ -54,7 +64,7 @@ export const AutoAnalysisSettingsSection: React.FC<AutoAnalysisSettingsSectionPr
         </select>
       </label>
       <label className="flex items-center gap-1.5">
-        <span>Session call cap</span>
+        <span className="text-pcc-secondary dark:text-pcc-dark-secondary">Session call cap</span>
         <input
           type="number"
           min={1}
@@ -67,18 +77,18 @@ export const AutoAnalysisSettingsSection: React.FC<AutoAnalysisSettingsSectionPr
               maxCallsPerSession: Math.max(1, Math.min(20, Number(e.target.value) || 4)),
             })
           }
-          className="w-16 rounded border border-gray-300 bg-white px-2 py-0.5 dark:border-gray-700 dark:bg-gray-950"
+          className={`${ATELIER_INPUT} w-16 py-1 text-xs pcc-tabular`}
         />
       </label>
       <button
         type="button"
         disabled={!aiConfigured || !autoPrefs.semanticAutoAnalysisEnabled}
         onClick={() => onUpdateAutomationPreferences({ ...autoPrefs, paused: !autoPrefs.paused })}
-        className={workspaceButton}
+        className={ATELIER_BTN_SECONDARY}
       >
         {autoPrefs.paused ? 'Resume auto-analysis' : 'Pause auto-analysis'}
       </button>
-      <span className="tabular-nums text-gray-500">
+      <span className="pcc-tabular text-pcc-muted dark:text-pcc-dark-muted">
         Session usage: {autoAnalysisCallsUsed} / {autoPrefs.maxCallsPerSession} calls
       </span>
     </div>

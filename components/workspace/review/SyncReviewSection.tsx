@@ -12,6 +12,13 @@ import {
   isProposalReviewContextCurrent,
   type ProposalReviewContext,
 } from './proposalReviewContext';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_SELECT,
+  AtelierAsyncBanner,
+  AtelierStatusBadge,
+} from '../../ui/AtelierPrimitives';
 
 export interface SyncReviewResultState {
   context: ProposalReviewContext;
@@ -80,17 +87,19 @@ export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
   );
 
   return (
-    <section aria-labelledby="sync-heading" className="space-y-3 rounded-lg border border-gray-300 p-4 dark:border-gray-700">
+    <section aria-labelledby="sync-heading" className="pcc-canon-surface space-y-3 rounded-xl p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 id="sync-heading" className="text-base font-semibold">Manuscript ↔ Model Sync (Reviewable Proposals)</h2>
-          <p className="text-xs text-gray-600 dark:text-gray-400">
+          <h2 id="sync-heading" className="text-base font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+            Manuscript ↔ Model Sync (Reviewable Proposals)
+          </h2>
+          <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
             {syncFreshness.statusLabel} · {syncFreshness.coverageNote}
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs">
+      <div className="flex flex-wrap items-center gap-3 text-xs text-pcc-ink dark:text-pcc-dark-ink">
         <label className="flex items-center gap-1.5">
           <input
             type="radio"
@@ -111,11 +120,11 @@ export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
         </label>
       </div>
       {syncCoverageSummary && (
-        <p className="text-[11px] text-gray-700 dark:text-gray-300">
+        <p className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
           Coverage: {syncCoverageSummary}
         </p>
       )}
-      <p className="text-[11px] tabular-nums text-gray-600 dark:text-gray-400">
+      <p className="text-[11px] pcc-tabular text-pcc-muted dark:text-pcc-dark-muted">
         Preflight: {syncBudget.inputChars.toLocaleString()} / {syncBudget.maxInputChars.toLocaleString()} chars · ~{syncBudget.estimatedInputTokens.toLocaleString()} / {syncBudget.maxInputTokens.toLocaleString()} est. tokens. Omitted facts in one scene never auto-delete canonical facts.
       </p>
       <div className="flex flex-wrap items-center gap-2">
@@ -124,7 +133,7 @@ export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
             aria-label="Select sync segment"
             value={syncSegmentIndex}
             onChange={(e) => setSyncSegmentIndex(Number(e.target.value))}
-            className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-950"
+            className={`${ATELIER_SELECT} py-1 text-xs`}
           >
             {Array.from({ length: syncSegmentCount }, (_, i) => (
               <option key={i} value={i}>Segment {i + 1} of {syncSegmentCount}</option>
@@ -135,7 +144,7 @@ export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
           type="button"
           disabled={syncBusy || !aiConfigured || !syncBudget.withinLimit || sectionCount === 0}
           onClick={onRunSyncAnalysis}
-          className="rounded bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-45"
+          className={ATELIER_BTN_PRIMARY}
         >
           {syncBusy
             ? 'Analyzing sync proposals…'
@@ -151,31 +160,38 @@ export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
           <button
             type="button"
             onClick={onCancelSyncAnalysis}
-            className="rounded border border-red-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-800 dark:bg-gray-950 dark:text-red-300"
+            className={ATELIER_BTN_DANGER}
           >
             Cancel
           </button>
         )}
       </div>
-      {syncError && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{syncError}</p>}
-      {syncMessage && <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{syncMessage}</p>}
+      {syncError && <AtelierAsyncBanner tone="danger" role="alert" phaseLabel={syncError} />}
+      {syncMessage && <AtelierAsyncBanner tone="canon" phaseLabel={syncMessage} />}
 
       {syncResult && (
         <div className="space-y-3 pt-2 text-xs">
           {syncResultStale && (
-            <p role="alert" className="rounded border border-amber-400 bg-amber-50 p-2 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
-              Project or manuscript content changed since sync ran (base r{syncResult.context.baseRevision} → current r{project.revision}). These proposals remain visible for provenance but cannot be applied. Re-run sync to create proposals for the current revision.
-            </p>
+            <AtelierAsyncBanner
+              tone="belief"
+              role="alert"
+              phaseLabel="Sync result is stale"
+              detail={`Project or manuscript content changed since sync ran (base r${syncResult.context.baseRevision} → current r${project.revision}). These proposals remain visible for provenance but cannot be applied. Re-run sync to create proposals for the current revision.`}
+            />
           )}
           {syncResult.modelProposals.map((prop) => (
-            <article key={prop.id} className="space-y-1.5 rounded border border-gray-300 p-3 dark:border-gray-700">
-              <div className="flex items-center justify-between gap-2">
-                <h4 className="font-semibold">{prop.title}</h4>
-                <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] uppercase dark:bg-gray-800">{prop.kind.replace(/_/g, ' ')}</span>
+            <article key={prop.id} className="space-y-2 rounded-lg border border-pcc-line bg-pcc-canvas/50 p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/50">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">{prop.title}</h4>
+                <AtelierStatusBadge tone="neutral" label={prop.kind.replace(/_/g, ' ')} />
               </div>
-              <p>{prop.rationale}</p>
-              <blockquote className="border-l-2 pl-2 text-gray-600 dark:text-gray-300">{prop.evidenceQuote}</blockquote>
-              <p className="font-mono text-[11px]">Proposed: {prop.proposedValue}</p>
+              <p className="text-pcc-secondary dark:text-pcc-dark-secondary">{prop.rationale}</p>
+              <blockquote className="pcc-reference-surface pcc-editorial rounded-md p-2.5 text-sm">
+                {prop.evidenceQuote}
+              </blockquote>
+              <p className="font-mono text-[11px] text-pcc-ink dark:text-pcc-dark-ink">
+                Proposed: {prop.proposedValue}
+              </p>
               {prop.kind !== 'ambiguity' && onApplyModelSyncProposal && (
                 <button
                   type="button"
@@ -185,7 +201,7 @@ export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
                     setSyncMessage(res.ok ? res.message : '');
                     setSyncError(res.ok ? '' : res.message);
                   }}
-                  className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-45"
+                  className={ATELIER_BTN_PRIMARY}
                 >
                   Accept Model Update
                 </button>
@@ -195,25 +211,38 @@ export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
           {syncResult.manuscriptPatches.map((patch) => {
             const binding = validateManuscriptPatchBinding(project, patch);
             return (
-              <article key={patch.id} className="space-y-2 rounded border border-gray-300 p-3 dark:border-gray-700">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="font-semibold">{patch.sectionTitle} · {patch.linkedModelChange}</h4>
-                  <span className={`text-[11px] font-semibold ${binding.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-amber-700 dark:text-amber-300'}`}>
-                    {binding.ok ? 'Exact match verified' : 'Stale / ambiguous'}
-                  </span>
+              <article key={patch.id} className="space-y-2 rounded-lg border border-pcc-line bg-pcc-canvas/50 p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/50">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                    {patch.sectionTitle} · {patch.linkedModelChange}
+                  </h4>
+                  <AtelierStatusBadge
+                    tone={binding.ok ? 'canon' : 'belief'}
+                    label={binding.ok ? 'Exact match verified' : 'Stale / ambiguous'}
+                  />
                 </div>
-                <p>{patch.rationale}</p>
+                <p className="text-pcc-secondary dark:text-pcc-dark-secondary">{patch.rationale}</p>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="rounded border border-red-200 bg-red-50/40 p-2 dark:border-red-900/60 dark:bg-red-950/20">
-                    <div className="text-[11px] font-semibold">Original excerpt</div>
-                    <pre className="whitespace-pre-wrap break-words font-serif">{patch.originalExcerpt}</pre>
+                  <div className="rounded-lg border border-pcc-danger-ink/30 bg-pcc-danger p-2.5 dark:border-pcc-dark-danger-ink/30 dark:bg-pcc-dark-danger">
+                    <div className="text-[11px] font-semibold text-pcc-danger-ink dark:text-pcc-dark-danger-ink">
+                      Original excerpt
+                    </div>
+                    <pre className="pcc-editorial mt-1 whitespace-pre-wrap break-words text-sm text-pcc-ink dark:text-pcc-dark-ink">
+                      {patch.originalExcerpt}
+                    </pre>
                   </div>
-                  <div className="rounded border border-emerald-200 bg-emerald-50/40 p-2 dark:border-emerald-900/60 dark:bg-emerald-950/20">
-                    <div className="text-[11px] font-semibold">Proposed patch</div>
-                    <pre className="whitespace-pre-wrap break-words font-serif">{patch.proposedExcerpt}</pre>
+                  <div className="rounded-lg border border-pcc-evidence-ink/30 bg-pcc-evidence p-2.5 dark:border-pcc-dark-evidence-ink/30 dark:bg-pcc-dark-evidence">
+                    <div className="text-[11px] font-semibold text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
+                      Proposed patch
+                    </div>
+                    <pre className="pcc-editorial mt-1 whitespace-pre-wrap break-words text-sm text-pcc-ink dark:text-pcc-dark-ink">
+                      {patch.proposedExcerpt}
+                    </pre>
                   </div>
                 </div>
-                {!binding.ok && binding.reason && <p className="text-amber-800 dark:text-amber-300">{binding.reason}</p>}
+                {!binding.ok && binding.reason && (
+                  <p className="text-pcc-stale-ink dark:text-pcc-dark-stale-ink">{binding.reason}</p>
+                )}
                 {onApplyManuscriptSyncPatch && (
                   <button
                     type="button"
@@ -223,7 +252,7 @@ export const SyncReviewSection: React.FC<SyncReviewSectionProps> = ({
                       setSyncMessage(res.ok ? res.message : '');
                       setSyncError(res.ok ? '' : res.message);
                     }}
-                    className="rounded bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-45"
+                    className={ATELIER_BTN_PRIMARY}
                   >
                     Apply Scoped Manuscript Patch
                   </button>

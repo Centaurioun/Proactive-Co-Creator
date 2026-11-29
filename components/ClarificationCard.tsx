@@ -5,6 +5,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import type { Clarification } from '../shared/types';
+import { ATELIER_BTN_SECONDARY, ATELIER_INPUT } from './ui/AtelierPrimitives';
 
 interface ClarificationCardProps {
   clarifications: Clarification[];
@@ -52,7 +53,7 @@ const ThinkingProcess: React.FC<{ prompt: string }> = ({ prompt = '' }) => {
   }, [steps]);
 
   return (
-    <span className="text-sm font-medium text-gray-700 dark:text-gray-200 min-w-[240px] text-center">
+    <span className="min-w-[240px] text-center text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">
       {steps[step]}
     </span>
   );
@@ -87,16 +88,16 @@ const ClarificationCard: React.FC<ClarificationCardProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 transition-colors duration-200 h-full flex flex-col overflow-hidden relative">
+    <div className="pcc-sheet relative flex h-full flex-col overflow-hidden rounded-lg transition-colors duration-200">
       {isLoading && (
         <div
-          className="absolute inset-0 bg-white/85 dark:bg-gray-900/85 backdrop-blur-sm flex items-center justify-center z-40 rounded-lg"
+          className="absolute inset-0 z-40 flex items-center justify-center rounded-lg bg-pcc-canvas/85 backdrop-blur-sm dark:bg-pcc-dark-canvas/85"
           role="status"
           aria-live="polite"
         >
-          <div className="flex flex-col items-center p-6 bg-white dark:bg-gray-800 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 max-w-sm w-full mx-4">
+          <div className="pcc-sheet mx-4 flex w-full max-w-sm flex-col items-center rounded-xl p-6 shadow-lg">
             <svg
-              className="animate-spin h-9 w-9 text-blue-600 dark:text-blue-400 mb-3"
+              className="mb-3 h-9 w-9 animate-spin text-pcc-action dark:text-pcc-dark-action"
               xmlns="http://www.w3.org/2000/svg"
               fill="none"
               viewBox="0 0 24 24"
@@ -121,29 +122,29 @@ const ClarificationCard: React.FC<ClarificationCardProps> = ({
         </div>
       )}
 
-      <div className={`flex flex-col h-full min-h-0 ${isLoading ? 'opacity-30 pointer-events-none' : ''}`}>
+      <div className={`flex h-full min-h-0 flex-col ${isLoading ? 'pointer-events-none opacity-30' : ''}`}>
         {error && !isLoading ? (
-          <div className="flex-grow p-4 flex flex-col items-center justify-center text-center" role="alert">
-            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-6 max-w-md w-full">
-              <p className="text-sm font-semibold text-red-800 dark:text-red-200 mb-1">
+          <div className="flex flex-grow flex-col items-center justify-center p-4 text-center" role="alert">
+            <div className="w-full max-w-md rounded-lg border border-pcc-danger-ink/40 bg-pcc-danger p-6">
+              <p className="mb-1 text-sm font-semibold text-pcc-danger-ink dark:text-pcc-dark-danger-ink">
                 Could not load clarifications
               </p>
-              <p className="text-xs text-red-700 dark:text-red-300 mb-4">{error}</p>
+              <p className="mb-4 text-xs text-pcc-danger-ink dark:text-pcc-dark-danger-ink">{error}</p>
               <button
                 type="button"
                 onClick={onRefresh}
-                className="px-4 py-2 text-xs font-semibold rounded-lg bg-red-600 hover:bg-red-700 text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                className="rounded-lg bg-pcc-danger-ink px-4 py-2 text-xs font-semibold text-white transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:bg-pcc-dark-danger-ink dark:text-pcc-dark-canvas"
               >
                 Retry Clarifications
               </button>
             </div>
           </div>
         ) : clarifications.length === 0 && !isLoading ? (
-          <div className="flex-grow p-4 flex flex-col">
-            <div className="bg-gray-50 dark:bg-gray-900/50 border border-gray-200 dark:border-gray-700 rounded-lg flex flex-col items-center justify-center text-center text-gray-500 dark:text-gray-400 p-8 flex-grow">
+          <div className="flex flex-grow flex-col p-4">
+            <div className="pcc-mat flex flex-grow flex-col items-center justify-center rounded-lg p-8 text-center text-pcc-muted dark:text-pcc-dark-muted">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
-                className="h-11 w-11 mb-3 text-gray-400 dark:text-gray-500"
+                className="mb-3 h-11 w-11 text-pcc-muted dark:text-pcc-dark-muted"
                 fill="none"
                 viewBox="0 0 24 24"
                 stroke="currentColor"
@@ -162,8 +163,8 @@ const ClarificationCard: React.FC<ClarificationCardProps> = ({
             </div>
           </div>
         ) : (
-          <div className="flex flex-col h-full min-h-0">
-            <div className="space-y-5 flex-grow overflow-y-auto p-4">
+          <div className="flex h-full min-h-0 flex-col">
+            <div className="flex-grow space-y-5 overflow-y-auto p-4">
               {clarifications.map((item, index) => {
                 const selectedAnswer = pendingAnswers[item.question] ?? '';
                 const customText =
@@ -172,12 +173,12 @@ const ClarificationCard: React.FC<ClarificationCardProps> = ({
                 return (
                   <div
                     key={`${item.question}-${index}`}
-                    className="border-b border-gray-100 dark:border-gray-700 pb-4 last:border-0 last:pb-0"
+                    className="border-b border-pcc-line pb-4 last:border-0 last:pb-0 dark:border-pcc-dark-line"
                   >
-                    <p className="font-medium text-gray-900 dark:text-gray-100 mb-2.5 text-sm">
+                    <p className="mb-2.5 text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">
                       {item.question}
                     </p>
-                    <div className="flex flex-wrap gap-2 mb-2.5" role="group" aria-label={item.question}>
+                    <div className="mb-2.5 flex flex-wrap gap-2" role="group" aria-label={item.question}>
                       {item.options.map((option) => {
                         const isSelected = selectedAnswer === option;
                         return (
@@ -187,10 +188,10 @@ const ClarificationCard: React.FC<ClarificationCardProps> = ({
                             onClick={() => handleSelectOption(item.question, option)}
                             disabled={isLoading}
                             aria-pressed={isSelected}
-                            className={`text-xs py-1.5 px-3 min-h-[34px] rounded-lg border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${
+                            className={`min-h-[34px] rounded-md border px-3 py-1.5 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
                               isSelected
-                                ? 'bg-blue-50 border-blue-500 text-blue-800 dark:bg-blue-900/60 dark:border-blue-400 dark:text-blue-100 font-semibold'
-                                : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50 dark:bg-gray-700 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-600'
+                                ? 'border-pcc-action bg-pcc-action text-pcc-action-contrast font-semibold dark:border-pcc-dark-action dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast'
+                                : 'border-pcc-control bg-pcc-canvas text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat'
                             }`}
                           >
                             {option}
@@ -205,7 +206,7 @@ const ClarificationCard: React.FC<ClarificationCardProps> = ({
                       placeholder="Or type a custom answer..."
                       aria-label={`Custom answer for: ${item.question}`}
                       disabled={isLoading}
-                      className="w-full text-xs border border-gray-300 dark:border-gray-600 rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 bg-gray-50 dark:bg-gray-900/50 focus:bg-white dark:focus:bg-gray-800 text-gray-900 dark:text-gray-100"
+                      className={ATELIER_INPUT}
                     />
                   </div>
                 );
@@ -213,12 +214,12 @@ const ClarificationCard: React.FC<ClarificationCardProps> = ({
             </div>
 
             {clarifications.length > 0 && (
-              <div className="p-3.5 border-t border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/70 flex flex-col sm:flex-row justify-between items-center gap-3 flex-shrink-0">
+              <div className="pcc-mat flex flex-shrink-0 flex-col items-center justify-between gap-3 border-t border-pcc-line p-3.5 sm:flex-row dark:border-pcc-dark-line">
                 <button
                   type="button"
                   onClick={onRefresh}
                   disabled={isLoading}
-                  className="flex items-center gap-2 px-3.5 py-2 min-h-[38px] bg-white hover:bg-gray-100 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-800 dark:text-gray-100 rounded-lg text-xs sm:text-sm font-medium transition-colors border border-gray-300 dark:border-gray-600 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                  className={`${ATELIER_BTN_SECONDARY} min-h-[38px] shrink-0 whitespace-nowrap`}
                   title="Get different questions"
                 >
                   <svg
@@ -238,7 +239,7 @@ const ClarificationCard: React.FC<ClarificationCardProps> = ({
                   </svg>
                   <span>Refresh Questions</span>
                 </button>
-                <span className="text-xs text-gray-500 dark:text-gray-400 text-center sm:text-right">
+                <span className="text-center text-xs text-pcc-muted dark:text-pcc-dark-muted sm:text-right">
                   Select options, then click &ldquo;Update Prompt&rdquo;.
                 </span>
               </div>

@@ -67,7 +67,7 @@ export function ModelPreferencesSection({
   return (
     <>
       <div>
-        <label htmlFor="default-ai-connection" className="mb-1 block text-sm font-medium text-gray-800 dark:text-gray-100">Default connection</label>
+        <label htmlFor="default-ai-connection" className="mb-1 block text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">Default connection</label>
         <select
           id="default-ai-connection"
           className={SETTINGS_INPUT_CLASS}
@@ -79,7 +79,7 @@ export function ModelPreferencesSection({
         </select>
       </div>
       <div>
-        <label htmlFor="default-ai-model" className="mb-1 block text-sm font-medium text-gray-800 dark:text-gray-100">Default text model</label>
+        <label htmlFor="default-ai-model" className="mb-1 block text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">Default text model</label>
         <select
           id="default-ai-model"
           className={SETTINGS_INPUT_CLASS}
@@ -103,7 +103,7 @@ export function ModelPreferencesSection({
         </select>
       </div>
       <div>
-        <label htmlFor="default-reasoning" className="mb-1 block text-sm font-medium text-gray-800 dark:text-gray-100">Reasoning level</label>
+        <label htmlFor="default-reasoning" className="mb-1 block text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">Reasoning level</label>
         <select
           id="default-reasoning"
           className={SETTINGS_INPUT_CLASS}
@@ -120,26 +120,26 @@ export function ModelPreferencesSection({
           {supportedReasoning.map(level => <option key={level} value={level}>{level}</option>)}
         </select>
         {preferences.defaultConnectionId === 'chatgpt-plan' && !preferences.defaultTextModelId && (
-          <p className="mt-1 text-xs text-amber-800 dark:text-amber-200">
+          <p className="mt-1 text-xs font-medium text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
             ChatGPT is selected as the default connection. Choose an account model explicitly; no model fallback will be applied.
           </p>
         )}
         {selectedModel?.reasoning.state !== 'supported' && (
-          <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">This model’s reasoning controls are unverified; provider default will be used.</p>
+          <p className="mt-1 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">This model’s reasoning controls are unverified; provider default will be used.</p>
         )}
       </div>
 
-      <fieldset className="space-y-2 rounded border border-gray-200 p-3 dark:border-gray-700">
-        <legend className="px-1 text-sm font-medium text-gray-800 dark:text-gray-100">ChatGPT plan model preference</legend>
-        <p className="text-xs text-gray-600 dark:text-gray-300">
+      <fieldset className="space-y-2 rounded-lg border border-pcc-line bg-pcc-canvas/55 p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/55">
+        <legend className="px-1 text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">ChatGPT plan model preference</legend>
+        <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
           This preference is saved independently of the default provider and does not send a request. Select ChatGPT plan under Default connection or per-operation overrides to route supported text and narrative operations through your ChatGPT plan.
         </p>
         {!chatGptConnection || chatGptConnection.state !== 'connected' ? (
-          <p className="text-sm text-gray-700 dark:text-gray-200">Connect ChatGPT to choose a model from your account catalog.</p>
+          <p className="text-sm text-pcc-ink dark:text-pcc-dark-ink">Connect ChatGPT to choose a model from your account catalog.</p>
         ) : (
           <>
             <div>
-              <label htmlFor="preferred-chatgpt-model" className="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-200">Preferred ChatGPT text model</label>
+              <label htmlFor="preferred-chatgpt-model" className="mb-1 block text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">Preferred ChatGPT text model</label>
               <select
                 id="preferred-chatgpt-model"
                 className={SETTINGS_INPUT_CLASS}
@@ -156,7 +156,7 @@ export function ModelPreferencesSection({
               </select>
             </div>
             <div>
-              <label htmlFor="preferred-chatgpt-reasoning" className="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-200">Preferred reasoning level</label>
+              <label htmlFor="preferred-chatgpt-reasoning" className="mb-1 block text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">Preferred reasoning level</label>
               <select
                 id="preferred-chatgpt-reasoning"
                 className={SETTINGS_INPUT_CLASS}
@@ -167,10 +167,10 @@ export function ModelPreferencesSection({
                 {chatGptReasoningLevels.map(level => <option key={level} value={level}>{level}</option>)}
               </select>
             </div>
-            <p className="text-xs text-gray-600 dark:text-gray-300">
+            <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
               Documented reasoning levels are selectable for verified models. ChatGPT plan supports text and structured narrative operations (excluding image generation) with local token estimates, single-attempt execution, and no automatic cross-provider fallback.
             </p>
-            <p className="text-xs text-gray-600 dark:text-gray-300">
+            <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
               Catalog order is preserved. Models without verified text-generation capability are not selectable. Missing or stale saved models are shown without automatic substitution.
             </p>
           </>

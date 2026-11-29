@@ -5,6 +5,12 @@
 
 import React from 'react';
 import type { BatchCommitResult, BatchEditProposalResult } from '../../../shared/types';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_QUIET,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+} from '../../ui/AtelierPrimitives';
 
 interface BatchEditSectionProps {
   batchInstruction: string;
@@ -42,12 +48,12 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
   onToggleOperationSelection,
   onCommitBatchOperations,
 }) => (
-  <div className="p-3 border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-950/50 flex-shrink-0">
+  <div className="p-3 border-b border-pcc-line dark:border-pcc-dark-line bg-pcc-mat dark:bg-pcc-dark-mat flex-shrink-0">
     <form onSubmit={onRunBatchPreview} className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <label
           htmlFor="nl-batch-input"
-          className="text-xs font-semibold text-gray-800 dark:text-gray-200"
+          className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink"
         >
           Natural-Language Batch Edit
         </label>
@@ -58,7 +64,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
               'Make all the animal guests elderly, but keep the cat young. The party should be mysterious rather than cheerful.'
             )
           }
-          className="text-[11px] text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap"
+          className="text-[11px] font-medium text-pcc-action dark:text-pcc-dark-action hover:underline whitespace-nowrap"
         >
           Try sample batch
         </button>
@@ -70,12 +76,12 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
           value={batchInstruction}
           onChange={(e) => setBatchInstruction(e.target.value)}
           placeholder="e.g. Make all animal guests elderly, keep the cat young..."
-          className="flex-1 min-w-0 text-xs bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-md px-2.5 py-2 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className={`${ATELIER_INPUT} flex-1 min-w-0 py-1.5 text-xs`}
         />
         <button
           type="submit"
           disabled={isBatchLoading || !batchInstruction.trim()}
-          className="px-3 py-2 min-h-[36px] text-xs font-semibold bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 dark:disabled:bg-gray-800 text-white rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className={ATELIER_BTN_PRIMARY}
         >
           {isBatchLoading ? 'Parsing...' : 'Preview'}
         </button>
@@ -83,7 +89,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
     </form>
 
     {batchError && (
-      <p className="mt-2 text-xs text-red-600 dark:text-red-400" role="alert">
+      <p className="mt-2 text-xs text-pcc-danger-ink dark:text-pcc-dark-danger-ink" role="alert">
         {batchError}
       </p>
     )}
@@ -92,17 +98,17 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
       <div
         role="region"
         aria-label="Batch edit preview"
-        className="mt-2.5 p-3 rounded-md bg-white dark:bg-gray-900 border border-blue-300 dark:border-blue-800 space-y-2.5"
+        className="mt-2.5 p-3 rounded-xl pcc-draft-surface space-y-2.5"
       >
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-gray-900 dark:text-gray-100">
+          <span className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             Proposed Batch Operations ({batchPreview.operations.filter((o) => o.selected).length}/
             {batchPreview.operations.length})
           </span>
           <button
             type="button"
             onClick={onDismissBatchPreview}
-            className="text-xs text-gray-500 hover:text-gray-800 dark:hover:text-gray-200"
+            className="text-xs text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-ink"
           >
             Dismiss
           </button>
@@ -113,7 +119,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
           lastFailedReason === 'WRONG_PROJECT') && (
           <div
             role="alert"
-            className="p-2.5 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2"
+            className="p-2.5 rounded-lg bg-pcc-stale dark:bg-pcc-dark-stale border border-pcc-stale-ink/35 dark:border-pcc-dark-stale-ink/35 text-xs text-pcc-stale-ink dark:text-pcc-dark-stale-ink flex flex-wrap items-center justify-between gap-2"
           >
             <span>
               This preview was generated for an older project or revision. Re-preview against the current Story Bible before applying.
@@ -121,7 +127,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
             <button
               type="button"
               onClick={() => void onRunBatchPreviewForText(batchInstruction || batchPreview.instruction)}
-              className="px-2.5 py-1 text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white rounded whitespace-nowrap"
+              className={ATELIER_BTN_SECONDARY}
             >
               Re-preview for Current Project
             </button>
@@ -129,7 +135,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
         )}
 
         {batchPreview.ambiguities.length > 0 && (
-          <div className="p-2.5 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+          <div className="p-2.5 rounded-lg bg-pcc-stale dark:bg-pcc-dark-stale border border-pcc-stale-ink/35 dark:border-pcc-dark-stale-ink/35 text-xs text-pcc-stale-ink dark:text-pcc-dark-stale-ink space-y-1">
             <p className="font-semibold">Clarification Needed for Ambiguous Reference:</p>
             {batchPreview.ambiguities.map((amb, idx) => (
               <div key={idx}>
@@ -147,7 +153,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
                         setBatchInstruction(resolvedText);
                         void onRunBatchPreviewForText(resolvedText);
                       }}
-                      className="px-2 py-1 text-[11px] font-medium bg-white dark:bg-gray-800 border border-amber-400 dark:border-amber-700 rounded hover:bg-amber-100 dark:hover:bg-gray-700"
+                      className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2 py-0.5 text-[11px]`}
                     >
                       Apply to {cand}
                     </button>
@@ -161,7 +167,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
         {batchPreview.unhandledClauses && batchPreview.unhandledClauses.length > 0 && (
           <div
             role="alert"
-            className="p-2.5 rounded bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1.5"
+            className="p-2.5 rounded-lg bg-pcc-stale dark:bg-pcc-dark-stale border border-pcc-stale-ink/35 dark:border-pcc-dark-stale-ink/35 text-xs text-pcc-stale-ink dark:text-pcc-dark-stale-ink space-y-1.5"
           >
             <p className="font-semibold">
               Unhandled Instruction Clause ({batchPreview.unhandledClauses.length}):
@@ -177,7 +183,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
                   type="checkbox"
                   checked={acknowledgeUnhandledClauses}
                   onChange={(e) => setAcknowledgeUnhandledClauses(e.target.checked)}
-                  className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                  className="rounded border-pcc-control focus:ring-pcc-focus dark:border-pcc-dark-control"
                 />
                 <span>Apply parsed operations only and skip unhandled clauses</span>
               </label>
@@ -186,7 +192,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
         )}
 
         {batchPreview.warnings.length > 0 && (
-          <div className="p-2 rounded bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300">
+          <div className="p-2 rounded-lg bg-pcc-danger dark:bg-pcc-dark-danger border border-pcc-danger-ink/35 dark:border-pcc-dark-danger-ink/35 text-xs text-pcc-danger-ink dark:text-pcc-dark-danger-ink">
             {batchPreview.warnings.map((w, i) => (
               <p key={i}>{w}</p>
             ))}
@@ -198,20 +204,20 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
             {batchPreview.operations.map((op) => (
               <label
                 key={op.id}
-                className="flex items-start gap-2 text-xs p-1.5 rounded hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer"
+                className="flex items-start gap-2 text-xs p-1.5 rounded-md hover:bg-pcc-mat dark:hover:bg-pcc-dark-mat cursor-pointer"
               >
                 <input
                   type="checkbox"
                   checked={op.selected}
                   onChange={() => onToggleOperationSelection(op.id)}
-                  className="mt-0.5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  className="mt-0.5 rounded border-pcc-control focus:ring-pcc-focus dark:border-pcc-dark-control"
                 />
                 <div className="flex-1 min-w-0">
-                  <span className="font-medium text-gray-900 dark:text-gray-100 block">
+                  <span className="font-medium text-pcc-ink dark:text-pcc-dark-ink block">
                     {op.summary}
                   </span>
                   {op.destructive && (
-                    <span className="text-[11px] text-red-600 dark:text-red-400">
+                    <span className="text-[11px] text-pcc-danger-ink dark:text-pcc-dark-danger-ink">
                       Destructive operation — requires confirmation
                     </span>
                   )}
@@ -221,7 +227,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
           </div>
         ) : (
           batchPreview.ambiguities.length === 0 && (
-            <p className="text-xs text-gray-500">
+            <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
               No structured operations matched. Try naming an entity, group (&ldquo;all animal guests&rdquo;), or story setting.
             </p>
           )
@@ -232,7 +238,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
             <button
               type="button"
               onClick={onDismissBatchPreview}
-              className="px-2.5 py-1.5 text-xs font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 rounded"
+              className={ATELIER_BTN_QUIET}
             >
               Cancel
             </button>
@@ -244,7 +250,7 @@ export const BatchEditSection: React.FC<BatchEditSectionProps> = ({
                 batchPreview.operations.every((o) => !o.selected) ||
                 ((batchPreview.unhandledClauses?.length ?? 0) > 0 && !acknowledgeUnhandledClauses)
               }
-              className="px-3 py-1.5 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded transition-colors"
+              className={ATELIER_BTN_PRIMARY}
             >
               Apply Approved Batch ({batchPreview.operations.filter((o) => o.selected).length})
             </button>

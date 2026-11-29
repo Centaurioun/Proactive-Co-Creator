@@ -25,6 +25,12 @@ export interface MindMapPanelProps {
   allowedEntityIds?: ReadonlySet<string>;
   onOpenFullMindMap?: () => void;
 }
+import {
+  ATELIER_BTN_SECONDARY,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 const MIND_MAP_GROUPS: Array<{
   title: string;
@@ -58,10 +64,10 @@ const MindMapPanel: React.FC<MindMapPanelProps> = ({
     <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
       <header className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h3 className="font-display text-sm font-bold text-gray-900 dark:text-gray-100">
+          <h3 className="font-display text-sm font-bold text-pcc-ink dark:text-pcc-dark-ink">
             Narrative Mind Map
           </h3>
-          <p className="text-xs text-gray-500 dark:text-gray-400">
+          <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
             Groups show topic association only; click any card to inspect or edit it in the Story Bible or Inspector.
           </p>
         </div>
@@ -70,7 +76,7 @@ const MindMapPanel: React.FC<MindMapPanelProps> = ({
             <button
               type="button"
               onClick={onOpenFullMindMap}
-              className="rounded border border-indigo-400/50 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-200"
+              className={`${ATELIER_BTN_SECONDARY} !min-h-7 !px-2 !py-0.5 !text-[11px] !border-pcc-action/45 !text-pcc-action dark:!border-pcc-dark-action/45 dark:!text-pcc-dark-action`}
             >
               Open Spatial Mind Map (V1) →
             </button>
@@ -78,7 +84,7 @@ const MindMapPanel: React.FC<MindMapPanelProps> = ({
           <div
             role="group"
             aria-label="Filter mind map status"
-            className="flex rounded bg-gray-100 p-0.5 text-[11px] dark:bg-gray-800"
+            className={ATELIER_SEGMENT_GROUP}
           >
             {(['all', 'confirmed', 'pending'] as const).map((statusOpt) => (
               <button
@@ -86,11 +92,7 @@ const MindMapPanel: React.FC<MindMapPanelProps> = ({
                 type="button"
                 aria-pressed={filter === statusOpt}
                 onClick={() => onChangeFilter(statusOpt)}
-                className={`rounded px-2 py-0.5 font-semibold capitalize ${
-                  filter === statusOpt
-                    ? 'bg-white text-blue-600 shadow-xs dark:bg-gray-900 dark:text-blue-400'
-                    : 'text-gray-600 dark:text-gray-400'
-                }`}
+                className={`${ATELIER_SEGMENT_TAB(filter === statusOpt)} capitalize !min-h-7 !px-2 !py-0.5 !text-[11px]`}
               >
                 {statusOpt}
               </button>
@@ -130,17 +132,17 @@ const MindMapPanel: React.FC<MindMapPanelProps> = ({
             <section
               key={group.title}
               aria-label={`${group.title} group`}
-              className="min-h-24 rounded border border-gray-200 p-3 dark:border-gray-700"
+              className="pcc-canon-surface min-h-24 rounded-lg p-3"
             >
-              <h4 className="mb-2 text-xs font-bold">{group.title}</h4>
+              <h4 className="mb-2 text-xs font-bold text-pcc-ink dark:text-pcc-dark-ink">{group.title}</h4>
               {bibleEntries.length === 0 && characters.length === 0 ? (
-                <p className="text-xs text-gray-500">No matching entries.</p>
+                <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">No matching entries.</p>
               ) : (
                 <ul className="space-y-2">
                   {bibleEntries.map((entry) => (
                     <li
                       key={entry.label}
-                      className="rounded bg-gray-50 p-2 text-xs dark:bg-gray-800"
+                      className="rounded border border-pcc-line bg-pcc-mat/55 p-2 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-mat/55"
                     >
                       <button
                         type="button"
@@ -152,11 +154,11 @@ const MindMapPanel: React.FC<MindMapPanelProps> = ({
                             storyField: entry.key,
                           })
                         }
-                        className="w-full text-left hover:text-blue-600 dark:hover:text-blue-400"
+                        className="w-full text-left hover:text-pcc-action dark:hover:text-pcc-dark-action"
                       >
-                        <strong>{entry.label}</strong>
-                        <p className="text-gray-700 dark:text-gray-300">{entry.value}</p>
-                        <span className="text-gray-500">
+                        <strong className="text-pcc-ink dark:text-pcc-dark-ink">{entry.label}</strong>
+                        <p className="text-pcc-secondary dark:text-pcc-dark-secondary">{entry.value}</p>
+                        <span className="text-pcc-muted dark:text-pcc-dark-muted">
                           {entry.status} · {entry.provenance}
                         </span>
                       </button>
@@ -167,25 +169,27 @@ const MindMapPanel: React.FC<MindMapPanelProps> = ({
                     return (
                       <li
                         key={entity.id ?? entity.name}
-                        className="rounded bg-gray-50 p-2 text-xs dark:bg-gray-800"
+                        className="rounded border border-pcc-line bg-pcc-mat/55 p-2 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-mat/55"
                       >
                         <button
                           type="button"
                           onClick={() => onSelectEntityForInspector(entity)}
-                          className="w-full text-left hover:text-blue-600 dark:hover:text-blue-400"
+                          className="w-full text-left hover:text-pcc-action dark:hover:text-pcc-dark-action"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1">
-                            <strong>{entity.name}</strong>
+                            <strong className="text-pcc-ink dark:text-pcc-dark-ink">{entity.name}</strong>
                             {issuesCount > 0 && (
-                              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-                                ⚠ {issuesCount} issue{issuesCount === 1 ? '' : 's'}
-                              </span>
+                              <AtelierStatusBadge
+                                tone="belief"
+                                label={`${issuesCount} issue${issuesCount === 1 ? '' : 's'}`}
+                                className="text-[10px]"
+                              />
                             )}
                           </div>
                           {entity.description && (
-                            <p className="text-gray-700 dark:text-gray-300">{entity.description}</p>
+                            <p className="text-pcc-secondary dark:text-pcc-dark-secondary">{entity.description}</p>
                           )}
-                          <span className="text-gray-500">
+                          <span className="text-pcc-muted dark:text-pcc-dark-muted">
                             {entity.status ?? 'confirmed'} · {entity.provenance ?? 'recorded'}
                           </span>
                         </button>

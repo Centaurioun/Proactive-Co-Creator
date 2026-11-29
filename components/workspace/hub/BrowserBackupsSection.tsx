@@ -17,7 +17,12 @@ import {
   detectExternalFolderBackupSupport,
   writeVerifiedExternalFolderBackup,
 } from '../../../lib/narrative/recovery/externalFolderBackup';
-import { workspaceButton } from '../../manuscript/ManuscriptEditor';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+} from '../../ui/AtelierPrimitives';
 
 interface RetentionPlannerBoxProps {
   backups: ProjectBackup[];
@@ -65,14 +70,14 @@ const RetentionPlannerBox: React.FC<RetentionPlannerBoxProps> = ({
   }, [backups, retentionEnabled, maxBackups]);
 
   return (
-    <div className="space-y-2 rounded border border-gray-200 p-3 text-xs dark:border-gray-800">
+    <div className="pcc-reference-surface space-y-2 rounded-lg p-3 text-xs">
       <div className="flex flex-wrap items-center gap-3">
-        <label className="flex items-center gap-1.5 font-semibold">
+        <label className="flex items-center gap-1.5 font-semibold text-pcc-ink dark:text-pcc-dark-ink">
           <input type="checkbox" checked={retentionEnabled} onChange={(e) => setRetentionEnabled(e.target.checked)} />
           Plan backup retention cleanup (opt-in, never auto-deletes)
         </label>
         {retentionEnabled && (
-          <label className="flex items-center gap-1.5">
+          <label className="flex items-center gap-1.5 text-pcc-secondary dark:text-pcc-dark-secondary">
             <span>Keep at most</span>
             <input
               type="number"
@@ -80,7 +85,7 @@ const RetentionPlannerBox: React.FC<RetentionPlannerBoxProps> = ({
               max={50}
               value={maxBackups}
               onChange={(e) => setMaxBackups(Math.max(1, Math.min(50, Number(e.target.value) || 1)))}
-              className="w-16 rounded border px-2 py-0.5 dark:bg-gray-900"
+              className={`${ATELIER_INPUT} w-16 py-0.5 text-xs`}
             />
             <span>backups (pinned &amp; newest verified always protected)</span>
           </label>
@@ -89,14 +94,14 @@ const RetentionPlannerBox: React.FC<RetentionPlannerBoxProps> = ({
       {retentionPlan && (
         <div className="space-y-1.5">
           {retentionPlan.warnings.map((w, idx) => (
-            <p key={idx} className="text-amber-800 dark:text-amber-300">{w}</p>
+            <p key={idx} className="text-pcc-stale-ink dark:text-pcc-dark-stale-ink">{w}</p>
           ))}
           {retentionPlan.candidates.length === 0 ? (
-            <p className="text-gray-600 dark:text-gray-400">No backups proposed for cleanup under the current policy.</p>
+            <p className="text-pcc-secondary dark:text-pcc-dark-secondary">No backups proposed for cleanup under the current policy.</p>
           ) : (
             <div className="space-y-1.5">
-              <p className="font-semibold">Proposed for deletion ({retentionPlan.candidates.length}):</p>
-              <ul className="list-disc pl-5">
+              <p className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">Proposed for deletion ({retentionPlan.candidates.length}):</p>
+              <ul className="list-disc pl-5 text-pcc-secondary dark:text-pcc-dark-secondary">
                 {retentionPlan.candidates.map((cand) => {
                   const match = backups.find((b) => b.id === cand.id);
                   return (
@@ -123,7 +128,7 @@ const RetentionPlannerBox: React.FC<RetentionPlannerBoxProps> = ({
                     return `Deleted ${removed} planned backup(s).`;
                   });
                 }}
-                className="rounded border border-red-300 bg-red-50 px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-950/40 dark:text-red-300"
+                className={ATELIER_BTN_DANGER}
               >
                 Confirm Retention Cleanup ({retentionPlan.candidates.length})
               </button>
@@ -154,28 +159,28 @@ const BackupPreviewCard: React.FC<BackupPreviewCardProps> = ({
   restore,
   onClose,
 }) => (
-  <div className="space-y-3 rounded-xl border border-[#d9bb83] bg-[#f8efdf] p-4 text-sm dark:border-amber-800 dark:bg-amber-950/30">
+  <div className="pcc-draft-surface space-y-3 rounded-xl p-4 text-sm">
     <div>
-      <h3 className="font-semibold text-[#6e4c21] dark:text-amber-200">Verified backup preview</h3>
-      <p className="mt-1 text-[#6e4c21] dark:text-amber-100">Choose whether to restore a separate copy or replace the active project. A replacement saves a verified safety checkpoint first.</p>
+      <h3 className="font-semibold text-pcc-stale-ink dark:text-pcc-dark-stale-ink">Verified backup preview</h3>
+      <p className="mt-1 text-pcc-secondary dark:text-pcc-dark-secondary">Choose whether to restore a separate copy or replace the active project. A replacement saves a verified safety checkpoint first.</p>
     </div>
-    <dl className="grid gap-3 sm:grid-cols-2">
-      <div className="rounded-lg border border-[#d9bb83] bg-white/70 p-3 dark:border-amber-900 dark:bg-gray-900/60">
-        <dt className="font-semibold">Active project · Revision {project.revision}</dt>
-        <dd className="mt-1">{project.name}</dd>
-        <dd className="mt-1 text-xs text-gray-700 dark:text-gray-300">{project.snapshot.entities.length} elements · {project.snapshot.relationships.length} relationships</dd>
+    <dl className="pcc-tabular grid gap-3 sm:grid-cols-2">
+      <div className="pcc-canon-surface rounded-lg p-3">
+        <dt className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">Active project · Revision {project.revision}</dt>
+        <dd className="mt-1 text-pcc-ink dark:text-pcc-dark-ink">{project.name}</dd>
+        <dd className="mt-1 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">{project.snapshot.entities.length} elements · {project.snapshot.relationships.length} relationships</dd>
       </div>
-      <div className="rounded-lg border border-[#d9bb83] bg-white/70 p-3 dark:border-amber-900 dark:bg-gray-900/60">
-        <dt className="font-semibold">Backup · Revision {preview.backup.revision}</dt>
-        <dd className="mt-1">{preview.project.name}</dd>
-        <dd className="mt-1 text-xs text-gray-700 dark:text-gray-300">{preview.project.snapshot.entities.length} elements · {preview.project.snapshot.relationships.length} relationships · Verified {new Date(preview.backup.createdAt).toLocaleString()}</dd>
+      <div className="pcc-canon-surface rounded-lg p-3">
+        <dt className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">Backup · Revision {preview.backup.revision}</dt>
+        <dd className="mt-1 text-pcc-ink dark:text-pcc-dark-ink">{preview.project.name}</dd>
+        <dd className="mt-1 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">{preview.project.snapshot.entities.length} elements · {preview.project.snapshot.relationships.length} relationships · Verified {new Date(preview.backup.createdAt).toLocaleString()}</dd>
       </div>
     </dl>
-    <p className="text-xs text-[#6e4c21] dark:text-amber-100">This project backup contains restorable project data. Content exports are separate files and cannot restore a project.</p>
+    <p className="text-xs text-pcc-stale-ink dark:text-pcc-dark-stale-ink">This project backup contains restorable project data. Content exports are separate files and cannot restore a project.</p>
     <div className="flex flex-wrap gap-2">
       <button
         type="button"
-        className={workspaceButton}
+        className={ATELIER_BTN_PRIMARY}
         disabled={busy}
         onClick={() =>
           void perform(async () => {
@@ -186,10 +191,10 @@ const BackupPreviewCard: React.FC<BackupPreviewCardProps> = ({
         }
       >
         Restore as a separate project
-      </button>{' '}
+      </button>
       <button
         type="button"
-        className={workspaceButton}
+        className={ATELIER_BTN_DANGER}
         disabled={busy || preview.backup.schemaVersion < project.schemaVersion}
         onClick={() => {
           if (!window.confirm('Replace the current project with this backup? A verified safety checkpoint will be saved first.')) return;
@@ -202,8 +207,8 @@ const BackupPreviewCard: React.FC<BackupPreviewCardProps> = ({
         }}
       >
         Review replacement confirmation
-      </button>{' '}
-      <button type="button" className={workspaceButton} disabled={busy} onClick={onClose}>Cancel</button>
+      </button>
+      <button type="button" className={ATELIER_BTN_SECONDARY} disabled={busy} onClick={onClose}>Cancel</button>
     </div>
   </div>
 );
@@ -277,47 +282,47 @@ export const BrowserBackupsSection: React.FC<BrowserBackupsSectionProps> = ({
   };
 
   return (
-    <section aria-labelledby="backup-destinations-heading" className="space-y-3 rounded-lg border border-gray-300 p-4 dark:border-gray-700">
-      <h2 id="backup-destinations-heading" className="font-semibold">Backup &amp; Restore Destinations</h2>
+    <section aria-labelledby="backup-destinations-heading" className="pcc-canon-surface space-y-3 rounded-xl p-4">
+      <h2 id="backup-destinations-heading" className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">Backup &amp; Restore Destinations</h2>
       <div className="grid gap-2 text-xs sm:grid-cols-3">
-        <div className="rounded border border-gray-200 p-2.5 dark:border-gray-800">
-          <div className="font-semibold">1. Internal Browser Backup</div>
-          <p className="mt-0.5 text-gray-600 dark:text-gray-400">{backups.length} verified backup(s) in this browser. Clearing site data removes them.</p>
+        <div className="pcc-reference-surface rounded-lg p-2.5">
+          <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">1. Internal Browser Backup</div>
+          <p className="pcc-tabular mt-0.5 text-pcc-secondary dark:text-pcc-dark-secondary">{backups.length} verified backup(s) in this browser. Clearing site data removes them.</p>
         </div>
-        <div className="rounded border border-gray-200 p-2.5 dark:border-gray-800">
-          <div className="font-semibold">2. Portable Download</div>
-          <p className="mt-0.5 text-gray-600 dark:text-gray-400">Available in all browsers via JSON or All-Projects ZIP above.</p>
+        <div className="pcc-reference-surface rounded-lg p-2.5">
+          <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">2. Portable Download</div>
+          <p className="mt-0.5 text-pcc-secondary dark:text-pcc-dark-secondary">Available in all browsers via JSON or All-Projects ZIP above.</p>
         </div>
-        <div className="rounded border border-gray-200 p-2.5 dark:border-gray-800">
-          <div className="font-semibold">3. External Folder Backup</div>
-          <p className="mt-0.5 text-gray-600 dark:text-gray-400">{externalFolderSupport.reason}</p>
+        <div className="pcc-reference-surface rounded-lg p-2.5">
+          <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">3. External Folder Backup</div>
+          <p className="mt-0.5 text-pcc-secondary dark:text-pcc-dark-secondary">{externalFolderSupport.reason}</p>
           <button
             type="button"
             disabled={busy || !externalFolderSupport.supported}
             onClick={() => void handleExternalFolderBackup()}
-            className={`${workspaceButton} mt-2 text-xs`}
+            className={`${ATELIER_BTN_SECONDARY} mt-2 text-xs`}
           >
             Save Verified Backup to Folder
           </button>
         </div>
       </div>
-      {externalStatus && <p role="status" className="text-xs font-medium">{externalStatus}</p>}
+      {externalStatus && <p role="status" className="text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">{externalStatus}</p>}
 
       {onToggleAutoBackup && (
-        <label className="flex items-center gap-2 pt-1 text-xs">
+        <label className="flex items-center gap-2 pt-1 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
           <input type="checkbox" checked={autoBackupEnabled} onChange={(e) => onToggleAutoBackup(e.target.checked)} />
           <span>Opt-in: create a verified browser backup automatically while the app is open after major revisions (never deletes existing backups).</span>
         </label>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 pt-2 dark:border-gray-800">
-        <label className="text-sm">
+      <div className="flex flex-wrap items-center gap-2 border-t border-pcc-line pt-2 dark:border-pcc-dark-line">
+        <label className="text-sm text-pcc-ink dark:text-pcc-dark-ink">
           Backup label{' '}
-          <input className="max-w-full rounded border bg-transparent px-2 py-1" value={label} onChange={(event) => setLabel(event.target.value)} />
+          <input className={`${ATELIER_INPUT} ml-1 inline-block w-auto py-1`} value={label} onChange={(event) => setLabel(event.target.value)} />
         </label>
         <button
           type="button"
-          className={workspaceButton}
+          className={ATELIER_BTN_PRIMARY}
           disabled={busy || project.persistedRevision !== project.revision}
           onClick={() =>
             void perform(async () => {
@@ -330,8 +335,8 @@ export const BrowserBackupsSection: React.FC<BrowserBackupsSectionProps> = ({
           Create Backup
         </button>
       </div>
-      {project.persistedRevision !== project.revision && <p className="text-sm">Save the current project revision to enable a browser backup.</p>}
-      {message && <p role="status" className="break-words text-sm">{message}</p>}
+      {project.persistedRevision !== project.revision && <p className="text-sm text-pcc-stale-ink dark:text-pcc-dark-stale-ink">Save the current project revision to enable a browser backup.</p>}
+      {message && <p role="status" className="break-words text-sm text-pcc-canon-ink dark:text-pcc-dark-canon-ink">{message}</p>}
 
       <RetentionPlannerBox
         backups={backups}
@@ -343,17 +348,17 @@ export const BrowserBackupsSection: React.FC<BrowserBackupsSectionProps> = ({
         perform={perform}
       />
 
-      {backups.length === 0 && <p className="text-sm">No verified browser backups for this project.</p>}
+      {backups.length === 0 && <p className="text-sm text-pcc-secondary dark:text-pcc-dark-secondary">No verified browser backups for this project.</p>}
       <ul className="space-y-3">
         {backups.map((backup) => (
-          <li key={backup.id} className="space-y-2 border-t border-gray-300 pt-3 dark:border-gray-700">
-            <p className="break-words font-medium">{backup.label}{backup.pinned ? ' · Pinned' : ''}</p>
-            <p className="text-sm">{new Date(backup.createdAt).toLocaleString()} · Revision {backup.revision} · Schema {backup.schemaVersion} · {backup.bytes} bytes · Complete project</p>
-            <details className="break-all text-xs"><summary>SHA-256</summary>{backup.sha256}</details>
+          <li key={backup.id} className="space-y-2 border-t border-pcc-line pt-3 dark:border-pcc-dark-line">
+            <p className="break-words font-medium text-pcc-ink dark:text-pcc-dark-ink">{backup.label}{backup.pinned ? ' · Pinned' : ''}</p>
+            <p className="pcc-tabular text-sm text-pcc-secondary dark:text-pcc-dark-secondary">{new Date(backup.createdAt).toLocaleString()} · Revision {backup.revision} · Schema {backup.schemaVersion} · {backup.bytes} bytes · Complete project</p>
+            <details className="break-all text-xs text-pcc-muted dark:text-pcc-dark-muted"><summary>SHA-256</summary>{backup.sha256}</details>
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                className={workspaceButton}
+                className={ATELIER_BTN_SECONDARY}
                 disabled={busy}
                 onClick={() =>
                   void perform(async () => {
@@ -367,7 +372,7 @@ export const BrowserBackupsSection: React.FC<BrowserBackupsSectionProps> = ({
               </button>
               <button
                 type="button"
-                className={workspaceButton}
+                className={ATELIER_BTN_SECONDARY}
                 disabled={busy}
                 onClick={() =>
                   void perform(async () => {
@@ -381,7 +386,7 @@ export const BrowserBackupsSection: React.FC<BrowserBackupsSectionProps> = ({
               </button>
               <button
                 type="button"
-                className={workspaceButton}
+                className={ATELIER_BTN_SECONDARY}
                 disabled={busy}
                 onClick={() =>
                   void perform(async () => {
@@ -394,7 +399,7 @@ export const BrowserBackupsSection: React.FC<BrowserBackupsSectionProps> = ({
               </button>
               <button
                 type="button"
-                className={workspaceButton}
+                className={ATELIER_BTN_DANGER}
                 disabled={busy || backup.pinned || backups.length <= 1}
                 onClick={() => {
                   if (window.confirm(`Delete browser backup “${backup.label}”?`)) {

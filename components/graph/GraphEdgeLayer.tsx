@@ -132,14 +132,12 @@ const GraphEdgeLayer: React.FC<GraphEdgeLayerProps> = ({
           >
             <path
               d={path}
-              className={
-                isSelectedRel
-                  ? 'stroke-amber-500 dark:stroke-amber-400'
-                  : isPending
-                    ? 'stroke-amber-500/80 dark:stroke-amber-400/80'
-                    : isModified
-                      ? 'stroke-blue-500 dark:stroke-blue-400'
-                      : 'stroke-slate-400 dark:stroke-slate-500'
+              stroke={
+                isSelectedRel || isPending
+                  ? 'var(--accent-belief)'
+                  : isModified
+                    ? 'var(--accent-primary)'
+                    : 'var(--border-control)'
               }
               strokeWidth={isSelectedRel || isModified ? 2.5 : 2}
               strokeDasharray={isPending ? '5 3' : 'none'}
@@ -155,14 +153,13 @@ const GraphEdgeLayer: React.FC<GraphEdgeLayerProps> = ({
               strokeWidth="6px"
               strokeLinejoin="round"
               paintOrder="stroke"
-              className={
-                isSelectedRel
-                  ? 'fill-amber-700 dark:fill-amber-300 stroke-white dark:stroke-gray-950'
-                  : isPending
-                    ? 'fill-amber-700 dark:fill-amber-300 stroke-white dark:stroke-gray-950'
-                    : isModified
-                      ? 'fill-blue-700 dark:fill-blue-300 stroke-white dark:stroke-gray-950'
-                      : 'fill-slate-700 dark:fill-slate-200 stroke-white dark:stroke-gray-950'
+              stroke="var(--bg-canvas)"
+              fill={
+                isSelectedRel || isPending
+                  ? 'var(--accent-belief)'
+                  : isModified
+                    ? 'var(--accent-primary)'
+                    : 'var(--text-secondary)'
               }
             >
               {truncateLabel(rel.label, 20)}

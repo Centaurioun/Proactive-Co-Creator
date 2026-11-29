@@ -23,6 +23,16 @@ import {
   VectorNamespaceSummary,
 } from '../../lib/narrative/memory/vectorRepository';
 
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SELECT,
+  AtelierAsyncBanner,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
+
 interface EmbeddingsSearchSettingsTabProps {
   project?: CreativeProject | null;
 }
@@ -347,55 +357,45 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
       role="tabpanel"
       aria-labelledby="ai-settings-tab-embeddings"
       data-testid="embeddings-search-settings-panel"
-      className="space-y-4 rounded-xl border border-slate-800 bg-slate-950/60 p-4 text-xs text-slate-300"
+      className="pcc-canon-surface space-y-4 rounded-xl p-4 text-xs text-pcc-secondary dark:text-pcc-dark-secondary"
     >
       {/* Header & Default-Off Guarantee */}
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-3">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-pcc-line pb-3 dark:border-pcc-dark-line">
         <div>
-          <h4 className="text-sm font-semibold text-white">
+          <h4 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             Embeddings &amp; Hybrid Search Architecture (E1)
           </h4>
-          <p className="mt-1 text-slate-400">
-            Independent from text generation. Structured and lexical BM25 indexing always runs 100% locally in your browser. Optional semantic vector providers are disabled (<strong className="text-slate-200">Off</strong>) by default.
+          <p className="mt-1 text-pcc-secondary dark:text-pcc-dark-secondary">
+            Independent from text generation. Structured and lexical BM25 indexing always runs 100% locally in your browser. Optional semantic vector providers are disabled (<strong className="text-pcc-ink dark:text-pcc-dark-ink">Off</strong>) by default.
           </p>
         </div>
-        <span
-          data-testid="embedding-routing-mode-badge"
-          className={`rounded-md border px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide ${
-            routingMode === 'off'
-              ? 'border-slate-700 bg-slate-900 text-slate-300'
-              : 'border-indigo-500/40 bg-indigo-950/60 text-indigo-300'
-          }`}
-        >
-          Mode: {routingMode === 'off' ? 'Off (Local Only)' : routingMode === 'priority' ? 'Priority Order' : 'Use All Available'}
+        <span data-testid="embedding-routing-mode-badge">
+          <AtelierStatusBadge
+            tone={routingMode === 'off' ? 'neutral' : 'action'}
+            label={`Mode: ${routingMode === 'off' ? 'Off (Local Only)' : routingMode === 'priority' ? 'Priority Order' : 'Use All Available'}`}
+          />
         </span>
       </div>
 
       {statusMessage && (
-        <div
-          data-testid="embeddings-status-banner"
-          className="rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-3 py-2 text-emerald-200"
-        >
-          {statusMessage}
+        <div data-testid="embeddings-status-banner">
+          <AtelierAsyncBanner tone="canon" phaseLabel={statusMessage} />
         </div>
       )}
       {errorMessage && (
-        <div
-          data-testid="embeddings-error-banner"
-          className="rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-rose-200"
-        >
-          {errorMessage}
+        <div data-testid="embeddings-error-banner">
+          <AtelierAsyncBanner tone="danger" role="alert" phaseLabel={errorMessage} />
         </div>
       )}
 
       {/* 1. Local Narrative Memory Index Lifecycle Controls */}
-      <section className="rounded-lg border border-slate-800 bg-slate-900/60 p-3.5">
+      <section className="rounded-lg border border-pcc-line bg-pcc-canvas/70 p-3.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/70">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h5 className="font-semibold text-slate-100">
+            <h5 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
               1. Local Narrative Memory Index (Structured &amp; Lexical BM25)
             </h5>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
               Indexes working manuscript sections, immutable imported sources, entities, aliases, relationships, and epistemic facts with Turkish &amp; UTF-16 boundary support.
             </p>
           </div>
@@ -405,7 +405,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
               data-testid="build-local-index-btn"
               onClick={() => void handleBuildOrUpdateLocalIndex(false)}
               disabled={!project}
-              className="rounded-md bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+              className={ATELIER_BTN_PRIMARY}
             >
               Build / Update Local Index
             </button>
@@ -414,7 +414,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
               data-testid="rebuild-local-index-btn"
               onClick={() => void handleBuildOrUpdateLocalIndex(true)}
               disabled={!project}
-              className="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+              className={ATELIER_BTN_SECONDARY}
             >
               Full Rebuild
             </button>
@@ -424,47 +424,47 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
         {localIndex ? (
           <div
             data-testid="local-index-coverage-summary"
-            className="mt-3 grid grid-cols-2 gap-2 rounded-md border border-slate-800 bg-slate-950/70 p-2.5 sm:grid-cols-4"
+            className="mt-3 grid grid-cols-2 gap-2 rounded-md border border-pcc-line bg-pcc-surface p-2.5 sm:grid-cols-4 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
           >
             <div>
-              <div className="text-[10px] uppercase text-slate-500">Revision / Status</div>
-              <div className="font-mono text-xs font-semibold text-emerald-300">
+              <div className="text-[10px] uppercase text-pcc-muted dark:text-pcc-dark-muted">Revision / Status</div>
+              <div className="font-mono text-xs font-semibold text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink pcc-tabular">
                 r{localIndex.projectRevision} · {localIndex.status.toUpperCase()}
               </div>
             </div>
             <div>
-              <div className="text-[10px] uppercase text-slate-500">Chunks (Reused)</div>
-              <div className="font-mono text-xs text-slate-200">
+              <div className="text-[10px] uppercase text-pcc-muted dark:text-pcc-dark-muted">Chunks (Reused)</div>
+              <div className="font-mono text-xs text-pcc-ink dark:text-pcc-dark-ink pcc-tabular">
                 {localIndex.coverage.totalChunks} ({localIndex.coverage.reusedChunksFromPreviousRevision} reused)
               </div>
             </div>
             <div>
-              <div className="text-[10px] uppercase text-slate-500">Entities / Rels</div>
-              <div className="font-mono text-xs text-slate-200">
+              <div className="text-[10px] uppercase text-pcc-muted dark:text-pcc-dark-muted">Entities / Rels</div>
+              <div className="font-mono text-xs text-pcc-ink dark:text-pcc-dark-ink pcc-tabular">
                 {localIndex.coverage.activeEntities} active / {localIndex.coverage.totalRelationships} rels
               </div>
             </div>
             <div>
-              <div className="text-[10px] uppercase text-slate-500">Lexical Terms</div>
-              <div className="font-mono text-xs text-slate-200">
+              <div className="text-[10px] uppercase text-pcc-muted dark:text-pcc-dark-muted">Lexical Terms</div>
+              <div className="font-mono text-xs text-pcc-ink dark:text-pcc-dark-ink pcc-tabular">
                 {localIndex.coverage.uniqueTerms} unique terms
               </div>
             </div>
           </div>
         ) : (
-          <p className="mt-2 text-[11px] text-slate-400">
-            No local index snapshot built yet for the active project. Click <strong className="text-slate-200">Build / Update Local Index</strong> or run a search to build it automatically.
+          <p className="mt-2 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+            No local index snapshot built yet for the active project. Click <strong className="text-pcc-ink dark:text-pcc-dark-ink">Build / Update Local Index</strong> or run a search to build it automatically.
           </p>
         )}
       </section>
 
       {/* 2. Semantic Routing Mode & Per-Project External Consent */}
-      <section className="rounded-lg border border-slate-800 bg-slate-900/60 p-3.5 space-y-3">
+      <section className="space-y-3 rounded-lg border border-pcc-line bg-pcc-canvas/70 p-3.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/70">
         <div>
-          <h5 className="font-semibold text-slate-100">
+          <h5 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             2. Semantic Embedding Routing Mode
           </h5>
-          <p className="text-[11px] text-slate-400">
+          <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
             Choose how optional vector embeddings are routed when you explicitly trigger semantic indexing or semantic query fusion.
           </p>
         </div>
@@ -498,32 +498,32 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
               onClick={() => handleModeChange(opt.mode)}
               className={`rounded-lg border p-2.5 text-left transition ${
                 routingMode === opt.mode
-                  ? 'border-indigo-500 bg-indigo-950/50 text-white'
-                  : 'border-slate-800 bg-slate-950/60 text-slate-300 hover:border-slate-700'
+                  ? 'border-pcc-action bg-pcc-action/10 text-pcc-ink dark:border-pcc-dark-action dark:bg-pcc-dark-action/15 dark:text-pcc-dark-ink'
+                  : 'border-pcc-line bg-pcc-surface text-pcc-secondary hover:border-pcc-control dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary dark:hover:border-pcc-dark-control'
               }`}
             >
-              <div className="font-semibold">{opt.title}</div>
-              <div className="mt-1 text-[11px] text-slate-400">{opt.desc}</div>
+              <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">{opt.title}</div>
+              <div className="mt-1 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">{opt.desc}</div>
             </button>
           ))}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/20 bg-amber-950/20 px-3 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-stale-ink/30 bg-pcc-stale px-3 py-2.5 dark:border-pcc-dark-stale-ink/30 dark:bg-pcc-dark-stale">
           <div className="max-w-xl">
-            <div className="font-medium text-amber-200">
+            <div className="font-semibold text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
               Per-Project External Cloud Embedding Consent
             </div>
-            <div className="text-[11px] text-amber-300/80">
+            <div className="text-[11px] text-pcc-ink/85 dark:text-pcc-dark-ink/85">
               Required before Cloudflare Workers AI or Gemini Embedding 2 can receive text chunks from this project. Local LM Studio loopback does not send data outside your machine.
             </div>
           </div>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-amber-100">
+          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             <input
               type="checkbox"
               data-testid="external-embedding-consent-checkbox"
               checked={hasProjectConsent}
               onChange={(e) => handleToggleProjectConsent(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-600"
+              className="h-4 w-4 rounded border-pcc-control dark:border-pcc-dark-control"
             />
             Allow external embeddings for this project
           </label>
@@ -533,10 +533,10 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
       {/* 3. Priority-Ordered Provider Cards (Cloudflare -> LM Studio -> Gemini) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h5 className="font-semibold text-slate-100">
+          <h5 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             3. Embedding Providers (Ordered by Priority)
           </h5>
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted pcc-tabular">
             Session Budget: {hubStatus?.consumedRequestsInSession ?? 0} / {hubStatus?.requestBudgetPerSession ?? 120} requests
           </span>
         </div>
@@ -550,30 +550,27 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
               <div
                 key={providerId}
                 data-testid={`embedding-provider-card-${providerId}`}
-                className="rounded-lg border border-slate-800 bg-slate-900/50 p-3.5 space-y-3"
+                className="space-y-3 rounded-lg border border-pcc-line bg-pcc-canvas/70 p-3.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/70"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="inline-flex h-5 w-5 items-center justify-center rounded bg-slate-800 font-mono text-[11px] font-bold text-slate-300">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex h-5 w-5 items-center justify-center rounded border border-pcc-line bg-pcc-mat font-mono text-[11px] font-bold text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-mat dark:text-pcc-dark-ink pcc-tabular">
                       #{index + 1}
                     </span>
-                    <span className="font-semibold text-white">{p.label}</span>
-                    <span
-                      className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                    <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">{p.label}</span>
+                    <AtelierStatusBadge
+                      tone={
                         p.connectionState === 'ready'
-                          ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-500/30'
+                          ? 'canon'
                           : p.connectionState === 'unavailable'
-                            ? 'bg-amber-950/70 text-amber-300 border border-amber-500/30'
+                            ? 'belief'
                             : p.connectionState === 'unconfigured'
-                              ? 'bg-slate-800 text-slate-400'
-                              : 'bg-rose-950/70 text-rose-300 border border-rose-500/30'
-                      }`}
-                    >
-                      Connection: {p.connectionState}
-                    </span>
-                    <span className="rounded bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">
-                      Eligibility: {p.eligibilityState}
-                    </span>
+                              ? 'neutral'
+                              : 'danger'
+                      }
+                      label={`Connection: ${p.connectionState}`}
+                    />
+                    <AtelierStatusBadge tone="neutral" label={`Eligibility: ${p.eligibilityState}`} />
                   </div>
 
                   <div className="flex items-center gap-1.5">
@@ -582,7 +579,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                       aria-label={`Move ${p.label} up`}
                       disabled={index === 0}
                       onClick={() => handleMovePriority(providerId, -1)}
-                      className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] hover:bg-slate-700 disabled:opacity-40"
+                      className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2 py-0.5 text-[11px]`}
                     >
                       ↑ Up
                     </button>
@@ -591,24 +588,24 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                       aria-label={`Move ${p.label} down`}
                       disabled={index === priorityOrder.length - 1}
                       onClick={() => handleMovePriority(providerId, 1)}
-                      className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] hover:bg-slate-700 disabled:opacity-40"
+                      className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2 py-0.5 text-[11px]`}
                     >
                       ↓ Down
                     </button>
-                    <label className="ml-2 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-slate-200">
+                    <label className="ml-2 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
                       <input
                         type="checkbox"
                         data-testid={`toggle-provider-${providerId}`}
                         checked={p.enabled}
                         onChange={(e) => handleToggleProviderEnabled(providerId, e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-indigo-600"
+                        className="h-3.5 w-3.5 rounded border-pcc-control dark:border-pcc-dark-control"
                       />
                       Enabled
                     </label>
                   </div>
                 </div>
 
-                <p className="text-[11px] text-slate-400">{p.costDisclosure}</p>
+                <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">{p.costDisclosure}</p>
 
                 {/* Provider-Specific Configuration Controls */}
                 {providerId === 'cloudflare-workers-ai' && (
@@ -619,7 +616,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                       value={cfAccountId}
                       onChange={(e) => setCfAccountId(e.target.value)}
                       data-testid="cf-account-id-input"
-                      className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                      className={`${ATELIER_INPUT} py-1.5 text-xs`}
                     />
                     <input
                       type="password"
@@ -627,7 +624,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                       value={cfApiToken}
                       onChange={(e) => setCfApiToken(e.target.value)}
                       data-testid="cf-api-token-input"
-                      className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                      className={`${ATELIER_INPUT} py-1.5 text-xs`}
                     />
                     <select
                       aria-label="Cloudflare embedding model"
@@ -639,7 +636,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                           },
                         })
                       }
-                      className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                      className={`${ATELIER_SELECT} py-1.5 text-xs`}
                     >
                       {CLOUDFLARE_EMBEDDING_MODELS.map((m) => (
                         <option key={m} value={m}>
@@ -658,7 +655,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                       value={lmEndpointUrl}
                       onChange={(e) => setLmEndpointUrl(e.target.value)}
                       data-testid="lm-studio-endpoint-input"
-                      className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                      className={`${ATELIER_INPUT} py-1.5 text-xs`}
                     />
                     <input
                       type="text"
@@ -666,7 +663,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                       value={lmModelId}
                       onChange={(e) => setLmModelId(e.target.value)}
                       data-testid="lm-studio-model-input"
-                      className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                      className={`${ATELIER_INPUT} py-1.5 text-xs`}
                     />
                   </div>
                 )}
@@ -679,14 +676,14 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                       value={geminiApiKey}
                       onChange={(e) => setGeminiApiKey(e.target.value)}
                       data-testid="gemini-embedding-key-input"
-                      className="flex-1 rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-200"
+                      className={`${ATELIER_INPUT} flex-1 py-1.5 text-xs`}
                     />
-                    <label className="inline-flex items-center gap-1.5 text-xs text-slate-300">
+                    <label className="inline-flex items-center gap-1.5 text-xs text-pcc-ink dark:text-pcc-dark-ink">
                       <input
                         type="checkbox"
                         checked={geminiUseManaged}
                         onChange={(e) => setGeminiUseManaged(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900"
+                        className="h-3.5 w-3.5 rounded border-pcc-control dark:border-pcc-dark-control"
                       />
                       Use server environment key if available
                     </label>
@@ -694,11 +691,11 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="text-[11px] text-slate-400">
-                    Model: <span className="font-mono text-slate-200">{p.selectedModelId}</span>
+                  <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                    Model: <span className="font-mono text-pcc-ink dark:text-pcc-dark-ink">{p.selectedModelId}</span>
                     {p.lastObservedDimensions ? ` · ${p.lastObservedDimensions} dims` : ''}
                     {p.lastError ? (
-                      <span className="ml-2 text-rose-300">· Last error: {p.lastError}</span>
+                      <span className="ml-2 text-pcc-danger-ink dark:text-pcc-dark-danger-ink">· Last error: {p.lastError}</span>
                     ) : null}
                   </div>
                   <div className="flex items-center gap-2">
@@ -708,7 +705,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                           type="button"
                           onClick={() => void handleSaveCloudflare()}
                           data-testid="save-cloudflare-btn"
-                          className="rounded bg-slate-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-700"
+                          className={ATELIER_BTN_SECONDARY}
                         >
                           Save Credentials
                         </button>
@@ -716,7 +713,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                           <button
                             type="button"
                             onClick={() => void handleClearCloudflare()}
-                            className="rounded border border-rose-500/40 px-2 py-1 text-xs text-rose-300 hover:bg-rose-950/40"
+                            className={ATELIER_BTN_DANGER}
                           >
                             Clear
                           </button>
@@ -728,7 +725,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                         type="button"
                         onClick={() => void handleSaveLmStudio()}
                         data-testid="save-lm-studio-btn"
-                        className="rounded bg-slate-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-700"
+                        className={ATELIER_BTN_SECONDARY}
                       >
                         Save Loopback Config
                       </button>
@@ -738,7 +735,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                         type="button"
                         onClick={() => void handleSaveGemini()}
                         data-testid="save-gemini-embedding-btn"
-                        className="rounded bg-slate-800 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-700"
+                        className={ATELIER_BTN_SECONDARY}
                       >
                         Save Config
                       </button>
@@ -748,7 +745,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                       data-testid={`test-provider-${providerId}`}
                       disabled={testingProvider === providerId}
                       onClick={() => void handleTestProvider(providerId)}
-                      className="rounded border border-indigo-500/40 bg-indigo-950/40 px-2.5 py-1 text-xs font-medium text-indigo-200 hover:bg-indigo-900/50 disabled:opacity-50"
+                      className={ATELIER_BTN_PRIMARY}
                     >
                       {testingProvider === providerId ? 'Testing…' : 'Test Connection'}
                     </button>
@@ -760,13 +757,13 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
       </section>
 
       {/* 4. Semantic Vector Namespaces & Explicit Indexing Trigger */}
-      <section className="rounded-lg border border-slate-800 bg-slate-900/60 p-3.5 space-y-2.5">
+      <section className="space-y-2.5 rounded-lg border border-pcc-line bg-pcc-canvas/70 p-3.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/70">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h5 className="font-semibold text-slate-100">
+            <h5 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
               4. Namespace-Isolated Semantic Vector Store
             </h5>
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
               Vectors are keyed by provider, model, revision, dimensions, normalization, task instruction, and chunker version. Incompatible namespaces are never compared directly.
             </p>
           </div>
@@ -776,7 +773,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                 type="button"
                 data-testid="cancel-semantic-index-btn"
                 onClick={handleCancelSemanticIndexing}
-                className="rounded-md bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
+                className={ATELIER_BTN_DANGER}
               >
                 Cancel Indexing
               </button>
@@ -786,7 +783,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                 data-testid="build-semantic-vectors-btn"
                 disabled={!project || routingMode === 'off'}
                 onClick={() => void handleBuildSemanticVectors()}
-                className="rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500 disabled:opacity-40"
+                className={ATELIER_BTN_PRIMARY}
               >
                 Build Semantic Vectors (Explicit)
               </button>
@@ -796,7 +793,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
                 type="button"
                 data-testid="delete-all-vectors-btn"
                 onClick={() => void handleDeleteVectors()}
-                className="rounded-md border border-rose-500/40 px-2.5 py-1.5 text-xs text-rose-300 hover:bg-rose-950/40"
+                className={ATELIER_BTN_DANGER}
               >
                 Delete All Vectors
               </button>
@@ -807,9 +804,9 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
         {indexingJob && (
           <div
             data-testid="semantic-indexing-progress"
-            className="rounded border border-slate-800 bg-slate-950/80 px-3 py-2 text-[11px]"
+            className="pcc-reference-surface rounded-lg px-3 py-2 text-[11px] pcc-tabular"
           >
-            <span className="font-semibold uppercase text-indigo-300">{indexingJob.status}</span>:{' '}
+            <span className="font-semibold uppercase text-pcc-action dark:text-pcc-dark-action">{indexingJob.status}</span>:{' '}
             {indexingJob.completedChunks}/{indexingJob.totalChunks} chunks ({indexingJob.reusedChunks} reused,{' '}
             {indexingJob.consumedRequests} requests){indexingJob.message ? ` — ${indexingJob.message}` : ''}
           </div>
@@ -820,20 +817,20 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
             {vectorNamespaces.map((ns) => (
               <div
                 key={ns.namespace.namespaceKey}
-                className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-800 bg-slate-950/60 px-2.5 py-1.5"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-line bg-pcc-surface px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
               >
                 <div>
-                  <div className="font-mono text-[11px] text-slate-200">
+                  <div className="font-mono text-[11px] text-pcc-ink dark:text-pcc-dark-ink">
                     {ns.namespace.providerId} · {ns.namespace.modelId} ({ns.namespace.dimensions} dims)
                   </div>
-                  <div className="text-[10px] text-slate-500">
+                  <div className="text-[10px] text-pcc-muted dark:text-pcc-dark-muted pcc-tabular">
                     {ns.vectorCount} vectors · Namespace: {ns.namespace.namespaceKey}
                   </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleDeleteVectors(ns.namespace.namespaceKey)}
-                  className="rounded border border-slate-700 px-2 py-0.5 text-[10px] text-rose-300 hover:bg-rose-950/40"
+                  className={`${ATELIER_BTN_DANGER} min-h-7 px-2 py-0.5 text-[10px]`}
                 >
                   Delete Namespace
                 </button>
@@ -841,7 +838,7 @@ export const EmbeddingsSearchSettingsTab: React.FC<EmbeddingsSearchSettingsTabPr
             ))}
           </div>
         ) : (
-          <p className="text-[11px] text-slate-500">
+          <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
             No semantic vectors stored for this project. Local lexical and structured search remain fully active.
           </p>
         )}

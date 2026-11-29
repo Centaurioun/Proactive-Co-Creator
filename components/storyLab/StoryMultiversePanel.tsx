@@ -1,6 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   ArrowRightLeft,
   FolderGit2,
   GitCompare,
@@ -25,6 +24,17 @@ import {
 import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
 import { guardActionUnderReaderScope, type ReaderPerspectiveState } from '../../lib/narrative/readerScope';
 import { isAbortError, requestAlternativeProjectsComparison } from '../../services/apiClient';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+  ATELIER_SELECT,
+  AtelierAsyncBanner,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 interface StoryMultiversePanelProps {
   projects: CreativeProject[];
@@ -113,26 +123,18 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
 
   if (!readerGuard.allowed) {
     return (
-      <div
-        className="rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-950"
-        data-testid="multiverse-reader-mode-gate"
-      >
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold">
-              Reader Mode Active — Story Multiverse &amp; Selective Transfer Require Author Mode
-            </h3>
-            <p className="text-xs leading-relaxed text-amber-900">{readerGuard.reason}</p>
-            <button
-              type="button"
-              onClick={onExitReaderMode}
-              className="rounded-lg bg-amber-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-amber-800"
-            >
+      <div data-testid="multiverse-reader-mode-gate">
+        <AtelierAsyncBanner
+          tone="belief"
+          phaseLabel="Reader Mode Active — Story Multiverse & Selective Transfer Require Author Mode"
+          detail={readerGuard.reason}
+          actions={
+            <button type="button" onClick={onExitReaderMode} className={ATELIER_BTN_PRIMARY}>
               Exit Reader Mode
             </button>
-          </div>
-        </div>
+          }
+          className="p-5"
+        />
       </div>
     );
   }
@@ -255,10 +257,10 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
   };
 
   return (
-    <div className="space-y-4" data-testid="story-multiverse-panel">
+    <div className="space-y-4 text-pcc-ink dark:text-pcc-dark-ink" data-testid="story-multiverse-panel">
       {/* Sub-navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
-        <div className="flex flex-wrap gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-pcc-line pb-3 dark:border-pcc-dark-line">
+        <div className={ATELIER_SEGMENT_GROUP}>
           {(
             [
               { id: 'lineage', label: 'Story Multiverse Lineage', icon: FolderGit2 },
@@ -274,18 +276,14 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                 type="button"
                 onClick={() => setTab(item.id)}
                 aria-pressed={active}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
-                  active
-                    ? 'border-stone-900 bg-stone-900 text-white'
-                    : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
-                }`}
+                className={ATELIER_SEGMENT_TAB(active)}
               >
                 <Icon className="h-3.5 w-3.5" /> {item.label}
               </button>
             );
           })}
         </div>
-        <span className="text-[11px] text-stone-500">
+        <span className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
           {projects.length} independent project(s) · Zero silent auto-switching
         </span>
       </div>
@@ -293,8 +291,8 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
       {/* TAB 1: Story Multiverse Lineage */}
       {tab === 'lineage' && (
         <div className="space-y-4">
-          <div className="rounded-xl border border-stone-200 bg-white p-4">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-600">
+          <div className="pcc-canon-surface rounded-xl p-4">
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-pcc-secondary dark:text-pcc-dark-secondary">
               Branch an Independent Alternative Project
             </h3>
             <div className="mt-2 grid gap-2 md:grid-cols-12">
@@ -302,7 +300,7 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                 value={branchSourceId}
                 onChange={(e) => setBranchSourceId(e.target.value)}
                 aria-label="Source project to branch"
-                className="rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs md:col-span-4"
+                className={`${ATELIER_SELECT} text-xs md:col-span-4`}
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -316,34 +314,33 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                 onChange={(e) => setBranchName(e.target.value)}
                 placeholder="New independent project name..."
                 aria-label="New independent branch name"
-                className="rounded-lg border border-stone-200 px-3 py-1.5 text-xs md:col-span-5"
+                className={`${ATELIER_INPUT} py-1.5 text-xs md:col-span-5`}
               />
               <button
                 type="button"
                 onClick={handleBranchProject}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-teal-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-900 md:col-span-3"
+                className={`${ATELIER_BTN_PRIMARY} md:col-span-3`}
               >
                 <GitFork className="h-3.5 w-3.5" /> Create Alternative
               </button>
             </div>
             {branchFeedback && (
-              <div
-                className={`mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
-                  branchFeedback.ok
-                    ? 'border-teal-200 bg-teal-50 text-teal-900'
-                    : 'border-rose-200 bg-rose-50 text-rose-900'
-                }`}
-              >
-                <span>{branchFeedback.message}</span>
-                {branchFeedback.ok && branchFeedback.createdId && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenProject(branchFeedback.createdId!)}
-                    className="rounded border border-teal-700 bg-white px-2.5 py-1 text-[11px] font-medium text-teal-900 hover:bg-teal-100"
-                  >
-                    Open Alternative
-                  </button>
-                )}
+              <div className="mt-3">
+                <AtelierAsyncBanner
+                  tone={branchFeedback.ok ? 'canon' : 'danger'}
+                  phaseLabel={branchFeedback.message}
+                  actions={
+                    branchFeedback.ok && branchFeedback.createdId ? (
+                      <button
+                        type="button"
+                        onClick={() => onOpenProject(branchFeedback.createdId!)}
+                        className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
+                      >
+                        Open Alternative
+                      </button>
+                    ) : undefined
+                  }
+                />
               </div>
             )}
           </div>
@@ -356,43 +353,42 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                   key={node.project.id}
                   className={`rounded-xl border p-4 ${
                     isCurrent
-                      ? 'border-amber-600 bg-amber-50/40'
-                      : 'border-stone-200 bg-white'
+                      ? 'border-pcc-action bg-pcc-action/8 dark:border-pcc-dark-action dark:bg-pcc-dark-action/12'
+                      : 'border-pcc-line bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-surface'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <h4 className="text-sm font-semibold text-stone-900">
+                        <h4 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                           {node.project.name}
                         </h4>
-                        <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-600">
-                          r{node.project.revision}
-                        </span>
+                        <AtelierStatusBadge
+                          tone="neutral"
+                          hideGlyph
+                          label={`r${node.project.revision}`}
+                          className="font-mono text-[10px]"
+                        />
                         {isCurrent && (
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
-                            Active Project
-                          </span>
+                          <AtelierStatusBadge tone="action" label="Active Project" />
                         )}
                         {node.isAlternative && (
-                          <span className="rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-semibold text-teal-900">
-                            Alternative Branch
-                          </span>
+                          <AtelierStatusBadge tone="inference" label="Alternative Branch" />
                         )}
                       </div>
                       {node.parentProjectName && (
-                        <p className="mt-1 text-[11px] text-stone-600">
+                        <p className="mt-1 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                           Branched from <strong>{node.parentProjectName}</strong> (r
                           {node.parentBaseRevision})
                           {node.parentDeleted && (
-                            <span className="ml-1.5 font-medium text-amber-800">
+                            <span className="ml-1.5 font-medium text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                               — Original parent deleted; independent branch intact
                             </span>
                           )}
                         </p>
                       )}
                       {node.appliedPatchSummary && (
-                        <p className="mt-1 text-[11px] text-stone-500">
+                        <p className="mt-1 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                           {node.appliedPatchSummary}
                         </p>
                       )}
@@ -401,13 +397,13 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                       <button
                         type="button"
                         onClick={() => onOpenProject(node.project.id)}
-                        className="shrink-0 rounded-md border border-stone-300 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-800 hover:bg-stone-50"
+                        className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
                       >
                         Open
                       </button>
                     )}
                   </div>
-                  <div className="mt-2.5 flex flex-wrap gap-3 text-[11px] text-stone-500">
+                  <div className="mt-2.5 flex flex-wrap gap-3 text-[11px] text-pcc-muted dark:text-pcc-dark-muted tabular-nums">
                     <span>{manuscriptSections(node.project).length} scene(s)</span>
                     <span>{node.childProjectIds.length} child branch(es)</span>
                     <span>{node.sandboxCount} active Story Lab sandbox(es)</span>
@@ -422,16 +418,18 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
       {/* TAB 2: Alternative Comparison */}
       {tab === 'compare' && (
         <div className="space-y-4">
-          <div className="grid gap-3 rounded-xl border border-stone-200 bg-white p-4 md:grid-cols-12">
+          <div className="pcc-reference-surface grid gap-3 rounded-xl p-4 md:grid-cols-12">
             <label className="space-y-1 text-xs md:col-span-5">
-              <span className="font-medium text-stone-700">Base / Left Project</span>
+              <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+                Base / Left Project
+              </span>
               <select
                 value={leftId}
                 onChange={(e) => {
                   setLeftId(e.target.value);
                   setAiCompareResult(null);
                 }}
-                className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs"
+                className={`${ATELIER_SELECT} w-full text-xs`}
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -441,14 +439,16 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
               </select>
             </label>
             <label className="space-y-1 text-xs md:col-span-5">
-              <span className="font-medium text-stone-700">Alternative / Right Project</span>
+              <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+                Alternative / Right Project
+              </span>
               <select
                 value={rightId}
                 onChange={(e) => {
                   setRightId(e.target.value);
                   setAiCompareResult(null);
                 }}
-                className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs"
+                className={`${ATELIER_SELECT} w-full text-xs`}
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -462,7 +462,7 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                 <button
                   type="button"
                   onClick={() => compareAbortRef.current?.abort()}
-                  className="inline-flex w-full items-center justify-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1.5 text-xs font-medium text-rose-800"
+                  className={`${ATELIER_BTN_DANGER} w-full`}
                 >
                   <XCircle className="h-3.5 w-3.5" /> Cancel
                 </button>
@@ -471,7 +471,7 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                   type="button"
                   disabled={!localComparison}
                   onClick={handleRunAiQualitativeCompare}
-                  className="inline-flex w-full items-center justify-center gap-1 rounded-lg bg-stone-900 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-40"
+                  className={`${ATELIER_BTN_PRIMARY} w-full`}
                 >
                   <Sparkles className="h-3.5 w-3.5" /> AI Compare
                 </button>
@@ -480,20 +480,24 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
           </div>
 
           {aiCompareError && (
-            <div className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
-              <span>{aiCompareError}</span>
-              <button
-                type="button"
-                onClick={handleRunAiQualitativeCompare}
-                className="inline-flex items-center gap-1 font-semibold underline"
-              >
-                <RefreshCw className="h-3 w-3" /> Retry
-              </button>
-            </div>
+            <AtelierAsyncBanner
+              tone="danger"
+              role="alert"
+              phaseLabel={aiCompareError}
+              actions={
+                <button
+                  type="button"
+                  onClick={handleRunAiQualitativeCompare}
+                  className="inline-flex items-center gap-1 font-semibold underline"
+                >
+                  <RefreshCw className="h-3 w-3" /> Retry
+                </button>
+              }
+            />
           )}
 
           {!localComparison ? (
-            <p className="rounded-lg border border-dashed border-stone-300 p-6 text-center text-xs text-stone-500">
+            <p className="rounded-xl border border-dashed border-pcc-control p-6 text-center text-xs text-pcc-muted dark:border-pcc-dark-control dark:text-pcc-dark-muted">
               Select two distinct projects above to view exact local structural and manuscript
               differences.
             </p>
@@ -501,64 +505,74 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
             <>
               {/* Summary Strip (Measured counts only — ZERO quality scores) */}
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <div className="rounded-lg border border-stone-200 bg-white p-3">
-                  <p className="text-[11px] text-stone-500">Lineage</p>
-                  <p className="text-sm font-semibold capitalize text-stone-900">
+                <div className="rounded-lg border border-pcc-line bg-pcc-surface p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
+                  <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">Lineage</p>
+                  <p className="text-sm font-semibold capitalize text-pcc-ink dark:text-pcc-dark-ink">
                     {localComparison.lineageRelation}
                   </p>
                 </div>
-                <div className="rounded-lg border border-stone-200 bg-white p-3">
-                  <p className="text-[11px] text-stone-500">Scenes Changed / Added</p>
-                  <p className="text-sm font-semibold tabular-nums text-stone-900">
+                <div className="rounded-lg border border-pcc-line bg-pcc-surface p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
+                  <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                    Scenes Changed / Added
+                  </p>
+                  <p className="text-sm font-semibold tabular-nums text-pcc-ink dark:text-pcc-dark-ink">
                     {localComparison.summaryCounts.modifiedSections} /{' '}
                     {localComparison.summaryCounts.addedSections}
                   </p>
                 </div>
-                <div className="rounded-lg border border-stone-200 bg-white p-3">
-                  <p className="text-[11px] text-stone-500">Entities Changed</p>
-                  <p className="text-sm font-semibold tabular-nums text-stone-900">
+                <div className="rounded-lg border border-pcc-line bg-pcc-surface p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
+                  <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                    Entities Changed
+                  </p>
+                  <p className="text-sm font-semibold tabular-nums text-pcc-ink dark:text-pcc-dark-ink">
                     {localComparison.summaryCounts.changedEntities}
                   </p>
                 </div>
-                <div className="rounded-lg border border-stone-200 bg-white p-3">
-                  <p className="text-[11px] text-stone-500">Story Bible Diffs</p>
-                  <p className="text-sm font-semibold tabular-nums text-stone-900">
+                <div className="rounded-lg border border-pcc-line bg-pcc-surface p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
+                  <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                    Story Bible Diffs
+                  </p>
+                  <p className="text-sm font-semibold tabular-nums text-pcc-ink dark:text-pcc-dark-ink">
                     {localComparison.summaryCounts.changedStoryBibleFields}
                   </p>
                 </div>
               </div>
 
               {/* Exact Local Section Diffs */}
-              <div className="rounded-xl border border-stone-200 bg-white p-4">
-                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-600">
+              <div className="pcc-reference-surface rounded-xl p-4">
+                <h4 className="mb-2 text-xs font-semibold uppercase tracking-wide text-pcc-secondary dark:text-pcc-dark-secondary">
                   Deterministic Manuscript &amp; Canon Differences
                 </h4>
                 <div className="space-y-2">
                   {localComparison.sectionDiffs.map((sd) => (
                     <div
                       key={sd.key}
-                      className="rounded-lg border border-stone-200 bg-stone-50/70 p-3 text-xs"
+                      className="rounded-lg border border-pcc-line bg-pcc-surface p-3 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-stone-900">{sd.title}</span>
-                        <span className="rounded bg-stone-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-stone-800">
-                          {sd.status} ({sd.charDelta >= 0 ? `+${sd.charDelta}` : sd.charDelta}{' '}
-                          chars)
+                        <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                          {sd.title}
                         </span>
+                        <AtelierStatusBadge
+                          tone={sd.status === 'unchanged' ? 'neutral' : 'action'}
+                          hideGlyph
+                          label={`${sd.status} (${sd.charDelta >= 0 ? `+${sd.charDelta}` : sd.charDelta} chars)`}
+                          className="font-mono text-[10px] uppercase tabular-nums"
+                        />
                       </div>
                       {sd.status !== 'unchanged' && (
                         <div className="mt-2 grid gap-2 md:grid-cols-2">
-                          <div className="rounded border border-stone-200 bg-white p-2 text-[11px] text-stone-600">
-                            <p className="font-semibold text-stone-800">
+                          <div className="rounded-md border border-pcc-line bg-pcc-mat p-2 text-[11px] text-pcc-secondary dark:border-pcc-dark-line dark:bg-pcc-dark-mat dark:text-pcc-dark-secondary">
+                            <p className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                               {localComparison.baseProjectName}
                             </p>
-                            <p className="mt-0.5">{sd.baseExcerpt || '(absent)'}</p>
+                            <p className="mt-0.5 font-serif">{sd.baseExcerpt || '(absent)'}</p>
                           </div>
-                          <div className="rounded border border-teal-200 bg-white p-2 text-[11px] text-stone-700">
-                            <p className="font-semibold text-teal-900">
+                          <div className="rounded-md border border-pcc-action/40 bg-pcc-action/6 p-2 text-[11px] text-pcc-ink dark:border-pcc-dark-action/40 dark:bg-pcc-dark-action/10 dark:text-pcc-dark-ink">
+                            <p className="font-semibold text-pcc-action dark:text-pcc-dark-action">
                               {localComparison.altProjectName}
                             </p>
-                            <p className="mt-0.5">{sd.altExcerpt || '(absent)'}</p>
+                            <p className="mt-0.5 font-serif">{sd.altExcerpt || '(absent)'}</p>
                           </div>
                         </div>
                       )}
@@ -569,21 +583,23 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
 
               {/* Bounded Qualitative AI Comparison (when requested) */}
               {aiCompareResult && (
-                <div className="rounded-xl border border-teal-200 bg-teal-50/50 p-4 text-xs">
-                  <h4 className="font-semibold text-teal-950">
+                <div className="pcc-draft-surface rounded-xl p-4 text-xs">
+                  <h4 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     Qualitative AI Branch Comparison (No Numeric Quality Scores)
                   </h4>
-                  <p className="mt-1.5 leading-relaxed text-stone-800">
+                  <p className="mt-1.5 leading-relaxed text-pcc-ink dark:text-pcc-dark-ink">
                     {aiCompareResult.narrativeDivergenceSummary}
                   </p>
                   {aiCompareResult.thematicTradeoffs.length > 0 && (
-                    <ul className="mt-2 list-disc space-y-1 pl-4 text-stone-700">
+                    <ul className="mt-2 list-disc space-y-1 pl-4 text-pcc-secondary dark:text-pcc-dark-secondary">
                       {aiCompareResult.thematicTradeoffs.map((t, i) => (
                         <li key={i}>{t}</li>
                       ))}
                     </ul>
                   )}
-                  <p className="mt-2 text-[11px] text-teal-800">{aiCompareResult.coverageNote}</p>
+                  <p className="mt-2 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+                    {aiCompareResult.coverageNote}
+                  </p>
                 </div>
               )}
             </>
@@ -594,9 +610,11 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
       {/* TAB 3: Selective Transfer / Merge */}
       {tab === 'transfer' && (
         <div className="space-y-4">
-          <div className="grid gap-3 rounded-xl border border-stone-200 bg-white p-4 md:grid-cols-12">
+          <div className="pcc-canon-surface grid gap-3 rounded-xl p-4 md:grid-cols-12">
             <label className="space-y-1 text-xs md:col-span-5">
-              <span className="font-medium text-stone-700">Transfer FROM (Source, Read-Only)</span>
+              <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+                Transfer FROM (Source, Read-Only)
+              </span>
               <select
                 value={transferSourceId}
                 onChange={(e) => {
@@ -604,7 +622,7 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                   setDecisionMap({});
                   setTransferErrors([]);
                 }}
-                className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs"
+                className={`${ATELIER_SELECT} w-full text-xs`}
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -614,7 +632,7 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
               </select>
             </label>
             <label className="space-y-1 text-xs md:col-span-5">
-              <span className="font-medium text-stone-700">
+              <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
                 Transfer INTO (Target, Reviewed via E3)
               </span>
               <select
@@ -624,7 +642,7 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                   setDecisionMap({});
                   setTransferErrors([]);
                 }}
-                className="w-full rounded-lg border border-stone-200 px-2.5 py-1.5 text-xs"
+                className={`${ATELIER_SELECT} w-full text-xs`}
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -638,7 +656,7 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                 type="button"
                 disabled={!transferPlan || transferPlan.candidates.length === 0}
                 onClick={handlePreviewTransfer}
-                className="w-full rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800 disabled:opacity-40"
+                className={`${ATELIER_BTN_PRIMARY} w-full`}
               >
                 Preview in E3
               </button>
@@ -646,7 +664,10 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
           </div>
 
           {transferErrors.length > 0 && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
+            <div
+              role="alert"
+              className="rounded-lg border border-pcc-danger-ink/35 bg-pcc-danger p-3 text-xs text-pcc-danger-ink dark:border-pcc-dark-danger-ink/35 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink"
+            >
               <ul className="list-disc space-y-1 pl-4">
                 {transferErrors.map((err, i) => (
                   <li key={i}>{err}</li>
@@ -656,12 +677,12 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
           )}
 
           {!transferPlan ? (
-            <p className="rounded-lg border border-dashed border-stone-300 p-6 text-center text-xs text-stone-500">
+            <p className="rounded-xl border border-dashed border-pcc-control p-6 text-center text-xs text-pcc-muted dark:border-pcc-dark-control dark:text-pcc-dark-muted">
               Choose two different projects to inspect transferable scenes, entities, relationships,
               and Story Bible rules.
             </p>
           ) : transferPlan.candidates.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-stone-300 p-6 text-center text-xs text-stone-500">
+            <p className="rounded-xl border border-dashed border-pcc-control p-6 text-center text-xs text-pcc-muted dark:border-pcc-dark-control dark:text-pcc-dark-muted">
               No differing transferable items detected between “{transferPlan.sourceProjectName}”
               and “{transferPlan.targetProjectName}”.
             </p>
@@ -672,7 +693,7 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                 return (
                   <div
                     key={cand.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-3.5 text-xs"
+                    className="pcc-canon-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-3.5 text-xs"
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -692,27 +713,31 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                           }
                           aria-label={`Select transfer item ${cand.sourceLabel}`}
                         />
-                        <span className="font-semibold text-stone-900">{cand.sourceLabel}</span>
-                        <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] uppercase text-stone-600">
-                          {cand.kind}
+                        <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                          {cand.sourceLabel}
                         </span>
+                        <AtelierStatusBadge
+                          tone="neutral"
+                          hideGlyph
+                          label={cand.kind}
+                          className="text-[10px] uppercase"
+                        />
                         {cand.matchConfidence === 'lineage-matched' && (
-                          <span className="rounded bg-teal-100 px-1.5 py-0.5 text-[10px] font-semibold text-teal-900">
-                            Lineage Matched
-                          </span>
+                          <AtelierStatusBadge tone="canon" label="Lineage Matched" />
                         )}
                         {cand.matchConfidence === 'ambiguous-name-only' && (
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
-                            Ambiguous Name Collision — Choose Explicitly
-                          </span>
+                          <AtelierStatusBadge
+                            tone="belief"
+                            label="Ambiguous Name Collision — Choose Explicitly"
+                          />
                         )}
                         {cand.matchConfidence === 'new-in-target' && (
-                          <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold text-blue-900">
-                            New in Target
-                          </span>
+                          <AtelierStatusBadge tone="action" label="New in Target" />
                         )}
                       </div>
-                      <p className="mt-1 pl-5 text-[11px] text-stone-600">{cand.sourceSummary}</p>
+                      <p className="mt-1 pl-5 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
+                        {cand.sourceSummary}
+                      </p>
                     </div>
 
                     <select
@@ -726,7 +751,7 @@ export const StoryMultiversePanel: React.FC<StoryMultiversePanelProps> = ({
                         });
                       }}
                       aria-label={`Resolution action for ${cand.sourceLabel}`}
-                      className="rounded-md border border-stone-200 bg-stone-50 px-2.5 py-1 text-xs"
+                      className={`${ATELIER_SELECT} text-xs`}
                     >
                       {cand.matchedTargetId && (
                         <option value="map-to-existing">

@@ -39,6 +39,13 @@ import {
   formatOperationProgress,
   type OperationActivityRecord,
 } from '../../lib/controller/useOperationActivity';
+import {
+  ATELIER_BTN_QUIET,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+  AtelierAsyncBanner,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 const BASE = '/api/ai/provider-hub';
 const VALID_CONNECTION_IDS = new Set<AiConnectionId>(['gemini-managed', 'gemini-personal', 'chatgpt-plan', 'openai-api']);
@@ -474,10 +481,10 @@ export default function AiConnectionsPanel({
     <section aria-labelledby="ai-connections-heading" className="space-y-4">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="ai-connections-heading" className="text-base font-semibold text-gray-900 dark:text-gray-100">
+          <h2 id="ai-connections-heading" className="font-display text-base font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             AI connections &amp; routing
           </h2>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+          <p className="mt-1 text-sm text-pcc-secondary dark:text-pcc-dark-secondary">
             Manage provider connections, active models, per-operation routing, and usage transparency.
           </p>
         </div>
@@ -485,21 +492,18 @@ export default function AiConnectionsPanel({
           className="inline-flex items-center gap-2 rounded-lg border border-pcc-line bg-pcc-canvas px-3 py-1.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
           aria-label="Current active AI routing summary"
         >
-          <span
-            aria-hidden="true"
-            className={`h-2 w-2 rounded-full ${
+          <AtelierStatusBadge
+            tone={
               activeSummary.state === 'ready'
-                ? 'bg-emerald-600'
+                ? 'canon'
                 : activeSummary.state === 'needs-attention'
-                  ? 'bg-amber-500'
+                  ? 'belief'
                   : activeSummary.state === 'offline'
-                    ? 'bg-red-500'
-                    : 'bg-gray-400'
-            }`}
+                    ? 'danger'
+                    : 'neutral'
+            }
+            label={activeSummary.providerLabel}
           />
-          <span className="font-medium text-pcc-ink dark:text-pcc-dark-ink">
-            {activeSummary.providerLabel}
-          </span>
           <span className="text-pcc-muted dark:text-pcc-dark-muted">· {activeSummary.modelLabel}</span>
         </div>
       </header>
@@ -507,7 +511,7 @@ export default function AiConnectionsPanel({
       <div
         role="tablist"
         aria-label="AI settings sections"
-        className="flex flex-wrap gap-1 border-b border-pcc-line pb-2 dark:border-pcc-dark-line"
+        className={`${ATELIER_SEGMENT_GROUP} w-full`}
       >
         {AI_SETTINGS_TABS.map((tab, index) => {
           const isSelected = activeTab === tab.id;
@@ -523,11 +527,7 @@ export default function AiConnectionsPanel({
               tabIndex={isSelected ? 0 : -1}
               onClick={() => setActiveTab(tab.id)}
               onKeyDown={(event) => handleTabKeyDown(event, index)}
-              className={`min-h-10 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus sm:text-sm ${
-                isSelected
-                  ? 'bg-pcc-action text-white shadow-sm'
-                  : 'text-pcc-muted hover:bg-pcc-canvas hover:text-pcc-ink dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas dark:hover:text-pcc-dark-ink'
-              }`}
+              className={`${ATELIER_SEGMENT_TAB(isSelected)} min-h-9 sm:text-sm`}
             >
               {tab.label}
             </button>
@@ -536,75 +536,71 @@ export default function AiConnectionsPanel({
       </div>
 
       {error && (
-        <p role="alert" className="rounded border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200">
-          {error}
-        </p>
+        <AtelierAsyncBanner tone="danger" role="alert" phaseLabel={error} />
       )}
       {message && (
-        <p role="status" aria-live="polite" className="rounded border border-green-300 bg-green-50 p-3 text-sm text-green-900 dark:border-green-800 dark:bg-green-950/40 dark:text-green-200">
-          {message}
-        </p>
+        <AtelierAsyncBanner tone="canon" phaseLabel={message} />
       )}
       {oauthState.phase !== 'idle' && (
-        <div
-          role="status"
-          aria-live="polite"
-          data-oauth-phase={oauthState.phase}
-          className="flex flex-wrap items-center justify-between gap-2 rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-950 dark:border-blue-800 dark:bg-blue-950/50 dark:text-blue-100"
-        >
-          <span>{oauthState.message}</span>
-          <div className="flex flex-wrap gap-2">
-            {oauthState.phase === 'waiting-authorization' && (
+        <div data-oauth-phase={oauthState.phase}>
+          <AtelierAsyncBanner
+            tone="action"
+            phaseLabel={oauthState.message}
+            actions={
               <>
-                <button
-                  type="button"
-                  className={SETTINGS_BUTTON_CLASS}
-                  onClick={() => void oauthControllerRef.current?.triggerCheck()}
-                >
-                  Check status now
-                </button>
-                <button
-                  type="button"
-                  className={SETTINGS_BUTTON_CLASS}
-                  onClick={() => oauthControllerRef.current?.cancel()}
-                >
-                  Stop waiting
-                </button>
-              </>
-            )}
-            {oauthState.phase === 'timed-out' && (
-              <button
-                type="button"
-                className={SETTINGS_BUTTON_CLASS}
-                onClick={() => void refresh(false)}
-              >
-                Check status
-              </button>
-            )}
-            {oauthState.phase === 'catalog-unavailable' && (
-              <button
-                type="button"
-                className={SETTINGS_BUTTON_CLASS}
-                disabled={busy}
-                onClick={() => {
-                  void refreshModels('chatgpt-plan').then((models) => {
-                    if (catalogPhasesRef.current['chatgpt-plan'] === 'fresh') {
-                      setOAuthState({
-                        phase: 'ready',
-                        message: `ChatGPT connected and ready (${models.length} verified model${models.length === 1 ? '' : 's'} loaded).`,
+                {oauthState.phase === 'waiting-authorization' && (
+                  <>
+                    <button
+                      type="button"
+                      className={SETTINGS_BUTTON_CLASS}
+                      onClick={() => void oauthControllerRef.current?.triggerCheck()}
+                    >
+                      Check status now
+                    </button>
+                    <button
+                      type="button"
+                      className={SETTINGS_BUTTON_CLASS}
+                      onClick={() => oauthControllerRef.current?.cancel()}
+                    >
+                      Stop waiting
+                    </button>
+                  </>
+                )}
+                {oauthState.phase === 'timed-out' && (
+                  <button
+                    type="button"
+                    className={SETTINGS_BUTTON_CLASS}
+                    onClick={() => void refresh(false)}
+                  >
+                    Check status
+                  </button>
+                )}
+                {oauthState.phase === 'catalog-unavailable' && (
+                  <button
+                    type="button"
+                    className={SETTINGS_BUTTON_CLASS}
+                    disabled={busy}
+                    onClick={() => {
+                      void refreshModels('chatgpt-plan').then((models) => {
+                        if (catalogPhasesRef.current['chatgpt-plan'] === 'fresh') {
+                          setOAuthState({
+                            phase: 'ready',
+                            message: `ChatGPT connected and ready (${models.length} verified model${models.length === 1 ? '' : 's'} loaded).`,
+                          });
+                        }
                       });
-                    }
-                  });
-                }}
-              >
-                Retry Catalog
-              </button>
-            )}
-          </div>
+                    }}
+                  >
+                    Retry Catalog
+                  </button>
+                )}
+              </>
+            }
+          />
         </div>
       )}
       {loading && (
-        <p role="status" aria-live="polite" className="text-sm text-gray-600 dark:text-gray-300">
+        <p role="status" aria-live="polite" className="text-sm text-pcc-secondary dark:text-pcc-dark-secondary">
           Loading connection status…
         </p>
       )}
@@ -618,20 +614,21 @@ export default function AiConnectionsPanel({
             hidden={activeTab !== 'overview'}
             className="space-y-3"
           >
-            <div className="rounded-lg border border-pcc-line bg-pcc-canvas p-3 text-xs text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink">
-              <p className="font-semibold">Active Routing</p>
-              <p className="mt-1 text-pcc-muted dark:text-pcc-dark-muted">{activeSummary.detail}</p>
+            <div className="pcc-reference-surface rounded-lg p-3 text-xs">
+              <p className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">Active Routing</p>
+              <p className="mt-1 text-pcc-secondary dark:text-pcc-dark-secondary">{activeSummary.detail}</p>
             </div>
 
             {!status.localPersonalConnectionsAvailable && (
-              <p className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200">
-                Personal provider connections are unavailable in this environment.
-              </p>
+              <AtelierAsyncBanner
+                tone="belief"
+                phaseLabel="Personal provider connections are unavailable in this environment."
+              />
             )}
 
             <section aria-labelledby="connection-list-heading" className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 id="connection-list-heading" className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+                <h3 id="connection-list-heading" className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                   Available connections
                 </h3>
                 <button
@@ -694,9 +691,9 @@ export default function AiConnectionsPanel({
             role="tabpanel"
             aria-labelledby="ai-settings-tab-models"
             hidden={activeTab !== 'models'}
-            className="space-y-3 rounded border border-gray-200 p-4 dark:border-gray-700"
+            className="pcc-canon-surface space-y-3 rounded-xl p-4"
           >
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Models &amp; defaults</h3>
+            <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">Models &amp; defaults</h3>
             {preferences && (
               <ModelPreferencesSection
                 connections={connections}
@@ -719,7 +716,7 @@ export default function AiConnectionsPanel({
                 })}
               />
             )}
-            <p className="text-xs text-gray-600 dark:text-gray-300">
+            <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
               Models are available only when listed by the selected account. Advanced capabilities are enabled only when supported by documented evidence.
             </p>
           </div>
@@ -729,10 +726,10 @@ export default function AiConnectionsPanel({
             role="tabpanel"
             aria-labelledby="ai-settings-tab-overrides"
             hidden={activeTab !== 'overrides'}
-            className="space-y-3 rounded border border-gray-200 p-4 dark:border-gray-700"
+            className="pcc-canon-surface space-y-3 rounded-xl p-4"
           >
-            <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">Operation overrides</h3>
-            <p className="text-xs text-gray-600 dark:text-gray-300">
+            <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">Operation overrides</h3>
+            <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
               Route individual writing, analysis, sync, or diagnostic operations to a specific verified connection and model without changing your global default.
             </p>
             {preferences && (
@@ -760,10 +757,10 @@ export default function AiConnectionsPanel({
             role="tabpanel"
             aria-labelledby="ai-settings-tab-usage"
             hidden={activeTab !== 'usage'}
-            className="space-y-4 rounded border border-gray-200 p-4 dark:border-gray-700"
+            className="pcc-canon-surface space-y-4 rounded-xl p-4"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 id="usage-heading" className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+              <h3 id="usage-heading" className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                 Usage &amp; limits
               </h3>
               <button
@@ -776,9 +773,9 @@ export default function AiConnectionsPanel({
               </button>
             </div>
 
-            <div className="rounded border border-pcc-line bg-pcc-canvas p-3 text-sm dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+            <div className="pcc-reference-surface rounded-lg p-3 text-sm">
               {status.usage.quota.state === 'known' ? (
-                <p className="text-gray-800 dark:text-gray-100">
+                <p className="text-pcc-ink dark:text-pcc-dark-ink pcc-tabular">
                   Remaining quota:{' '}
                   {typeof status.usage.quota.remaining === 'number'
                     ? status.usage.quota.remaining
@@ -788,26 +785,26 @@ export default function AiConnectionsPanel({
                     : ''}
                 </p>
               ) : (
-                <p className="text-gray-700 dark:text-gray-200">
+                <p className="text-pcc-secondary dark:text-pcc-dark-secondary">
                   Quota is unknown. External provider account limits are not directly exposed to this app.
                 </p>
               )}
             </div>
 
             <div>
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                 Observed requests this server session
               </h4>
               <dl className="mt-2 grid gap-2 sm:grid-cols-2">
                 {connections.map((conn) => (
                   <div
                     key={conn.id}
-                    className="flex items-center justify-between rounded border border-gray-200 px-3 py-2 text-xs dark:border-gray-700"
+                    className="flex items-center justify-between rounded-lg border border-pcc-line bg-pcc-canvas/55 px-3 py-2 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/55"
                   >
-                    <dt className="font-medium text-gray-800 dark:text-gray-100">
+                    <dt className="font-medium text-pcc-ink dark:text-pcc-dark-ink">
                       {CONNECTION_LABELS[conn.id]}
                     </dt>
-                    <dd className="font-semibold text-gray-700 dark:text-gray-200">
+                    <dd className="font-semibold text-pcc-secondary dark:text-pcc-dark-secondary pcc-tabular">
                       {typeof status.usage.observedByConnection[conn.id] === 'number'
                         ? status.usage.observedByConnection[conn.id]
                         : 0}
@@ -817,8 +814,8 @@ export default function AiConnectionsPanel({
               </dl>
             </div>
 
-            <div className="space-y-2 border-t border-gray-200 pt-3 dark:border-gray-700" data-testid="operation-center-history">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            <div className="space-y-2 border-t border-pcc-line pt-3 dark:border-pcc-dark-line" data-testid="operation-center-history">
+              <h4 className="text-xs font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                 Unified Operation Center History
               </h4>
               {operationHistory.length > 0 ? (
@@ -826,18 +823,16 @@ export default function AiConnectionsPanel({
                   {operationHistory.slice(0, 10).map((op) => (
                     <li
                       key={op.id}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded border border-gray-200 px-3 py-2 dark:border-gray-700"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-line bg-pcc-canvas/55 px-3 py-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/55"
                     >
                       <div className="min-w-0">
-                        <span className="mr-1.5 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase dark:bg-gray-800">
-                          {op.category ?? 'ai'}
-                        </span>
-                        <span className="font-medium text-gray-900 dark:text-gray-100">{op.label}</span>
-                        <span className="ml-2 text-gray-600 dark:text-gray-400">
+                        <AtelierStatusBadge tone="neutral" label={op.category ?? 'ai'} className="mr-1.5 uppercase" />
+                        <span className="font-medium text-pcc-ink dark:text-pcc-dark-ink">{op.label}</span>
+                        <span className="ml-2 text-pcc-secondary dark:text-pcc-dark-secondary pcc-tabular">
                           {formatOperationProgress(op)}
                         </span>
                         {op.recoveryHint && (
-                          <p className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-300">
+                          <p className="mt-0.5 text-[11px] font-medium text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                             {op.recoveryHint}
                           </p>
                         )}
@@ -846,7 +841,7 @@ export default function AiConnectionsPanel({
                         <button
                           type="button"
                           onClick={() => onDismissOperation(op.id)}
-                          className="text-[11px] text-gray-500 hover:underline dark:text-gray-400"
+                          className={`${ATELIER_BTN_QUIET} min-h-7 px-2 py-0.5 text-[11px]`}
                         >
                           Dismiss
                         </button>
@@ -855,13 +850,13 @@ export default function AiConnectionsPanel({
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-gray-600 dark:text-gray-400">
+                <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
                   No recent AI, indexing, backup, or R2 operations recorded in this browser session yet.
                 </p>
               )}
             </div>
 
-            <p className="text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+            <p className="text-xs leading-relaxed text-pcc-secondary dark:text-pcc-dark-secondary">
               All AI operations enforce server-side concurrency limits and token budgets before calling any provider. ChatGPT plan requests run single-attempt only with no automatic retry and no cross-provider billing fallback.
             </p>
           </div>

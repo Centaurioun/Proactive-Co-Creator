@@ -7,6 +7,9 @@ import React from 'react';
 import type { CreativeProject } from '../../shared/types';
 import type { ManuscriptSection } from '../../shared/narrativeTypes';
 import type { NarrativeBase } from '../../lib/narrative/manuscriptModel';
+import type { ProseTypographyPreference } from '../../lib/workspacePreference';
+import { ProseTypographyControl } from './ProseTypographyControl';
+import { AtelierStatusBadge } from '../ui/AtelierPrimitives';
 
 interface ManuscriptHeaderBarProps {
   project: CreativeProject;
@@ -23,6 +26,8 @@ interface ManuscriptHeaderBarProps {
   storyCount: number;
   error: string;
   buttonClassName: string;
+  prosePreference?: ProseTypographyPreference;
+  onChangeProsePreference?: (next: ProseTypographyPreference) => void;
   onToggleFocus: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -46,6 +51,8 @@ const ManuscriptHeaderBar: React.FC<ManuscriptHeaderBarProps> = ({
   storyCount,
   error,
   buttonClassName,
+  prosePreference,
+  onChangeProsePreference,
   onToggleFocus,
   onUndo,
   onRedo,
@@ -58,12 +65,20 @@ const ManuscriptHeaderBar: React.FC<ManuscriptHeaderBarProps> = ({
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-xl font-semibold tracking-tight">Working Manuscript</h1>
-          <p className="break-words text-sm text-gray-600 dark:text-gray-300">
-            {project.name} · {words} words
+          <h1 className="font-display text-xl font-semibold tracking-tight text-pcc-ink dark:text-pcc-dark-ink">
+            Working Manuscript
+          </h1>
+          <p className="pcc-tabular break-words text-sm text-pcc-muted dark:text-pcc-dark-muted">
+            {project.name} · {words.toLocaleString()} words
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {prosePreference && onChangeProsePreference && (
+            <ProseTypographyControl
+              preference={prosePreference}
+              onChange={onChangeProsePreference}
+            />
+          )}
           <button
             type="button"
             className={buttonClassName}
@@ -96,7 +111,7 @@ const ManuscriptHeaderBar: React.FC<ManuscriptHeaderBarProps> = ({
         </div>
       </header>
       {!enabled && (
-        <p role="status" className="mt-3">
+        <p role="status" className="mt-3 text-sm text-pcc-muted dark:text-pcc-dark-muted">
           Writing requires available IndexedDB and a verified workspace load.
         </p>
       )}
@@ -109,14 +124,16 @@ const ManuscriptHeaderBar: React.FC<ManuscriptHeaderBarProps> = ({
         >
           Save manuscript
         </button>
-        <span role="status" className="text-sm">
-          {saving
-            ? 'Saving…'
-            : hasDraft
-              ? 'Unsaved draft'
-              : project.persistedRevision === project.revision
-                ? 'Saved'
-                : 'Project changes pending'}
+        <span role="status" className="inline-flex items-center gap-1.5 text-sm">
+          {saving ? (
+            <AtelierStatusBadge tone="action" label="Saving…" />
+          ) : hasDraft ? (
+            <AtelierStatusBadge tone="inference" label="Unsaved draft" />
+          ) : project.persistedRevision === project.revision ? (
+            <AtelierStatusBadge tone="canon" label="Saved" />
+          ) : (
+            <AtelierStatusBadge tone="belief" label="Project changes pending" />
+          )}
         </span>
         {storyCount > 0 && (
           <button
@@ -130,7 +147,7 @@ const ManuscriptHeaderBar: React.FC<ManuscriptHeaderBarProps> = ({
         )}
       </div>
       {error && (
-        <p role="alert" className="mb-3 break-words text-red-700 dark:text-red-300">
+        <p role="alert" className="mb-3 break-words text-sm font-medium text-pcc-danger-ink dark:text-pcc-dark-danger-ink">
           {error}
         </p>
       )}

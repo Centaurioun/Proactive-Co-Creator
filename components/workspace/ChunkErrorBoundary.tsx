@@ -4,6 +4,7 @@
  */
 
 import React, { Component, type ErrorInfo, type ReactNode } from 'react';
+import { ATELIER_BTN_PRIMARY, ATELIER_BTN_SECONDARY } from '../ui/AtelierPrimitives';
 
 export function createRetryableLazy<TProps extends object>(
   createLazy: () => React.LazyExoticComponent<React.ComponentType<TProps>>
@@ -79,9 +80,10 @@ export default class ChunkErrorBoundary extends Component<
       return (
         <div
           role="alert"
-          className="m-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-200"
+          className="m-4 rounded-xl border border-pcc-danger-ink/40 bg-pcc-danger p-4 text-sm text-pcc-danger-ink dark:border-pcc-dark-danger-ink/40 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink"
         >
           <p className="font-semibold">
+            <span aria-hidden="true" className="mr-1.5">◆</span>
             Could not load {this.props.viewLabel}.
           </p>
           <p className="mt-1 text-xs opacity-90">{this.state.errorMessage}</p>
@@ -89,7 +91,7 @@ export default class ChunkErrorBoundary extends Component<
             <button
               type="button"
               onClick={this.handleRetry}
-              className="min-h-10 rounded-md bg-pcc-action px-3 py-1.5 text-xs font-semibold text-white hover:bg-pcc-action-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus"
+              className={`${ATELIER_BTN_PRIMARY} min-h-10`}
             >
               Retry
             </button>
@@ -97,7 +99,7 @@ export default class ChunkErrorBoundary extends Component<
               <button
                 type="button"
                 onClick={this.props.onReturnToWorkspace}
-                className="min-h-10 rounded-md border border-pcc-line bg-pcc-surface px-3 py-1.5 text-xs font-medium text-pcc-ink hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
+                className={`${ATELIER_BTN_SECONDARY} min-h-10`}
               >
                 {this.props.returnLabel ?? 'Return to workspace'}
               </button>

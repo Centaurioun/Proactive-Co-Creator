@@ -160,7 +160,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
         <div
           role="alert"
           data-testid="causal-cycle-alert"
-          className="rounded-lg border border-red-400/60 bg-red-50 px-3 py-2 text-xs text-red-900 dark:border-red-700 dark:bg-red-950/50 dark:text-red-200"
+          className="rounded-lg border border-pcc-danger-ink/50 bg-pcc-danger px-3 py-2 text-xs text-pcc-danger-ink dark:border-pcc-dark-danger-ink/50 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink"
         >
           <strong className="font-semibold">Causal Cycle Detected:</strong>{' '}
           {projection.cycles.map((c) => c.description).join(' ')}
@@ -170,7 +170,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(250px,0.95fr)]">
         <div className="flex min-h-0 flex-col gap-2.5 overflow-auto">
           {/* DAG or List */}
-          <div className="min-h-[260px] flex-1 overflow-auto rounded-lg border border-pcc-line bg-pcc-canvas/50 p-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/50">
+          <div className="min-h-[260px] flex-1 overflow-auto rounded-lg border border-pcc-line bg-pcc-canvas/60 p-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/60">
             {projection.edges.length === 0 ? (
               <div className="flex h-full min-h-[200px] items-center justify-center p-4 text-center text-xs text-pcc-muted dark:text-pcc-dark-muted">
                 No explicit causal dependencies recorded yet. Add a verified or hypothesized causal link using the panel on the right; unlinked scenes remain listed below.
@@ -185,7 +185,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
                     <div className="space-y-1">
                       <div className="font-semibold">
                         <span>{edge.causeLabel}</span>{' '}
-                        <span className="font-mono text-[11px] text-indigo-600 dark:text-indigo-300">
+                        <span className="font-mono text-[11px] text-pcc-action dark:text-pcc-dark-action">
                           —[{RELATION_LABELS[edge.relationKind]}]→
                         </span>{' '}
                         <span>{edge.effectLabel}</span>
@@ -199,7 +199,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteEdge(edge.id)}
-                        className="rounded border border-red-400/40 px-2 py-0.5 text-[11px] text-red-600 dark:text-red-300"
+                        className="rounded border border-pcc-danger-ink/40 bg-pcc-danger px-2 py-0.5 text-[11px] text-pcc-danger-ink dark:border-pcc-dark-danger-ink/40 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink"
                       >
                         Remove
                       </button>
@@ -228,7 +228,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
                       markerHeight="6"
                       orient="auto"
                     >
-                      <path d="M 0 0 L 10 5 L 0 10 z" fill="#4f46e5" />
+                      <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent-primary)" />
                     </marker>
                   </defs>
                   {projection.edges.map((edge) => {
@@ -246,7 +246,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
                         <path
                           d={`M ${x1} ${y1} C ${midX} ${y1}, ${midX} ${y2}, ${x2} ${y2}`}
                           fill="none"
-                          stroke={edge.relationKind === 'blocks' ? '#dc2626' : '#4f46e5'}
+                          stroke={edge.relationKind === 'blocks' ? 'var(--accent-danger)' : 'var(--accent-primary)'}
                           strokeWidth={1.8}
                           strokeDasharray={isHyp ? '5 4' : undefined}
                           markerEnd="url(#causal-arrow)"
@@ -257,7 +257,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
                           textAnchor="middle"
                           fontSize="10"
                           fontWeight="600"
-                          className="fill-indigo-700 dark:fill-indigo-300"
+                          fill="var(--accent-primary)"
                         >
                           {edge.relationKind}
                         </text>
@@ -275,7 +275,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
                       style={{ left: pos.x, top: pos.y, transform: 'translate(-50%, -50%)' }}
                       className={`absolute w-[166px] rounded-lg border px-2.5 py-1.5 text-xs shadow-sm ${
                         node.inCycle
-                          ? 'border-red-500 bg-red-50 text-red-950 dark:bg-red-950/60 dark:text-red-100'
+                          ? 'border-pcc-danger-ink bg-pcc-danger text-pcc-danger-ink dark:border-pcc-dark-danger-ink dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink'
                           : 'border-pcc-line bg-pcc-surface text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink'
                       }`}
                     >
@@ -286,7 +286,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
                           <button
                             type="button"
                             onClick={() => onJumpToSection(node.sectionId!)}
-                            className="text-indigo-600 hover:underline dark:text-indigo-300"
+                            className="text-pcc-action hover:underline dark:text-pcc-dark-action"
                           >
                             Open →
                           </button>
@@ -313,7 +313,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
                     if (!causeChoice) setCauseChoice(u.id);
                     else setEffectChoice(u.id);
                   }}
-                  className="rounded border border-dashed border-pcc-line bg-pcc-canvas px-2 py-0.5 text-[11px] hover:border-indigo-400 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  className="rounded border border-dashed border-pcc-line bg-pcc-canvas px-2 py-0.5 text-[11px] hover:border-pcc-action dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:hover:border-pcc-dark-action"
                 >
                   {u.label}
                 </button>
@@ -436,13 +436,13 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
               <button
                 type="submit"
                 disabled={!causeChoice || !effectChoice}
-                className="w-full rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-45"
+                className="w-full rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-pcc-action-contrast hover:bg-pcc-action-hover disabled:opacity-45 dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast dark:hover:bg-pcc-dark-action-hover"
               >
                 Add Causal Dependency
               </button>
             </form>
           ) : (
-            <p className="rounded border border-amber-400/40 bg-amber-50/60 p-2 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            <p className="rounded border border-pcc-stale-ink/35 bg-pcc-stale p-2 text-[11px] text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink">
               Causal edge creation is disabled while viewing through the Reader Boundary.
             </p>
           )}
@@ -465,7 +465,7 @@ export const CausalityWorkspaceV3: React.FC<CausalityWorkspaceV3Props> = ({
                     <button
                       type="button"
                       onClick={() => handleDeleteEdge(edge.id)}
-                      className="text-red-600 hover:underline dark:text-red-300"
+                      className="text-pcc-danger-ink hover:underline dark:text-pcc-dark-danger-ink"
                     >
                       Remove
                     </button>

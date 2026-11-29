@@ -5,6 +5,7 @@
 
 import React, { useState } from 'react';
 import type { OpportunityProposalInput } from '../../lib/narrative/opportunityProposals';
+import { ATELIER_BTN_PRIMARY } from '../ui/AtelierPrimitives';
 
 interface ManualOpportunityFormProps {
   projectRevision: number;
@@ -47,33 +48,37 @@ const ManualOpportunityForm: React.FC<ManualOpportunityFormProps> = ({
   };
 
   return (
-    <form onSubmit={submit} className="space-y-2 rounded border border-gray-200 p-3 dark:border-gray-700">
-      <h4 className="text-xs font-semibold">Record a manual opportunity</h4>
+    <form onSubmit={submit} className="pcc-canon-surface space-y-2.5 rounded-xl p-3.5 text-pcc-ink dark:text-pcc-dark-ink">
+      <h4 className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">Record a manual opportunity</h4>
       <label className="block space-y-1 text-xs">
-        Suggestion
+        <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Suggestion</span>
         <textarea required value={description} onChange={(event) => setDescription(event.target.value)} className={fieldClass} rows={2} />
       </label>
       <label className="block space-y-1 text-xs">
-        Source references <span className="text-gray-500">(one project ID or reference per line)</span>
+        <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+          Source references <span className="text-pcc-muted dark:text-pcc-dark-muted">(one project ID or reference per line)</span>
+        </span>
         <textarea value={sourceRefs} onChange={(event) => setSourceRefs(event.target.value)} className={fieldClass} rows={2} />
       </label>
       <label className="block space-y-1 text-xs">
-        Rationale
+        <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Rationale</span>
         <textarea required value={rationale} onChange={(event) => setRationale(event.target.value)} className={fieldClass} rows={2} />
       </label>
       <label className="block space-y-1 text-xs">
-        Potential benefit
+        <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Potential benefit</span>
         <textarea required value={benefit} onChange={(event) => setBenefit(event.target.value)} className={fieldClass} rows={2} />
       </label>
       <label className="block space-y-1 text-xs">
-        Trade-off
+        <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Trade-off</span>
         <textarea required value={tradeOff} onChange={(event) => setTradeOff(event.target.value)} className={fieldClass} rows={2} />
       </label>
       <label className="block space-y-1 text-xs">
-        Assumptions <span className="text-gray-500">(one per line)</span>
+        <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
+          Assumptions <span className="text-pcc-muted dark:text-pcc-dark-muted">(one per line)</span>
+        </span>
         <textarea value={assumptions} onChange={(event) => setAssumptions(event.target.value)} className={fieldClass} rows={2} />
       </label>
-      <button type="submit" className="rounded bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700">
+      <button type="submit" className={ATELIER_BTN_PRIMARY}>
         Save as pending idea
       </button>
     </form>

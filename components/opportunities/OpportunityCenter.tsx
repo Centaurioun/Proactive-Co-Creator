@@ -7,6 +7,8 @@ import AiOpportunityExplorer from './AiOpportunityExplorer';
 import ManualOpportunityForm from './ManualOpportunityForm';
 import OpportunityList from './OpportunityList';
 
+import { ATELIER_INPUT } from '../ui/AtelierPrimitives';
+
 interface OpportunityCenterProps {
   project?: CreativeProject;
   projectId: string;
@@ -19,7 +21,7 @@ interface OpportunityCenterProps {
   onSendToChangeReview?: (proposal: OpportunityProposal) => void;
 }
 
-const fieldClass = 'w-full rounded border border-gray-300 bg-white p-2 text-xs text-gray-900 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100';
+const fieldClass = `${ATELIER_INPUT} text-xs py-1.5`;
 
 export default function OpportunityCenter({
   project,
@@ -44,10 +46,12 @@ export default function OpportunityCenter({
   const sections = useMemo(() => (project ? manuscriptSections(project) : []), [project]);
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-4">
+    <div className="flex-1 min-h-0 overflow-y-auto bg-pcc-canvas p-4 space-y-4 dark:bg-pcc-dark-canvas">
       <header>
-        <h3 className="font-display text-sm font-bold text-gray-900 dark:text-gray-100">Creative Opportunities</h3>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
+        <h3 className="font-display text-sm font-bold text-pcc-ink dark:text-pcc-dark-ink">
+          Creative Opportunities
+        </h3>
+        <p className="mt-0.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
           Optional story-improvement suggestions kept separate from diagnostics. Saving, staging, or accepting never changes your graph or manuscript until you explicitly send an idea to Change Review.
         </p>
       </header>

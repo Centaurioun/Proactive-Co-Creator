@@ -59,7 +59,7 @@ const HistoryPanel: React.FC<HistoryPanelProps> = ({
   }, [historyTarget]);
 
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto bg-[#fbfaf7] p-4 text-[#25262a] dark:bg-gray-950 dark:text-gray-100 sm:p-6">
+    <div className="pcc-shell flex-1 min-h-0 overflow-y-auto p-4 sm:p-6">
       <RevisionComparisonSection
         project={project}
         onRestoreRevision={onRestoreRevision}

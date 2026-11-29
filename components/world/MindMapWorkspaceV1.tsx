@@ -18,13 +18,13 @@ export interface MindMapWorkspaceV1Props {
 }
 
 const NODE_KIND_COLORS: Record<MindMapNodeRecord['nodeKind'], string> = {
-  root: 'border-indigo-500 bg-indigo-50 text-indigo-950 dark:bg-indigo-950/60 dark:text-indigo-100',
-  theme: 'border-amber-500/70 bg-amber-50/70 text-amber-950 dark:bg-amber-950/35 dark:text-amber-100',
-  plot: 'border-sky-500/70 bg-sky-50/70 text-sky-950 dark:bg-sky-950/35 dark:text-sky-100',
-  character: 'border-emerald-500/70 bg-emerald-50/70 text-emerald-950 dark:bg-emerald-950/35 dark:text-emerald-100',
-  setting: 'border-teal-500/70 bg-teal-50/70 text-teal-950 dark:bg-teal-950/35 dark:text-teal-100',
-  rule: 'border-rose-500/70 bg-rose-50/70 text-rose-950 dark:bg-rose-950/35 dark:text-rose-100',
-  idea: 'border-violet-500/70 bg-violet-50/70 text-violet-950 dark:bg-violet-950/35 dark:text-violet-100',
+  root: 'border-pcc-action bg-pcc-draft text-pcc-ink dark:border-pcc-dark-action dark:bg-pcc-dark-draft dark:text-pcc-dark-ink',
+  theme: 'border-pcc-stale-ink/60 bg-pcc-stale text-pcc-stale-ink dark:border-pcc-dark-stale-ink/60 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink',
+  plot: 'border-pcc-action/60 bg-pcc-surface text-pcc-ink dark:border-pcc-dark-action/60 dark:bg-pcc-dark-surface dark:text-pcc-dark-ink',
+  character: 'border-pcc-evidence-ink/60 bg-pcc-evidence text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/60 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink',
+  setting: 'border-pcc-control bg-pcc-mat text-pcc-ink dark:border-pcc-dark-control dark:bg-pcc-dark-mat dark:text-pcc-dark-ink',
+  rule: 'border-pcc-danger-ink/60 bg-pcc-danger text-pcc-danger-ink dark:border-pcc-dark-danger-ink/60 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink',
+  idea: 'border-pcc-inference-ink/60 bg-pcc-inference text-pcc-inference-ink dark:border-pcc-dark-inference-ink/60 dark:bg-pcc-dark-inference dark:text-pcc-dark-inference-ink',
   note: 'border-pcc-line bg-pcc-surface text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink',
 };
 
@@ -193,7 +193,7 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
   return (
     <div data-testid="world-mind-map-v1" className="flex h-full min-h-0 flex-col gap-2.5">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-line bg-pcc-canvas/70 px-3 py-2 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/70">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-line bg-pcc-mat/70 px-3 py-2 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-mat/70">
         <div className="flex flex-wrap items-center gap-2">
           <input
             type="search"
@@ -201,9 +201,9 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Filter branches, entities, or ideas..."
             aria-label="Filter spatial mind map"
-            className="w-48 rounded border border-pcc-line bg-pcc-surface px-2.5 py-1 text-xs text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
+            className="w-48 rounded border border-pcc-control/70 bg-pcc-surface px-2.5 py-1 text-xs text-pcc-ink dark:border-pcc-dark-control/70 dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
           />
-          <div role="group" aria-label="Mind map status filter" className="flex rounded bg-pcc-surface p-0.5 dark:bg-pcc-dark-surface">
+          <div role="group" aria-label="Mind map status filter" className="flex rounded border border-pcc-line bg-pcc-surface p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
             {(
               [
                 ['all', 'All'],
@@ -218,7 +218,7 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                 onClick={() => setStatusFilter(key)}
                 className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
                   statusFilter === key
-                    ? 'bg-pcc-action text-white'
+                    ? 'bg-pcc-action text-pcc-action-contrast dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast'
                     : 'text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-ink'
                 }`}
               >
@@ -230,7 +230,7 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
             <button
               type="button"
               onClick={() => setFocusedBranchId(null)}
-              className="rounded border border-indigo-400/50 bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-200"
+              className="rounded border border-pcc-action/45 bg-pcc-draft px-2 py-0.5 text-[11px] font-semibold text-pcc-action dark:border-pcc-dark-action/45 dark:bg-pcc-dark-draft dark:text-pcc-dark-action"
             >
               Show All Branches
             </button>
@@ -329,10 +329,10 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                       <path
                         d={`M ${src.x} ${src.y} Q ${midX} ${src.y} ${tgt.x} ${tgt.y}`}
                         fill="none"
-                        stroke={isExp ? '#8b5cf6' : '#64748b'}
+                        stroke={isExp ? 'var(--accent-inference)' : 'var(--border-control)'}
                         strokeWidth={isExp ? 1.5 : 1.75}
                         strokeDasharray={isExp ? '5 4' : undefined}
-                        opacity={0.7}
+                        opacity={0.78}
                       />
                       {edge.label && (
                         <text
@@ -340,7 +340,7 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                           y={midY - 4}
                           textAnchor="middle"
                           fontSize="10"
-                          className="fill-slate-500 dark:fill-slate-400"
+                          fill="var(--text-muted)"
                         >
                           {edge.label}
                         </text>
@@ -366,7 +366,7 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                     className={`absolute max-w-[175px] rounded-lg border px-2.5 py-1.5 text-left text-xs shadow-sm transition ${
                       isDashed ? 'border-dashed' : 'border-solid'
                     } ${NODE_KIND_COLORS[node.nodeKind]} ${
-                      isSelected ? 'ring-2 ring-indigo-500' : ''
+                      isSelected ? 'ring-2 ring-pcc-focus dark:ring-pcc-dark-focus' : ''
                     }`}
                   >
                     <button
@@ -472,7 +472,7 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                   <button
                     type="button"
                     onClick={() => onSendNodeToStudio(selectedNode)}
-                    className="rounded border border-indigo-400/50 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-200"
+                    className="rounded border border-pcc-action/45 bg-pcc-draft px-2 py-1 text-[11px] font-semibold text-pcc-action hover:opacity-90 dark:border-pcc-dark-action/45 dark:bg-pcc-dark-draft dark:text-pcc-dark-action"
                   >
                     Explore in Studio →
                   </button>
@@ -482,14 +482,14 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                     <button
                       type="button"
                       onClick={() => handleToggleCustomNodeStatus(selectedNode.id)}
-                      className="rounded border border-emerald-500/40 px-2 py-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-300"
+                      className="rounded border border-pcc-evidence-ink/40 bg-pcc-evidence px-2 py-1 text-[11px] font-medium text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/40 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink"
                     >
                       Mark {selectedNode.epistemicStatus === 'accepted' ? 'Exploratory' : 'Accepted'}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRemoveCustomNode(selectedNode.id)}
-                      className="rounded border border-red-400/40 px-2 py-1 text-[11px] text-red-600 dark:text-red-300"
+                      className="rounded border border-pcc-danger-ink/40 bg-pcc-danger px-2 py-1 text-[11px] text-pcc-danger-ink dark:border-pcc-dark-danger-ink/40 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink"
                     >
                       Remove Node
                     </button>
@@ -504,7 +504,7 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                     aria-label="Target mind map node"
                     value={edgeTargetId}
                     onChange={(e) => setEdgeTargetId(e.target.value)}
-                    className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                    className="w-full rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
                   >
                     <option value="">Select target node…</option>
                     {projection.nodes
@@ -521,12 +521,12 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                       value={edgeLabel}
                       onChange={(e) => setEdgeLabel(e.target.value)}
                       placeholder="Link label (e.g., mirrors)"
-                      className="min-w-0 flex-1 rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                      className="min-w-0 flex-1 rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
                     />
                     <button
                       type="submit"
                       disabled={!edgeTargetId}
-                      className="rounded bg-pcc-action px-2.5 py-1 text-[11px] font-semibold text-white disabled:opacity-45"
+                      className="rounded bg-pcc-action px-2.5 py-1 text-[11px] font-semibold text-pcc-action-contrast disabled:opacity-45 dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast"
                     >
                       Link
                     </button>
@@ -546,14 +546,14 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                 value={newLabel}
                 onChange={(e) => setNewLabel(e.target.value)}
                 placeholder="Idea, motif, or question label…"
-                className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                className="w-full rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1.5 text-xs dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
               />
               <div className="grid grid-cols-2 gap-1.5">
                 <select
                   aria-label="Parent branch"
                   value={newParentId}
                   onChange={(e) => setNewParentId(e.target.value)}
-                  className="rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  className="rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
                 >
                   {branchTargets.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -565,7 +565,7 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                   aria-label="Node epistemic status"
                   value={newStatus}
                   onChange={(e) => setNewStatus(e.target.value as 'accepted' | 'exploratory')}
-                  className="rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  className="rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
                 >
                   <option value="exploratory">◌ Exploratory</option>
                   <option value="accepted">● Accepted</option>
@@ -575,7 +575,7 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                 aria-label="Node kind"
                 value={newKind}
                 onChange={(e) => setNewKind(e.target.value as MindMapNodeRecord['nodeKind'])}
-                className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                className="w-full rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
               >
                 <option value="idea">Idea / Question</option>
                 <option value="theme">Theme</option>
@@ -590,12 +590,12 @@ export const MindMapWorkspaceV1: React.FC<MindMapWorkspaceV1Props> = ({
                 value={newNote}
                 onChange={(e) => setNewNote(e.target.value)}
                 placeholder="Optional note or quote…"
-                className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                className="w-full rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
               />
               <button
                 type="submit"
                 disabled={!newLabel.trim()}
-                className="w-full rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-45"
+                className="w-full rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-pcc-action-contrast hover:bg-pcc-action-hover disabled:opacity-45 dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast dark:hover:bg-pcc-dark-action-hover"
               >
                 Add Node to Mind Map
               </button>

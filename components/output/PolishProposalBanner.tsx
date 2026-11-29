@@ -5,6 +5,7 @@
 
 import React from 'react';
 import type { AiPolishProposal } from '../../shared/types';
+import { ATELIER_BTN_PRIMARY, ATELIER_BTN_SECONDARY } from '../ui/AtelierPrimitives';
 
 interface PolishProposalBannerProps {
   polishProposal: AiPolishProposal;
@@ -29,18 +30,18 @@ const PolishProposalBanner: React.FC<PolishProposalBannerProps> = ({
     <div
       role="region"
       aria-label="Staged AI Polish Proposal"
-      className={`mb-3 p-3 rounded-md border space-y-2 flex-shrink-0 ${
+      className={`mb-3 flex-shrink-0 space-y-2 rounded-md border p-3 ${
         isPolishStale
-          ? 'bg-amber-50/90 dark:bg-amber-950/50 border-amber-300 dark:border-amber-800'
-          : 'bg-indigo-50/80 dark:bg-indigo-950/50 border-indigo-300 dark:border-indigo-800'
+          ? 'border-pcc-stale/45 bg-pcc-stale/15 dark:border-pcc-dark-stale/45 dark:bg-pcc-dark-stale/15'
+          : 'pcc-draft-surface'
       }`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span
           className={`text-xs font-bold ${
             isPolishStale
-              ? 'text-amber-900 dark:text-amber-200'
-              : 'text-indigo-900 dark:text-indigo-200'
+              ? 'text-pcc-stale-ink dark:text-pcc-dark-stale-ink'
+              : 'text-pcc-action dark:text-pcc-dark-action'
           }`}
         >
           {isPolishStale
@@ -53,7 +54,7 @@ const PolishProposalBanner: React.FC<PolishProposalBannerProps> = ({
               type="button"
               onClick={onPolishPromptWithAi}
               disabled={isPolishingPrompt}
-              className="px-2.5 py-1 text-xs font-semibold rounded bg-amber-600 hover:bg-amber-700 text-white"
+              className="rounded-md bg-pcc-stale-ink px-2.5 py-1 text-xs font-semibold text-white hover:opacity-90 dark:bg-pcc-dark-stale-ink dark:text-pcc-dark-canvas"
             >
               {isPolishingPrompt ? 'Re-polishing...' : 'Re-polish Current Prompt'}
             </button>
@@ -62,7 +63,7 @@ const PolishProposalBanner: React.FC<PolishProposalBannerProps> = ({
             <button
               type="button"
               onClick={onAcceptPolishProposal}
-              className="px-2.5 py-1 text-xs font-semibold rounded bg-indigo-600 hover:bg-indigo-700 text-white"
+              className={`${ATELIER_BTN_PRIMARY} px-2.5 py-1`}
             >
               Accept Polished Prompt
             </button>
@@ -71,7 +72,7 @@ const PolishProposalBanner: React.FC<PolishProposalBannerProps> = ({
             <button
               type="button"
               onClick={onRejectPolishProposal}
-              className="px-2.5 py-1 text-xs font-medium rounded bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border border-gray-300 dark:border-gray-700 hover:bg-gray-100"
+              className={`${ATELIER_BTN_SECONDARY} px-2.5 py-1`}
             >
               Discard Proposal
             </button>
@@ -79,11 +80,11 @@ const PolishProposalBanner: React.FC<PolishProposalBannerProps> = ({
         </div>
       </div>
       {isPolishStale && polishStaleReason && (
-        <p className="text-xs text-amber-800 dark:text-amber-300" role="alert">
+        <p className="text-xs text-pcc-stale-ink dark:text-pcc-dark-stale-ink" role="alert">
           {polishStaleReason}
         </p>
       )}
-      <pre className="p-2 rounded bg-white dark:bg-gray-900 border border-indigo-200 dark:border-indigo-900 text-xs text-gray-800 dark:text-gray-200 whitespace-pre-wrap font-mono max-h-28 overflow-y-auto">
+      <pre className="pcc-sheet max-h-28 overflow-y-auto whitespace-pre-wrap rounded p-2 font-mono text-xs text-pcc-ink dark:text-pcc-dark-ink">
         {polishProposal.polishedPrompt || polishProposal.proposedPrompt}
       </pre>
     </div>

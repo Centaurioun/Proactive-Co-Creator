@@ -106,6 +106,80 @@ export const WORKSPACE_PRESETS_KEY = 'proactive_co_creator_workspace_presets_v1'
 export const WORKSPACE_LAUNCH_BEHAVIOR_KEY = 'proactive_co_creator_launch_behavior_v1';
 export const WORKSPACE_LOCAL_ACTIVITY_KEY = 'proactive_co_creator_local_activity_v1';
 export const GENERAL_CREATIVE_DNA_KEY = 'proactive_co_creator_general_creative_dna_v1';
+export const PROSE_TYPOGRAPHY_KEY = 'proactive_co_creator_prose_typography_v1';
+
+export type ProseFontChoice = 'literata' | 'dm-sans' | 'system-serif';
+
+export interface ProseTypographyPreference {
+  font: ProseFontChoice;
+  fontSizePx: number;
+  lineHeight: number;
+  measureCh: number;
+}
+
+export const DEFAULT_PROSE_TYPOGRAPHY_PREFERENCE: ProseTypographyPreference = {
+  font: 'literata',
+  fontSizePx: 17,
+  lineHeight: 1.7,
+  measureCh: 70,
+};
+
+export function clampProseTypographyPreference(
+  input: Partial<ProseTypographyPreference> | null | undefined
+): ProseTypographyPreference {
+  const font: ProseFontChoice =
+    input?.font === 'dm-sans' || input?.font === 'system-serif' || input?.font === 'literata'
+      ? input.font
+      : DEFAULT_PROSE_TYPOGRAPHY_PREFERENCE.font;
+  const rawSize = typeof input?.fontSizePx === 'number' && Number.isFinite(input.fontSizePx)
+    ? input.fontSizePx
+    : DEFAULT_PROSE_TYPOGRAPHY_PREFERENCE.fontSizePx;
+  const rawLh = typeof input?.lineHeight === 'number' && Number.isFinite(input.lineHeight)
+    ? input.lineHeight
+    : DEFAULT_PROSE_TYPOGRAPHY_PREFERENCE.lineHeight;
+  const rawMeasure = typeof input?.measureCh === 'number' && Number.isFinite(input.measureCh)
+    ? input.measureCh
+    : DEFAULT_PROSE_TYPOGRAPHY_PREFERENCE.measureCh;
+  return {
+    font,
+    fontSizePx: Math.min(22, Math.max(14, Math.round(rawSize))),
+    lineHeight: Number(Math.min(2.0, Math.max(1.4, rawLh)).toFixed(2)),
+    measureCh: Math.min(84, Math.max(56, Math.round(rawMeasure))),
+  };
+}
+
+export function proseFontStack(font: ProseFontChoice): string {
+  if (font === 'dm-sans') return '"DM Sans", ui-sans-serif, system-ui, sans-serif';
+  if (font === 'system-serif') return 'Georgia, Cambria, "Times New Roman", Times, serif';
+  return '"Literata", Georgia, Cambria, "Times New Roman", serif';
+}
+
+export function readProseTypographyPreference(
+  storage: WorkspacePreferenceStorage | null | undefined = browserPreferenceStorage()
+): ProseTypographyPreference {
+  if (!storage) return DEFAULT_PROSE_TYPOGRAPHY_PREFERENCE;
+  try {
+    const raw = storage.getItem(PROSE_TYPOGRAPHY_KEY);
+    if (!raw) return DEFAULT_PROSE_TYPOGRAPHY_PREFERENCE;
+    const parsed = JSON.parse(raw) as Partial<ProseTypographyPreference>;
+    return clampProseTypographyPreference(parsed);
+  } catch {
+    return DEFAULT_PROSE_TYPOGRAPHY_PREFERENCE;
+  }
+}
+
+export function writeProseTypographyPreference(
+  pref: ProseTypographyPreference,
+  storage: WorkspacePreferenceStorage | null | undefined = browserPreferenceStorage()
+): boolean {
+  if (!storage) return false;
+  try {
+    storage.setItem(PROSE_TYPOGRAPHY_KEY, JSON.stringify(clampProseTypographyPreference(pref)));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function browserPreferenceStorage(): WorkspacePreferenceStorage | null {
   try {

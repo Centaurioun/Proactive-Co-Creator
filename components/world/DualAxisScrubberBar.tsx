@@ -70,7 +70,7 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
   return (
     <div
       data-testid="dual-axis-scrubber-bar"
-      className={`flex flex-wrap items-center justify-between gap-2.5 border-b border-pcc-line bg-pcc-surface/90 px-3 py-2 text-xs text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface/90 dark:text-pcc-dark-ink ${
+      className={`flex flex-wrap items-center justify-between gap-2.5 border-b border-pcc-line bg-pcc-surface px-3 py-2 text-xs text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink ${
         compact ? 'text-[11px]' : ''
       }`}
     >
@@ -78,7 +78,7 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
         <div
           role="group"
           aria-label="Perspective mode"
-          className="inline-flex rounded-md border border-pcc-line bg-pcc-canvas p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+          className="inline-flex rounded-md border border-pcc-line bg-pcc-mat p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-mat"
         >
           <button
             type="button"
@@ -87,8 +87,8 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
             onClick={() => handleToggleMode('author')}
             className={`whitespace-nowrap rounded px-2.5 py-1 text-xs font-semibold transition-colors ${
               state.mode === 'author'
-                ? 'bg-pcc-surface text-pcc-action shadow-xs dark:bg-pcc-dark-surface dark:text-pcc-dark-ink'
-                : 'text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted'
+                ? 'bg-pcc-surface text-pcc-action shadow-xs dark:bg-pcc-dark-surface dark:text-pcc-dark-action'
+                : 'text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-ink'
             }`}
           >
             Author (Full)
@@ -101,8 +101,8 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
             onClick={() => handleToggleMode('reader')}
             className={`whitespace-nowrap rounded px-2.5 py-1 text-xs font-semibold transition-colors disabled:opacity-45 ${
               state.mode === 'reader'
-                ? 'bg-amber-600 text-white shadow-xs'
-                : 'text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted'
+                ? 'bg-pcc-stale-ink text-white shadow-xs dark:bg-pcc-dark-stale-ink dark:text-pcc-dark-canvas'
+                : 'text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-ink'
             }`}
           >
             Reader As-Of
@@ -130,7 +130,7 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
                     readerCutoffCharOffset: null,
                   });
                 }}
-                className="max-w-[200px] truncate rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                className="max-w-[200px] truncate rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-xs dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
               >
                 {sections.map((sec, idx) => (
                   <option key={sec.id} value={idx + 1}>
@@ -158,7 +158,7 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
                       readerCutoffCharOffset: val >= maxChars ? null : val,
                     });
                   }}
-                  className="w-24 accent-amber-600"
+                  className="w-24 accent-pcc-stale-ink dark:accent-pcc-dark-stale-ink"
                 />
                 <span className="font-mono text-[11px] tabular-nums text-pcc-muted dark:text-pcc-dark-muted">
                   {state.readerCutoffCharOffset === null ? 'End' : `${currentCharOffset}/${maxChars}`}
@@ -188,7 +188,7 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
                 worldTimeFilter: e.target.value,
               })
             }
-            className="max-w-[170px] truncate rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+            className="max-w-[170px] truncate rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-xs dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
           >
             <option value="all">All story-world times</option>
             {state.mode === 'reader' && (
@@ -206,14 +206,14 @@ export const DualAxisScrubberBar: React.FC<DualAxisScrubberBarProps> = ({
       <div className="flex flex-wrap items-center gap-2.5 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
         {isFiltered ? (
           <>
-            <span data-testid="scrubber-hidden-summary" className="tabular-nums text-amber-800 dark:text-amber-300">
+            <span data-testid="scrubber-hidden-summary" className="font-medium tabular-nums text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
               Boundary active · Hidden: {projection.hiddenSectionCount} scenes / {projection.hiddenEntityCount} entities / {projection.hiddenAttributeCount} attrs
             </span>
             <button
               type="button"
               data-testid="scrubber-reset-btn"
               onClick={() => handleToggleMode('author')}
-              className="whitespace-nowrap rounded border border-amber-500/40 bg-amber-50 px-2 py-0.5 font-semibold text-amber-900 hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-200"
+              className="whitespace-nowrap rounded border border-pcc-stale-ink/35 bg-pcc-stale px-2 py-0.5 font-semibold text-pcc-stale-ink hover:opacity-90 dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink"
             >
               Reset to Full Manuscript
             </button>

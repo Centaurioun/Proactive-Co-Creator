@@ -5,6 +5,12 @@
 
 import React from 'react';
 import type { GenerationMode } from '../shared/types';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+} from './ui/AtelierPrimitives';
 
 interface WorkspaceBottomBarProps {
   pendingDecisionCount: number;
@@ -52,14 +58,14 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
   return (
     <footer
       aria-label="Change review, undo/redo, and generation controls"
-      className="bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 px-3 sm:px-4 py-2 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3 flex-shrink-0 z-30"
+      className="z-30 flex flex-shrink-0 flex-wrap items-center justify-between gap-2 border-t border-pcc-line bg-pcc-surface px-3 py-2 text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink sm:gap-3 sm:px-4"
     >
       {/* Left: Undo / Redo & Pending Change Review */}
-      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
+      <div className="flex min-w-0 flex-wrap items-center gap-1.5 sm:gap-2">
         <div
           role="group"
           aria-label="Undo and Redo"
-          className="flex items-center rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden"
+          className="inline-flex overflow-hidden rounded-lg border border-pcc-control dark:border-pcc-dark-control"
         >
           <button
             type="button"
@@ -67,7 +73,7 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
             disabled={!canUndo}
             title={undoLabel ? `Undo: ${undoLabel}` : 'Undo last confirmed change'}
             aria-label="Undo"
-            className="px-2.5 sm:px-3 py-1.5 min-h-[36px] text-xs font-medium bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors border-r border-gray-200 dark:border-gray-700 whitespace-nowrap"
+            className="min-h-9 border-r border-pcc-line bg-pcc-surface px-2.5 text-xs font-medium text-pcc-ink transition-colors hover:bg-pcc-mat disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat sm:px-3"
           >
             Undo
           </button>
@@ -77,13 +83,13 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
             disabled={!canRedo}
             title={redoLabel ? `Redo: ${redoLabel}` : 'Redo undone change'}
             aria-label="Redo"
-            className="px-2.5 sm:px-3 py-1.5 min-h-[36px] text-xs font-medium bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+            className="min-h-9 bg-pcc-surface px-2.5 text-xs font-medium text-pcc-ink transition-colors hover:bg-pcc-mat disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pcc-focus dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat sm:px-3"
           >
             Redo
           </button>
         </div>
 
-        <span className="text-xs text-gray-500 dark:text-gray-400 font-mono tabular-nums hidden sm:inline">
+        <span className="hidden font-mono text-xs text-pcc-muted pcc-tabular sm:inline dark:text-pcc-dark-muted">
           {pendingDecisionCount} pending · {revisionCount} rev{revisionCount === 1 ? '' : 's'}
         </span>
 
@@ -91,7 +97,7 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
           <button
             type="button"
             onClick={onAcceptAllPending}
-            className="px-2.5 sm:px-3 py-1.5 min-h-[36px] text-xs font-semibold rounded-lg bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-900 dark:text-gray-100 border border-gray-300 dark:border-gray-700 transition-colors whitespace-nowrap"
+            className={ATELIER_BTN_SECONDARY}
           >
             Accept All Pending ({pendingDecisionCount})
           </button>
@@ -101,18 +107,18 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
           ref={reviewButtonRef}
           type="button"
           onClick={onReviewChanges}
-          className="px-2.5 sm:px-3 py-1.5 min-h-[36px] text-xs font-medium rounded-lg border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors whitespace-nowrap inline-flex items-center"
+          className={ATELIER_BTN_SECONDARY}
         >
           Review Plan &amp; Prompt
         </button>
       </div>
 
       {/* Right: Mode Selector ('story' | 'image') & Primary Generation Action */}
-      <div className={`flex flex-wrap items-center gap-2 sm:gap-2.5 min-w-0 ${compactOnMobile ? 'hidden xl:flex' : ''}`}>
+      <div className={`flex min-w-0 flex-wrap items-center gap-2 sm:gap-2.5 ${compactOnMobile ? 'hidden xl:flex' : ''}`}>
         <button
           type="button"
           onClick={onToggleOutputDrawer}
-          className="px-2.5 sm:px-3 py-1.5 min-h-[36px] text-xs font-medium rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors whitespace-nowrap"
+          className={ATELIER_BTN_SECONDARY}
         >
           {showOutputDrawer ? 'Hide Output Panel' : 'Show Prompt & Output'}
           {isOutdated ? ' (Updated)' : ''}
@@ -121,17 +127,13 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
         <div
           role="group"
           aria-label="Generation mode"
-          className="flex bg-gray-100 dark:bg-gray-800 p-0.5 rounded-lg border border-gray-200 dark:border-gray-700"
+          className={ATELIER_SEGMENT_GROUP}
         >
           <button
             type="button"
             onClick={() => onModeChange('story')}
             aria-pressed={mode === 'story'}
-            className={`px-3 py-1 min-h-[32px] text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-              mode === 'story'
-                ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-            }`}
+            className={ATELIER_SEGMENT_TAB(mode === 'story')}
           >
             Story
           </button>
@@ -139,11 +141,7 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
             type="button"
             onClick={() => onModeChange('image')}
             aria-pressed={mode === 'image'}
-            className={`px-3 py-1 min-h-[32px] text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-              mode === 'image'
-                ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-            }`}
+            className={ATELIER_SEGMENT_TAB(mode === 'image')}
           >
             Image
           </button>
@@ -154,7 +152,7 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
           type="button"
           onClick={onGenerate}
           disabled={isGenerating}
-          className="px-4 py-2 min-h-[38px] text-xs sm:text-sm font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white shadow-xs transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className={ATELIER_BTN_PRIMARY}
         >
           {isGenerating
             ? mode === 'story'

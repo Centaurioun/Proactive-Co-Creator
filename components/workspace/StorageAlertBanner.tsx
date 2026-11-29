@@ -62,23 +62,26 @@ const StorageAlertBanner: React.FC<StorageAlertBannerProps> = ({
         <div
           role="alert"
           aria-label="Storage conflict or quota alert"
-          className="bg-amber-50 dark:bg-amber-950/80 border-b border-amber-300 dark:border-amber-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-950 dark:text-amber-100 flex-shrink-0 z-40"
+          className="z-40 flex flex-shrink-0 flex-wrap items-center justify-between gap-3 border-b border-pcc-stale-ink/35 bg-pcc-stale px-4 py-2.5 text-xs text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink"
         >
-          <span className="font-medium">{visibleStorageAlert.message}</span>
+          <span className="font-medium">
+            <span aria-hidden="true" className="mr-1.5">◐</span>
+            {visibleStorageAlert.message}
+          </span>
           <div className="flex flex-wrap items-center gap-2">
             {visibleStorageAlert.type === 'conflict' && (
               <>
                 <button
                   type="button"
                   onClick={() => onReloadFromStorage('prefer-idb')}
-                  className="px-2.5 py-1 rounded font-semibold bg-amber-700 hover:bg-amber-800 text-white"
+                  className="rounded-md bg-pcc-action px-2.5 py-1 font-semibold text-pcc-action-contrast hover:bg-pcc-action-hover dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast dark:hover:bg-pcc-dark-action-hover"
                 >
                   Reload Latest from Storage
                 </button>
                 <button
                   type="button"
                   onClick={onForceOverwriteStorage}
-                  className="px-2.5 py-1 rounded font-semibold bg-white dark:bg-gray-800 border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100"
+                  className="rounded-md border border-pcc-control bg-pcc-surface px-2.5 py-1 font-semibold text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat"
                 >
                   Keep My Version (Overwrite)
                 </button>
@@ -88,7 +91,7 @@ const StorageAlertBanner: React.FC<StorageAlertBannerProps> = ({
               <button
                 type="button"
                 onClick={() => onReloadFromStorage()}
-                className="px-2.5 py-1 rounded font-semibold bg-amber-700 hover:bg-amber-800 text-white"
+                className="rounded-md bg-pcc-action px-2.5 py-1 font-semibold text-pcc-action-contrast hover:bg-pcc-action-hover dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast dark:hover:bg-pcc-dark-action-hover"
               >
                 Retry Storage Read
               </button>
@@ -96,7 +99,7 @@ const StorageAlertBanner: React.FC<StorageAlertBannerProps> = ({
             <button
               type="button"
               onClick={onExportBackupJson}
-              className="px-2.5 py-1 rounded font-medium bg-white dark:bg-gray-800 border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100"
+              className="rounded-md border border-pcc-control bg-pcc-surface px-2.5 py-1 font-medium text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat"
             >
               Export Backup JSON
             </button>
@@ -110,7 +113,7 @@ const StorageAlertBanner: React.FC<StorageAlertBannerProps> = ({
                     `r${conflictProj.revision}-stored-copy`
                   );
                 }}
-                className="px-2.5 py-1 rounded font-medium bg-white dark:bg-gray-800 border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100"
+                className="rounded-md border border-pcc-control bg-pcc-surface px-2.5 py-1 font-medium text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat"
               >
                 Export Stored Copy
               </button>
@@ -118,7 +121,7 @@ const StorageAlertBanner: React.FC<StorageAlertBannerProps> = ({
             <button
               type="button"
               onClick={onDismissStorageAlert}
-              className="text-amber-700 dark:text-amber-300 hover:underline px-1"
+              className="px-1.5 py-1 font-medium underline-offset-2 hover:underline"
             >
               Dismiss
             </button>
@@ -128,13 +131,13 @@ const StorageAlertBanner: React.FC<StorageAlertBannerProps> = ({
 
       {statusNotification && (
         <div
-          className="fixed bottom-20 left-3 right-3 z-[1850] pointer-events-auto xl:right-4 xl:left-auto xl:w-full xl:max-w-md"
+          className="pointer-events-auto fixed bottom-20 left-3 right-3 z-[1850] xl:left-auto xl:right-4 xl:w-full xl:max-w-md"
           role="status"
           aria-live="polite"
         >
-          <div className="bg-gray-900 dark:bg-gray-800 border border-gray-700 text-white px-4 py-2.5 rounded-lg shadow-lg flex items-center justify-between gap-3 text-xs">
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-pcc-control bg-pcc-surface px-4 py-2.5 text-xs text-pcc-ink shadow-lg dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink">
             <span className="font-medium">{statusNotification}</span>
-            <div className="flex items-center gap-1 shrink-0">
+            <div className="flex shrink-0 items-center gap-1">
               {canUndo && onUndo && (
                 <button
                   type="button"
@@ -143,7 +146,7 @@ const StorageAlertBanner: React.FC<StorageAlertBannerProps> = ({
                     onDismissStatusNotification();
                   }}
                   title={undoLabel ? `Undo: ${undoLabel}` : 'Undo last change'}
-                  className="min-h-9 rounded border border-gray-500 px-2.5 py-1 text-xs font-semibold text-white hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                  className="min-h-9 rounded-md border border-pcc-control bg-pcc-mat px-2.5 py-1 text-xs font-semibold text-pcc-ink hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-control dark:bg-pcc-dark-mat dark:text-pcc-dark-ink"
                 >
                   Undo
                 </button>
@@ -151,7 +154,7 @@ const StorageAlertBanner: React.FC<StorageAlertBannerProps> = ({
               <button
                 type="button"
                 onClick={onDismissStatusNotification}
-                className="min-h-11 min-w-11 inline-flex items-center justify-center text-gray-300 hover:text-white rounded"
+                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-ink"
                 aria-label="Dismiss status notification"
               >
                 &times;

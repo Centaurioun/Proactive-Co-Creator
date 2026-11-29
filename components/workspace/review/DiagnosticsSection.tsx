@@ -10,7 +10,16 @@ import type { DiagnosticFixAlternative } from '../../../shared/narrativeAiSchema
 import type { ClientBudgetDisclosure } from '../../../lib/narrative/aiBudgetClient';
 import type { ReadinessItem } from '../../../lib/narrative/diagnostics/engine';
 import type { CitationAnchorInput } from '../../../lib/narrative/context/citationAnchorResolver';
-import { workspaceButton } from '../../manuscript/ManuscriptEditor';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_QUIET,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SELECT,
+  AtelierAsyncBanner,
+  AtelierStatusBadge,
+} from '../../ui/AtelierPrimitives';
 import ProposalReviewPanel from './ProposalReviewPanel';
 import {
   isProposalReviewContextCurrent,
@@ -66,16 +75,18 @@ const SemanticAnalysisPanel: React.FC<SemanticAnalysisPanelProps> = ({
   onRunSemanticDiagnostics,
   onCancelSemanticDiagnostics,
 }) => (
-  <div className="space-y-2.5 rounded border border-gray-200 bg-gray-50/70 p-3 text-xs dark:border-gray-800 dark:bg-gray-900/60">
-    <h3 className="font-semibold">Analyze Consistency (AI Semantic Pass)</h3>
+  <div className="space-y-2.5 rounded-xl border border-pcc-line bg-pcc-canvas/70 p-3.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/70">
+    <h3 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">Analyze Consistency (AI Semantic Pass)</h3>
     {!aiConfigured && (
-      <p role="status" className="rounded border border-amber-300 bg-amber-50 p-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-        No AI provider is currently connected. Configure a provider in AI Settings; local deterministic checks and local fixes remain fully functional.
-      </p>
+      <AtelierAsyncBanner
+        tone="belief"
+        phaseLabel="No AI provider is currently connected"
+        detail="Configure a provider in AI Settings; local deterministic checks and local fixes remain fully functional."
+      />
     )}
     <div className="flex flex-wrap items-end gap-2">
       <label className="space-y-1">
-        <span className="block font-medium">Scope</span>
+        <span className="block font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Scope</span>
         <select
           value={diagScope}
           onChange={(e) => {
@@ -83,7 +94,7 @@ const SemanticAnalysisPanel: React.FC<SemanticAnalysisPanelProps> = ({
             setDiagScope(e.target.value as typeof diagScope);
             setDiagTargetId('');
           }}
-          className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-950"
+          className={`${ATELIER_SELECT} py-1 text-xs`}
         >
           <option value="full">Full Project</option>
           <option value="changed">Changed Scope</option>
@@ -93,14 +104,14 @@ const SemanticAnalysisPanel: React.FC<SemanticAnalysisPanelProps> = ({
       </label>
       {diagScope === 'scene' && (
         <label className="space-y-1">
-          <span className="block font-medium">Scene</span>
+          <span className="block font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Scene</span>
           <select
             value={diagTargetId}
             onChange={(e) => {
               onResetDiagnosticScope();
               setDiagTargetId(e.target.value);
             }}
-            className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-950"
+            className={`${ATELIER_SELECT} py-1 text-xs`}
           >
             <option value="">Select scene…</option>
             {sections.map((s) => <option key={s.id} value={s.id}>{s.title || s.kind}</option>)}
@@ -109,14 +120,14 @@ const SemanticAnalysisPanel: React.FC<SemanticAnalysisPanelProps> = ({
       )}
       {diagScope === 'entity' && (
         <label className="space-y-1">
-          <span className="block font-medium">Entity</span>
+          <span className="block font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Entity</span>
           <select
             value={diagTargetId}
             onChange={(e) => {
               onResetDiagnosticScope();
               setDiagTargetId(e.target.value);
             }}
-            className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-950"
+            className={`${ATELIER_SELECT} py-1 text-xs`}
           >
             <option value="">Select entity…</option>
             {project.snapshot.entities.filter((e) => e.category !== 'scene').map((e) => (
@@ -127,11 +138,11 @@ const SemanticAnalysisPanel: React.FC<SemanticAnalysisPanelProps> = ({
       )}
       {diagSegmentCount > 1 && setDiagSegmentIndex && (
         <label className="space-y-1">
-          <span className="block font-medium">Segment</span>
+          <span className="block font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Segment</span>
           <select
             value={diagSegmentIndex}
             onChange={(e) => setDiagSegmentIndex(Number(e.target.value))}
-            className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-950"
+            className={`${ATELIER_SELECT} py-1 text-xs`}
           >
             {Array.from({ length: diagSegmentCount }, (_, i) => (
               <option key={i} value={i}>Segment {i + 1} of {diagSegmentCount}</option>
@@ -143,7 +154,7 @@ const SemanticAnalysisPanel: React.FC<SemanticAnalysisPanelProps> = ({
         type="button"
         disabled={diagBusy || !aiConfigured || !diagBudget.withinLimit || ((diagScope === 'scene' || diagScope === 'entity') && !diagTargetId)}
         onClick={onRunSemanticDiagnostics}
-        className="rounded bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-45"
+        className={ATELIER_BTN_PRIMARY}
       >
         {diagBusy
           ? 'Analyzing…'
@@ -155,23 +166,23 @@ const SemanticAnalysisPanel: React.FC<SemanticAnalysisPanelProps> = ({
         <button
           type="button"
           onClick={onCancelSemanticDiagnostics}
-          className="rounded border border-red-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 dark:border-red-800 dark:bg-gray-950 dark:text-red-300"
+          className={ATELIER_BTN_DANGER}
         >
           Cancel
         </button>
       )}
     </div>
     {diagCoverageSummary && (
-      <p className="text-[11px] text-gray-700 dark:text-gray-300">
+      <p className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
         Coverage: {diagCoverageSummary}
       </p>
     )}
-    <p className="text-[11px] tabular-nums text-gray-600 dark:text-gray-400">
+    <p className="text-[11px] pcc-tabular text-pcc-muted dark:text-pcc-dark-muted">
       Preflight: {diagBudget.inputChars.toLocaleString()} / {diagBudget.maxInputChars.toLocaleString()} chars · ~{diagBudget.estimatedInputTokens.toLocaleString()} / {diagBudget.maxInputTokens.toLocaleString()} est. tokens.
     </p>
-    {diagBudget.warning && <p role="alert" className="text-amber-800 dark:text-amber-300">{diagBudget.warning}</p>}
-    {diagError && <p role="alert" className="text-red-700 dark:text-red-300">{diagError}</p>}
-    {diagMessage && <p role="status" className="text-emerald-700 dark:text-emerald-300">{diagMessage}</p>}
+    {diagBudget.warning && <AtelierAsyncBanner tone="belief" phaseLabel={diagBudget.warning} />}
+    {diagError && <AtelierAsyncBanner tone="danger" role="alert" phaseLabel={diagError} />}
+    {diagMessage && <AtelierAsyncBanner tone="canon" phaseLabel={diagMessage} />}
   </div>
 );
 
@@ -241,26 +252,31 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
     : NEXT_DISPOSITIONS.filter((next) => issue.disposition !== next);
 
   return (
-    <article className="space-y-2 rounded border border-gray-300 p-3 text-xs dark:border-gray-700">
+    <article className="space-y-2.5 rounded-xl border border-pcc-line bg-pcc-canvas/40 p-3.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/40">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h4 className="text-sm font-semibold">{issue.title}</h4>
-          <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11px]">
-            <span className="rounded bg-gray-100 px-1.5 py-0.5 capitalize dark:bg-gray-800">{issue.disposition}</span>
-            {issue.severity && <span className="rounded bg-red-100 px-1.5 py-0.5 uppercase text-red-800 dark:bg-red-950 dark:text-red-300">Severity: {issue.severity}</span>}
-            {issue.certainty && <span className="rounded bg-amber-100 px-1.5 py-0.5 capitalize text-amber-800 dark:bg-amber-950 dark:text-amber-300">Certainty: {issue.certainty}</span>}
-            <span className="rounded bg-blue-50 px-1.5 py-0.5 text-blue-800 dark:bg-blue-950 dark:text-blue-300">{issue.source === 'semantic-ai' ? 'AI Semantic' : 'Local Check'}</span>
-            <span className="text-gray-500">{issue.freshness}{issue.scopeLabel ? ` · ${issue.scopeLabel}` : ''}</span>
+          <h4 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">{issue.title}</h4>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+            <AtelierStatusBadge tone="neutral" label={issue.disposition} />
+            {issue.severity && <AtelierStatusBadge tone="danger" label={`Severity: ${issue.severity}`} />}
+            {issue.certainty && <AtelierStatusBadge tone="belief" label={`Certainty: ${issue.certainty}`} />}
+            <AtelierStatusBadge
+              tone={issue.source === 'semantic-ai' ? 'inference' : 'action'}
+              label={issue.source === 'semantic-ai' ? 'AI Semantic' : 'Local Check'}
+            />
+            <span className="text-pcc-muted dark:text-pcc-dark-muted">
+              {issue.freshness}{issue.scopeLabel ? ` · ${issue.scopeLabel}` : ''}
+            </span>
           </div>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <button type="button" aria-expanded={isPanelOpen} className={workspaceButton} onClick={() => onOpenFixesForIssue(issue)}>
+          <button type="button" aria-expanded={isPanelOpen} className={ATELIER_BTN_SECONDARY} onClick={() => onOpenFixesForIssue(issue)}>
             Suggest Fixes
           </button>
         </div>
       </div>
 
-      <p className="text-gray-700 dark:text-gray-300">{issue.reason}</p>
+      <p className="text-pcc-secondary dark:text-pcc-dark-secondary">{issue.reason}</p>
 
       {issue.affectedTargetIds && issue.affectedTargetIds.length > 0 && onNavigateTarget && (
         <div className="flex flex-wrap gap-1.5">
@@ -269,7 +285,7 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
               key={tid}
               type="button"
               onClick={() => onNavigateIssueTarget(tid)}
-              className="rounded border border-blue-300 bg-white px-2 py-0.5 text-[11px] font-semibold text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:bg-gray-900 dark:text-blue-300"
+              className="rounded-md border border-pcc-line bg-pcc-surface px-2.5 py-1 text-[11px] font-semibold text-pcc-action hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-action dark:hover:bg-pcc-dark-mat"
             >
               Jump to {tid.startsWith('story_bible:') ? `Story Bible (${tid.slice(12)})` : tid.slice(0, 18)}
             </button>
@@ -278,15 +294,15 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
       )}
 
       {issue.anchors.map((anchor, index) => (
-        <blockquote key={index} className="whitespace-pre-wrap break-words border-l-2 border-pcc-line pl-3 dark:border-pcc-dark-line">
+        <blockquote key={index} className="pcc-reference-surface pcc-editorial whitespace-pre-wrap break-words rounded-md p-2.5 text-sm">
           {anchor.excerpt}
-          <span className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-gray-600 dark:text-gray-400">
-            <span className="tabular-nums">Characters {anchor.start}–{anchor.end} · {anchor.sourceId.slice(0, 12)} · {anchor.version}</span>
+          <span className="mt-1.5 flex flex-wrap items-center gap-2 font-sans text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
+            <span className="pcc-tabular">Characters {anchor.start}–{anchor.end} · {anchor.sourceId.slice(0, 12)} · {anchor.version}</span>
             {onNavigateTarget && (
               <button
                 type="button"
                 onClick={() => onNavigateIssueTarget(anchor.sourceId)}
-                className="font-semibold text-blue-700 underline hover:text-blue-900 dark:text-blue-300"
+                className="font-semibold text-pcc-action underline hover:opacity-80 dark:text-pcc-dark-action"
               >
                 Open excerpt
               </button>
@@ -305,7 +321,7 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
                     claimLabel: issue.title,
                   })
                 }
-                className="font-semibold text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300"
+                className="font-semibold text-pcc-inference-ink underline hover:opacity-80 dark:text-pcc-dark-inference-ink"
               >
                 Inspect Citation Diff
               </button>
@@ -315,43 +331,46 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
       ))}
 
       {isPanelOpen && (
-        <div className="space-y-2.5 rounded border border-indigo-200 bg-indigo-50/30 p-3 dark:border-indigo-900/60 dark:bg-indigo-950/20">
+        <div className="pcc-draft-surface space-y-2.5 rounded-xl p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h5 className="font-semibold text-indigo-900 dark:text-indigo-200">
+            <h5 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
               Safe Fix Alternatives (Review Before Applying)
             </h5>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={!aiConfigured || isIssueFixLoading}
                 onClick={() => onRequestAiFixesForIssue(issue)}
-                className="rounded bg-indigo-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-indigo-700 disabled:opacity-45"
+                className={ATELIER_BTN_PRIMARY}
               >
                 {isIssueFixLoading ? 'Fetching AI fixes…' : 'Suggest AI Fixes'}
               </button>
-              <button type="button" className="text-[11px] underline" onClick={onCloseFixPanel}>
+              <button type="button" className={ATELIER_BTN_QUIET} onClick={onCloseFixPanel}>
                 Close
               </button>
             </div>
           </div>
           {fixesStale && (
-            <p role="alert" className="text-amber-800 dark:text-amber-200">
-              Project or manuscript revision changed since this proposal was generated. It remains visible for provenance and comparison, but cannot be applied.
-            </p>
+            <AtelierAsyncBanner
+              tone="belief"
+              role="alert"
+              phaseLabel="Proposal is stale"
+              detail="Project or manuscript revision changed since this proposal was generated. It remains visible for provenance and comparison, but cannot be applied."
+            />
           )}
           {!fixEntry || fixEntry.alternatives.length === 0 ? (
-            <p className="text-gray-600 dark:text-gray-300">
+            <p className="text-pcc-secondary dark:text-pcc-dark-secondary">
               No automatic deterministic fix matches this issue. Use &ldquo;Suggest AI Fixes&rdquo; (when AI is configured) or resolve manually via the Jump-to-Target link above.
             </p>
           ) : (
             <>
               {fixEntry.alternatives.length > 1 && (
                 <label className="block max-w-md space-y-1 text-xs">
-                  <span className="font-medium">Choose a proposal to inspect</span>
+                  <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Choose a proposal to inspect</span>
                   <select
                     value={selectedFix?.id ?? ''}
                     onChange={(event) => onSelectFixId(event.target.value)}
-                    className="w-full rounded border border-gray-300 bg-white px-2 py-1.5 dark:border-gray-700 dark:bg-gray-950"
+                    className={`${ATELIER_SELECT} w-full py-1.5 text-xs`}
                   >
                     {fixEntry.alternatives.map((alternative) => (
                       <option key={alternative.id} value={alternative.id}>{alternative.title}</option>
@@ -401,11 +420,13 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
         </div>
       )}
 
-      <div className="space-y-1.5 border-t border-gray-200 pt-2 dark:border-gray-800">
-        <label className="block text-[11px] font-medium" htmlFor={`issue-reason-${issue.id}`}>Disposition reason</label>
+      <div className="space-y-1.5 border-t border-pcc-line pt-2.5 dark:border-pcc-dark-line">
+        <label className="block text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary" htmlFor={`issue-reason-${issue.id}`}>
+          Disposition reason
+        </label>
         <input
           id={`issue-reason-${issue.id}`}
-          className="w-full rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-900"
+          className={`${ATELIER_INPUT} w-full py-1 text-xs`}
           value={reasonText}
           placeholder="Required reason for marking intentional, deferred, resolved, or dismissed…"
           onChange={(event) => onChangeReason(event.target.value)}
@@ -415,7 +436,7 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
             <button
               key={next}
               type="button"
-              className={workspaceButton}
+              className={ATELIER_BTN_SECONDARY}
               disabled={!reasonText.trim()}
               onClick={() => onIssueDisposition(issue.id, next, reasonText)}
             >
@@ -425,7 +446,7 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
           {issue.disposition !== 'open' && (
             <button
               type="button"
-              className={workspaceButton}
+              className={ATELIER_BTN_SECONDARY}
               onClick={() => onIssueDisposition(issue.id, 'open', reasonText || 'Reopened for review')}
             >
               Reopen
@@ -434,8 +455,10 @@ const IssueRegistryCard: React.FC<IssueRegistryCardProps> = ({
         </div>
         {(issue.history?.length ?? 0) > 0 && (
           <details>
-            <summary className="cursor-pointer">Disposition history ({issue.history.length})</summary>
-            <ol className="mt-1 list-disc pl-5">
+            <summary className="cursor-pointer text-pcc-secondary dark:text-pcc-dark-secondary">
+              Disposition history ({issue.history.length})
+            </summary>
+            <ol className="mt-1 list-disc pl-5 text-pcc-secondary dark:text-pcc-dark-secondary">
               {issue.history.map((event, index) => (
                 <li key={`${event.time}-${index}`}>
                   {event.disposition} · {event.reason} · r{event.projectRevision}
@@ -568,18 +591,20 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
   );
 
   return (
-    <section aria-labelledby="diagnostics-heading" className="space-y-4 rounded-lg border border-gray-300 p-4 dark:border-gray-700">
+    <section aria-labelledby="diagnostics-heading" className="pcc-canon-surface space-y-4 rounded-xl p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 id="diagnostics-heading" className="text-base font-semibold">Narrative Diagnostics &amp; Safe Fixes</h2>
-          <p className="text-xs text-gray-600 dark:text-gray-400">
+          <h2 id="diagnostics-heading" className="text-base font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+            Narrative Diagnostics &amp; Safe Fixes
+          </h2>
+          <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
             Run local structural checks anytime without network calls, execute bounded checkpointed segments, or run scoped AI semantic analysis.
           </p>
         </div>
         {onRunLocalDiagnostics && (
           <button
             type="button"
-            className={workspaceButton}
+            className={ATELIER_BTN_SECONDARY}
             onClick={() => {
               onRunLocalDiagnostics();
               setDiagMessage('Local deterministic checks synced into tracked issues.');
@@ -591,10 +616,14 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
       </div>
 
       {readiness.length > 0 && (
-        <div className="space-y-1 rounded border border-blue-200 bg-blue-50/40 p-3 text-xs dark:border-blue-900/60 dark:bg-blue-950/20">
-          <h3 className="font-semibold text-blue-900 dark:text-blue-200">Project Readiness Checklist ({readiness.length})</h3>
-          <p className="text-blue-800/80 dark:text-blue-300/80">Optional setup reminders kept separate from actual continuity conflicts.</p>
-          <ul className="list-disc space-y-0.5 pl-5">
+        <div className="pcc-reference-surface space-y-1 rounded-lg p-3 text-xs">
+          <h3 className="font-semibold text-pcc-action dark:text-pcc-dark-action">
+            Project Readiness Checklist ({readiness.length})
+          </h3>
+          <p className="text-pcc-secondary dark:text-pcc-dark-secondary">
+            Optional setup reminders kept separate from actual continuity conflicts.
+          </p>
+          <ul className="list-disc space-y-0.5 pl-5 text-pcc-ink dark:text-pcc-dark-ink">
             {readiness.map((item) => (
               <li key={item.id}>{item.title} — {item.description}</li>
             ))}
@@ -628,14 +657,16 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
 
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold">Tracked Continuity Issues ({filteredIssues.length} of {issues.length})</h3>
+          <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+            Tracked Continuity Issues ({filteredIssues.length} of {issues.length})
+          </h3>
           <div className="flex flex-wrap gap-2">
             {categories.length > 0 && (
               <select
                 aria-label="Filter tracked issues by category"
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-950"
+                className={`${ATELIER_SELECT} py-1 text-xs`}
               >
                 <option value="all">All categories</option>
                 {categories.map((cat) => (
@@ -647,7 +678,7 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
               aria-label="Filter tracked issues by disposition"
               value={dispositionFilter}
               onChange={(e) => setDispositionFilter(e.target.value as typeof dispositionFilter)}
-              className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-950"
+              className={`${ATELIER_SELECT} py-1 text-xs`}
             >
               <option value="all">All dispositions</option>
               <option value="open">Open</option>
@@ -660,11 +691,13 @@ export const DiagnosticsSection: React.FC<DiagnosticsSectionProps> = ({
           </div>
         </div>
 
-        {fixError && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{fixError}</p>}
-        {fixStatusMessage && <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{fixStatusMessage}</p>}
+        {fixError && <AtelierAsyncBanner tone="danger" role="alert" phaseLabel={fixError} />}
+        {fixStatusMessage && <AtelierAsyncBanner tone="canon" phaseLabel={fixStatusMessage} />}
 
         {filteredIssues.length === 0 ? (
-          <p className="text-xs text-gray-500">No tracked issues match this filter. Click &ldquo;Run Local Checks&rdquo; to register any current conflicts.</p>
+          <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
+            No tracked issues match this filter. Click &ldquo;Run Local Checks&rdquo; to register any current conflicts.
+          </p>
         ) : (
           filteredIssues.map((issue) => (
             <IssueRegistryCard

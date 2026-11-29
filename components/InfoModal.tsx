@@ -59,7 +59,7 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose }) => {
 
   return (
     <div
-      className="fixed inset-0 z-[3000] bg-black/50 flex items-center justify-center p-4 backdrop-blur-xs animate-fade-in"
+      className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs animate-fade-in"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
@@ -67,46 +67,46 @@ const InfoModal: React.FC<InfoModalProps> = ({ isOpen, onClose }) => {
     >
       <div
         ref={dialogRef}
-        className="bg-white dark:bg-gray-900 rounded-xl shadow-2xl max-w-lg w-full p-6 relative border border-gray-200 dark:border-gray-800"
+        className="relative w-full max-w-lg rounded-xl border border-pcc-line bg-pcc-surface p-6 text-pcc-ink shadow-2xl dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
         onClick={(e) => e.stopPropagation()}
       >
         <button
           ref={closeButtonRef}
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="absolute right-4 top-4 flex min-h-10 min-w-10 items-center justify-center rounded-lg border border-pcc-line text-pcc-muted transition-colors hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
           aria-label="Close about dialog"
         >
           &times;
         </button>
 
-        <div className="mb-5">
+        <div className="mb-5 pr-10">
           <h2
             id="info-modal-title"
-            className="font-display text-xl font-bold text-gray-900 dark:text-gray-100 mb-2"
+            className="font-display text-xl font-bold text-pcc-ink dark:text-pcc-dark-ink pcc-headline-balance"
           >
             Proactive Co-Creator 2.0
           </h2>
-          <p className="text-xs sm:text-sm text-gray-600 dark:text-gray-300 leading-relaxed">
-            An interactive story-planning and prompt-refinement workspace combining a Decision Inbox, Belief Graph 2.0, Synchronized Story Bible, and Natural-Language Batch Editing.
+          <p className="mt-2 text-xs sm:text-sm leading-relaxed text-pcc-secondary dark:text-pcc-dark-secondary">
+            An intelligent, author-controlled narrative workspace uniting long-form prose drafting, worldbuilding visualizations, creative exploration, continuity review, and local-primary backup.
           </p>
         </div>
 
-        <div className="space-y-2.5 text-xs text-gray-700 dark:text-gray-300">
-          <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
-            <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-1">
-              User Authority &amp; Provenance
+        <div className="space-y-2.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
+          <div className="pcc-reference-surface rounded-lg p-3.5">
+            <h3 className="mb-1 font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+              Author Authority &amp; Provenance
             </h3>
-            <p>
-              AI suggestions are staged proposals in the Decision Inbox. Explicit user edits, entity renames, and exclusions are never overwritten during reanalysis.
+            <p className="leading-relaxed">
+              AI suggestions are staged proposals inside unreviewed draft trays or the Decision Inbox. Explicit author edits, locks, renames, and exclusions are preserved without automatic overwriting.
             </p>
           </div>
-          <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700">
-            <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-1">
-              Local Persistence &amp; Export
+          <div className="pcc-reference-surface rounded-lg p-3.5">
+            <h3 className="mb-1 font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+              Local-Primary Persistence &amp; Backups
             </h3>
-            <p>
-              Projects, confirmed decisions, and revision history are automatically saved in local browser storage (IndexedDB + localStorage) and can be exported as JSON or Markdown.
+            <p className="leading-relaxed">
+              Projects, confirmed revisions, and creative sessions are saved in browser storage (IndexedDB + localStorage) and can be exported as JSON, Markdown, DOCX, or optional client-encrypted remote snapshots.
             </p>
           </div>
         </div>

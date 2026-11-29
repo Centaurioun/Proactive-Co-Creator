@@ -1,4 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+} from '../ui/AtelierPrimitives';
 
 interface CreateProjectDialogProps {
   open: boolean;
@@ -86,16 +91,16 @@ export default function CreateProjectDialog({ open, pending = false, onCancel, o
   };
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/35 p-4" onMouseDown={event => { if (event.target === event.currentTarget) cancel(); }}>
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4 backdrop-blur-xs" onMouseDown={event => { if (event.target === event.currentTarget) cancel(); }}>
       <section ref={dialogRef} onKeyDown={keepFocusInDialog} role="dialog" aria-modal="true" aria-labelledby="create-project-title" aria-describedby="create-project-description" className="w-full max-w-xl rounded-xl border border-pcc-line bg-pcc-surface p-6 text-pcc-ink shadow-xl dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink">
-        <h2 id="create-project-title" className="font-display text-xl font-semibold">Create a narrative project</h2>
-        <p id="create-project-description" className="mt-2 text-sm text-pcc-muted dark:text-pcc-dark-muted">Start with a title and an optional premise. Your current project stays in place until the new one is safely saved.</p>
+        <h2 id="create-project-title" className="font-display text-xl font-semibold pcc-headline-balance">Create a narrative project</h2>
+        <p id="create-project-description" className="mt-2 text-sm text-pcc-secondary dark:text-pcc-dark-secondary">Start with a title and an optional premise. Your current project stays in place until the new one is safely saved.</p>
         <form className="mt-5 space-y-4" onSubmit={submit}>
           <label className="block text-sm font-medium" htmlFor="create-project-name">Project name
-            <input ref={nameRef} id="create-project-name" maxLength={120} value={name} onChange={event => setName(event.target.value)} disabled={pending} className="mt-1 min-h-11 w-full rounded-md border border-pcc-line bg-pcc-canvas px-3 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas" />
+            <input ref={nameRef} id="create-project-name" maxLength={120} value={name} onChange={event => setName(event.target.value)} disabled={pending} className={`mt-1.5 min-h-11 ${ATELIER_INPUT}`} />
           </label>
-          <label className="block text-sm font-medium" htmlFor="create-project-premise">Premise <span className="font-normal text-pcc-muted">(optional)</span>
-            <textarea id="create-project-premise" rows={4} maxLength={4000} value={idea} onChange={event => setIdea(event.target.value)} disabled={pending} className="mt-1 w-full resize-y rounded-md border border-pcc-line bg-pcc-canvas p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas" />
+          <label className="block text-sm font-medium" htmlFor="create-project-premise">Premise <span className="font-normal text-pcc-muted dark:text-pcc-dark-muted">(optional)</span>
+            <textarea id="create-project-premise" rows={4} maxLength={4000} value={idea} onChange={event => setIdea(event.target.value)} disabled={pending} className={`mt-1.5 resize-y ${ATELIER_INPUT}`} />
           </label>
           <label className="flex items-start gap-2.5 text-sm text-pcc-ink dark:text-pcc-dark-ink" htmlFor="create-project-starter">
             <input
@@ -104,17 +109,17 @@ export default function CreateProjectDialog({ open, pending = false, onCancel, o
               checked={includeStarterExcerpt}
               onChange={(event) => setIncludeStarterExcerpt(event.target.checked)}
               disabled={pending}
-              className="mt-0.5 h-4 w-4 rounded border-pcc-line text-pcc-action focus:ring-pcc-focus"
+              className="mt-0.5 h-4 w-4 rounded border-pcc-control text-pcc-action focus:ring-pcc-focus dark:border-pcc-dark-control dark:text-pcc-dark-action"
             />
             <span>
               Start with an opening Chapter 1 scene{' '}
               <span className="text-pcc-muted dark:text-pcc-dark-muted">(optional)</span>
             </span>
           </label>
-          {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
+          {error && <p role="alert" className="rounded-md border border-pcc-danger-ink/35 bg-pcc-danger px-3 py-2 text-sm font-medium text-pcc-danger-ink dark:border-pcc-dark-danger-ink/35 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink">{error}</p>}
           <div className="flex justify-end gap-2 pt-2">
-            <button type="button" onClick={cancel} disabled={pending} className="min-h-11 rounded-md border border-pcc-line px-4 text-sm font-medium dark:border-pcc-dark-line">Cancel</button>
-            <button type="submit" disabled={pending} className="min-h-11 rounded-md bg-pcc-action px-4 text-sm font-semibold text-white disabled:opacity-60">{pending ? 'Saving project…' : 'Create project'}</button>
+            <button type="button" onClick={cancel} disabled={pending} className={`${ATELIER_BTN_SECONDARY} min-h-11 px-4`}>Cancel</button>
+            <button type="submit" disabled={pending} className={`${ATELIER_BTN_PRIMARY} min-h-11 px-4`}>{pending ? 'Saving project…' : 'Create project'}</button>
           </div>
         </form>
       </section>

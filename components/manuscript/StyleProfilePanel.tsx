@@ -13,6 +13,7 @@ import {
 } from '../../lib/narrative/context/styleProfile';
 import type { ManuscriptSection, NarrativeRecords } from '../../shared/narrativeTypes';
 import { isTextBoundary } from '../../lib/narrative/evidenceRegistry';
+import { AtelierStatusBadge } from '../ui/AtelierPrimitives';
 
 export interface StyleProfilePanelProps {
   projectId: string;
@@ -167,51 +168,54 @@ const StyleProfilePanel: React.FC<StyleProfilePanelProps> = ({
   }
 
   return (
-    <details className="mb-4 rounded-lg border border-gray-200 p-3 dark:border-gray-800">
-      <summary className="cursor-pointer font-semibold">User-reviewed style profile</summary>
-      <p className="my-2 text-sm text-gray-600 dark:text-gray-300">
+    <details className="pcc-mat mb-4 rounded-xl p-3.5">
+      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+        <span>User-reviewed style profile</span>
+        <AtelierStatusBadge tone="neutral" label="Read-Only Reference" />
+      </summary>
+      <p className="my-2 text-xs text-pcc-muted dark:text-pcc-dark-muted">
         Notes use existing imported sources and are separate from canonical facts. Save the profile to the project; no analysis or provider call is triggered.
       </p>
       <section
         aria-label="Confirmed style context"
-        className="mb-3 rounded bg-gray-50 p-3 dark:bg-gray-950"
+        className="pcc-sheet mb-3 rounded-lg p-3"
       >
-        <h3 className="font-medium">
+        <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
           Current style context
           {selectedSection ? ` · ${selectedSection.title || selectedSection.kind}` : ''}
         </h3>
         {styleContext.guidance.length ? (
-          <ul className="mt-2 list-disc space-y-2 pl-5 text-sm">
+          <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-pcc-ink dark:text-pcc-dark-ink">
             {styleContext.guidance.map((item) => (
               <li key={item.id}>
                 <strong>{item.trait}:</strong> {item.value}{' '}
-                <span className="text-gray-600 dark:text-gray-300">({item.interpretation})</span>
-                <blockquote className="mt-1 border-l-2 border-gray-300 pl-2 text-xs">
+                <span className="text-pcc-muted dark:text-pcc-dark-muted">({item.interpretation})</span>
+                <blockquote className="pcc-editorial mt-1 rounded border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
                   {item.evidence.excerpt}
                 </blockquote>
               </li>
             ))}
           </ul>
         ) : (
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+          <p className="mt-1 text-xs text-pcc-muted dark:text-pcc-dark-muted">
             No current confirmed style notes apply here.
           </p>
         )}
         {styleContext.conflicts.map((conflict) => (
-          <p key={conflict.trait} role="status" className="mt-2 text-sm text-amber-800">
+          <p key={conflict.trait} role="status" className="mt-2 text-xs text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
             Conflicting confirmed notes for {conflict.trait} are excluded.
           </p>
         ))}
       </section>
       {staleStyleObservationCount > 0 && (
-        <p role="status" className="mb-3 rounded border border-amber-300 bg-amber-50 p-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+        <p role="status" className="mb-3 rounded-md border border-pcc-stale/40 bg-pcc-stale/15 p-2 text-xs text-pcc-stale-ink dark:border-pcc-dark-stale/40 dark:bg-pcc-dark-stale/15 dark:text-pcc-dark-stale-ink">
           {staleStyleObservationCount} style {staleStyleObservationCount === 1 ? 'reference no longer matches' : 'references no longer match'} its imported source and are excluded from context.
         </p>
       )}
       {styleSources.length ? (
-        <fieldset className="grid gap-3" disabled={!selectedStyleSource || saving}>
-          <legend className="font-medium">Add a note for review</legend>
-          <label className="grid gap-1 text-sm">
+        <fieldset className="grid gap-3 text-sm" disabled={!selectedStyleSource || saving}>
+          <legend className="font-medium text-pcc-ink dark:text-pcc-dark-ink">Add a note for review</legend>
+          <label className="grid gap-1 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
             Source record
             <select
               className={fieldClassName}
@@ -233,7 +237,7 @@ const StyleProfilePanel: React.FC<StyleProfilePanelProps> = ({
             </select>
           </label>
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1 text-sm">
+            <label className="grid gap-1 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
               Trait
               <select
                 className={fieldClassName}
@@ -248,7 +252,7 @@ const StyleProfilePanel: React.FC<StyleProfilePanelProps> = ({
                 <option value="atmosphere">Atmosphere</option>
               </select>
             </label>
-            <label className="grid gap-1 text-sm">
+            <label className="grid gap-1 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
               Note type
               <select
                 className={fieldClassName}
@@ -262,7 +266,7 @@ const StyleProfilePanel: React.FC<StyleProfilePanelProps> = ({
               </select>
             </label>
           </div>
-          <label className="grid gap-1 text-sm">
+          <label className="grid gap-1 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
             Style note
             <input
               className={fieldClassName}
@@ -272,7 +276,7 @@ const StyleProfilePanel: React.FC<StyleProfilePanelProps> = ({
               placeholder="Write a short note; nothing is inferred automatically."
             />
           </label>
-          <label className="grid gap-1 text-sm">
+          <label className="grid gap-1 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
             Exact source excerpt (must appear once)
             <textarea
               className={fieldClassName}
@@ -282,7 +286,7 @@ const StyleProfilePanel: React.FC<StyleProfilePanelProps> = ({
               onChange={(event) => setStyleExcerpt(event.target.value)}
             />
           </label>
-          <label className="grid gap-1 text-sm">
+          <label className="grid gap-1 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
             Applies to
             <select
               className={fieldClassName}
@@ -304,12 +308,12 @@ const StyleProfilePanel: React.FC<StyleProfilePanelProps> = ({
           </button>
         </fieldset>
       ) : (
-        <p className="mt-2 text-sm">
+        <p className="mt-2 text-xs text-pcc-muted dark:text-pcc-dark-muted">
           No imported source records are available to anchor style notes.
         </p>
       )}
       {styleError && (
-        <p role="alert" className="mt-2 text-sm text-red-700">
+        <p role="alert" className="mt-2 text-xs font-medium text-pcc-danger-ink dark:text-pcc-dark-danger-ink">
           {styleError}
         </p>
       )}
@@ -325,22 +329,22 @@ const StyleProfilePanel: React.FC<StyleProfilePanelProps> = ({
       )}
       {styleProfile.observations.length > 0 && (
         <section aria-label="Style note review queue" className="mt-4 space-y-2">
-          <h3 className="font-medium">Review queue</h3>
+          <h3 className="text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">Review queue</h3>
           {styleProfile.observations.map((item) => {
             const isCurrent = currentStyleObservations.some((current) => current.id === item.id);
             return (
               <article
                 key={item.id}
-                className="rounded border border-gray-200 p-3 text-sm dark:border-gray-700"
+                className="pcc-sheet rounded-md p-3 text-sm"
               >
                 <p>
                   <strong>
                     {item.trait} · {item.interpretation}:
                   </strong>{' '}
                   {item.value}{' '}
-                  <span className="ml-2">Status: {isCurrent ? item.status : 'stale source'}</span>
+                  <span className="ml-2 text-xs text-pcc-muted dark:text-pcc-dark-muted">Status: {isCurrent ? item.status : 'stale source'}</span>
                 </p>
-                <blockquote className="my-2 border-l-2 border-gray-300 pl-2">
+                <blockquote className="pcc-editorial my-2 rounded border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
                   {item.evidence.excerpt}
                 </blockquote>
                 {item.status === 'pending' && (

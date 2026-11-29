@@ -55,10 +55,17 @@ const ManuscriptOutlineSidebar: React.FC<ManuscriptOutlineSidebarProps> = ({
   return (
     <aside
       id="manuscript-outline"
-      className={`${outlineOpen ? 'block' : 'hidden'} min-w-0 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-900 lg:block`}
+      className={`${outlineOpen ? 'block' : 'hidden'} pcc-mat min-w-0 rounded-xl p-4 lg:block`}
       aria-label="Manuscript outline"
     >
-      <h2 className="font-semibold">Outline</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display text-base font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+          Outline
+        </h2>
+        <span className="pcc-tabular text-xs text-pcc-muted dark:text-pcc-dark-muted">
+          {sections.length} {sections.length === 1 ? 'part' : 'parts'}
+        </span>
+      </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
@@ -77,18 +84,18 @@ const ManuscriptOutlineSidebar: React.FC<ManuscriptOutlineSidebarProps> = ({
           Add scene
         </button>
       </div>
-      <label className="mt-4 block text-sm">
+      <label className="mt-4 block text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
         Find in manuscript
         <input
-          className={fieldClassName}
+          className={`${fieldClassName} mt-1`}
           value={search}
           onChange={(event) => onChangeSearch(event.target.value)}
         />
       </label>
-      <label className="mt-3 block text-sm">
+      <label className="mt-3 block text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
         Chapter
         <select
-          className={fieldClassName}
+          className={`${fieldClassName} mt-1`}
           value={chapterFilter}
           onChange={(event) => onChangeChapterFilter(event.target.value)}
         >
@@ -101,10 +108,10 @@ const ManuscriptOutlineSidebar: React.FC<ManuscriptOutlineSidebarProps> = ({
           <option value="__unchaptered">Unchaptered scenes</option>
         </select>
       </label>
-      <label className="mt-3 block text-sm">
+      <label className="mt-3 block text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">
         Story chronology
         <select
-          className={fieldClassName}
+          className={`${fieldClassName} mt-1`}
           value={chronologyFilter}
           onChange={(event) => onChangeChronologyFilter(event.target.value)}
         >
@@ -124,24 +131,28 @@ const ManuscriptOutlineSidebar: React.FC<ManuscriptOutlineSidebarProps> = ({
               disabled={adopting}
               onClick={() => onSelectSection(section.id)}
               aria-current={section.id === selectedSectionId ? 'true' : undefined}
-              className="w-full rounded px-2 py-1.5 text-left break-words aria-[current=true]:bg-amber-100 dark:aria-[current=true]:bg-amber-950"
+              className="w-full rounded-md px-2.5 py-1.5 text-left text-sm text-pcc-ink transition-colors break-words hover:bg-pcc-surface/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus aria-[current=true]:border aria-[current=true]:border-pcc-action/35 aria-[current=true]:bg-pcc-surface aria-[current=true]:font-semibold aria-[current=true]:text-pcc-action dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-surface/70 dark:aria-[current=true]:border-pcc-dark-action/40 dark:aria-[current=true]:bg-pcc-dark-surface dark:aria-[current=true]:text-pcc-dark-action"
             >
               {section.title ||
                 `${section.kind === 'chapter' ? 'Chapter' : 'Scene'} ${(sectionIndexById.get(section.id) ?? 0) + 1}`}
               {section.kind === 'scene' && !section.chapterId ? (
-                <span className="ml-2 text-xs text-gray-500">Unchaptered</span>
+                <span className="ml-2 text-xs font-normal text-pcc-muted dark:text-pcc-dark-muted">
+                  Unchaptered
+                </span>
               ) : null}
               {section.kind === 'scene' &&
               section.chapterId &&
               !chapters.some((chapter) => chapter.id === section.chapterId) ? (
-                <span className="ml-2 text-xs text-amber-700">Orphaned chapter link</span>
+                <span className="ml-2 text-xs font-medium text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
+                  Orphaned chapter link
+                </span>
               ) : null}
             </button>
           </li>
         ))}
       </ol>
       {visibleSections.length === 0 && (
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+        <p className="mt-2 text-sm text-pcc-muted dark:text-pcc-dark-muted">
           {describeEmptyOutlineState(
             sections.length,
             Boolean(search.trim() || chapterFilter || chronologyFilter)

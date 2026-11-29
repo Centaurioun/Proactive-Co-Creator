@@ -89,7 +89,7 @@ const SectionDetailFields: React.FC<SectionDetailFieldsProps> = ({
         </button>
       </div>
       {confirming && (
-        <div className="rounded border border-amber-400 p-3" role="group" aria-label="Confirm outline change">
+        <div className="rounded-md border border-pcc-stale/45 bg-pcc-stale/15 p-3 text-pcc-stale-ink dark:border-pcc-dark-stale/45 dark:bg-pcc-dark-stale/15 dark:text-pcc-dark-stale-ink" role="group" aria-label="Confirm outline change">
           <p className="mb-2 text-sm">
             {confirming === 'delete'
               ? `Remove this ${selected.kind} and its ${selected.text.length} characters? Child scenes stay in the manuscript.`
@@ -115,12 +115,12 @@ const SectionDetailFields: React.FC<SectionDetailFieldsProps> = ({
         </div>
       )}
       <details className="space-y-2">
-        <summary className="cursor-pointer text-sm font-semibold">Section details</summary>
+        <summary className="cursor-pointer text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">Section details</summary>
         {selected.kind === 'scene' && (
-          <label className="block text-sm">
+          <label className="block text-sm text-pcc-ink dark:text-pcc-dark-ink">
             Chapter
             <select
-              className={fieldClassName}
+              className={`${fieldClassName} mt-1`}
               value={selected.chapterId ?? ''}
               onChange={(event) => onUpdate({ chapterId: event.target.value || undefined })}
             >
@@ -133,36 +133,36 @@ const SectionDetailFields: React.FC<SectionDetailFieldsProps> = ({
             </select>
           </label>
         )}
-        <label className="block text-sm">
+        <label className="block text-sm text-pcc-ink dark:text-pcc-dark-ink">
           Synopsis
           <input
-            className={fieldClassName}
+            className={`${fieldClassName} mt-1`}
             value={selected.synopsis ?? ''}
             onChange={(event) => onUpdate({ synopsis: event.target.value })}
           />
         </label>
-        <label className="block text-sm">
+        <label className="block text-sm text-pcc-ink dark:text-pcc-dark-ink">
           Point of view
           <input
-            className={fieldClassName}
+            className={`${fieldClassName} mt-1`}
             value={selected.pov ?? ''}
             onChange={(event) => onUpdate({ pov: event.target.value })}
           />
         </label>
         {SECTION_META_INPUTS.map(([key, label]) => (
-          <label className="block text-sm" key={key}>
+          <label className="block text-sm text-pcc-ink dark:text-pcc-dark-ink" key={key}>
             {label}
             <input
-              className={fieldClassName}
+              className={`${fieldClassName} mt-1`}
               value={selected[key] ?? ''}
               onChange={(event) => onUpdate({ [key]: event.target.value })}
             />
           </label>
         ))}
-        <label className="block text-sm">
+        <label className="block text-sm text-pcc-ink dark:text-pcc-dark-ink">
           Draft status
           <select
-            className={fieldClassName}
+            className={`${fieldClassName} mt-1`}
             value={selected.status ?? ''}
             onChange={(event) =>
               onUpdate({ status: (event.target.value || undefined) as ManuscriptSection['status'] })

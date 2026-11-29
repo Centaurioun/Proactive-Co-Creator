@@ -11,6 +11,12 @@ import {
   type StoryBibleDomain,
 } from './storyBibleConfig';
 import StoryBibleFieldEditor from './StoryBibleFieldEditor';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+  ATELIER_SELECT,
+} from '../ui/AtelierPrimitives';
 
 export type StoryBibleStatusFilter = 'all' | 'confirmed' | 'pending' | 'unset';
 
@@ -99,17 +105,17 @@ const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
   return (
     <div className="flex-1 overflow-y-auto p-3.5 space-y-3 min-h-0">
       {/* Story Bible Header & View Switcher */}
-      <div className="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-gray-200 dark:border-gray-800">
+      <div className="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-pcc-line dark:border-pcc-dark-line">
         <div>
-          <h3 className="font-display text-sm font-bold text-gray-900 dark:text-gray-100">
+          <h3 className="font-display text-sm font-bold text-pcc-ink dark:text-pcc-dark-ink">
             Synchronized Story Bible
           </h3>
-          <p className="text-[11px] text-gray-500 dark:text-gray-400 mt-0.5 tabular-nums">
-            <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+          <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted mt-0.5 tabular-nums">
+            <span className="font-semibold text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
               {bibleStats.confirmed} confirmed
             </span>
             <span aria-hidden="true"> · </span>
-            <span className="font-semibold text-amber-700 dark:text-amber-400">
+            <span className="font-semibold text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
               {bibleStats.pending} pending
             </span>
             <span aria-hidden="true"> · </span>
@@ -122,7 +128,7 @@ const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
             <button
               type="button"
               onClick={handleConfirmPending}
-              className="px-2 py-1 text-[11px] font-semibold rounded bg-emerald-600 hover:bg-emerald-700 text-white transition-colors whitespace-nowrap"
+              className={`${ATELIER_BTN_PRIMARY} !min-h-7 !px-2.5 !py-1 !text-[11px]`}
             >
               Confirm Pending ({pendingWithValues.length})
             </button>
@@ -131,7 +137,7 @@ const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
           <div
             role="group"
             aria-label="Story Bible layout mode"
-            className="flex bg-gray-100 dark:bg-gray-800 p-0.5 rounded-md border border-gray-200 dark:border-gray-700"
+            className={ATELIER_SEGMENT_GROUP}
           >
             {(['grid', 'list'] as const).map((mode) => (
               <button
@@ -139,11 +145,7 @@ const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
                 type="button"
                 onClick={() => onChangeViewMode(mode)}
                 aria-pressed={viewMode === mode}
-                className={`px-2 py-0.5 text-[11px] font-semibold rounded transition-colors ${
-                  viewMode === mode
-                    ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                }`}
+                className={`${ATELIER_SEGMENT_TAB(viewMode === mode)} !min-h-7 !px-2 !py-0.5 !text-[11px]`}
               >
                 {mode === 'grid' ? 'Grid' : 'List'}
               </button>
@@ -165,10 +167,10 @@ const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
               type="button"
               onClick={() => onChangeDomainFilter(domainKey)}
               aria-pressed={domainFilter === domainKey}
-              className={`px-2 py-0.5 text-[11px] font-medium rounded border transition-colors ${
+              className={`px-2 py-0.5 text-[11px] font-medium rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus ${
                 domainFilter === domainKey
-                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-semibold'
-                  : 'border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/60 text-gray-600 dark:text-gray-400 hover:text-gray-900'
+                  ? 'border-pcc-action bg-pcc-action text-pcc-action-contrast font-semibold dark:border-pcc-dark-action dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast'
+                  : 'border-pcc-line bg-pcc-mat text-pcc-secondary hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-mat dark:text-pcc-dark-secondary dark:hover:text-pcc-dark-ink'
               }`}
             >
               {domainLabel}
@@ -180,7 +182,7 @@ const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
           aria-label="Filter Story Bible by status"
           value={statusFilter}
           onChange={(e) => onChangeStatusFilter(e.target.value as StoryBibleStatusFilter)}
-          className="text-[11px] bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-0.5 text-gray-700 dark:text-gray-200"
+          className={`${ATELIER_SELECT} !min-h-7 !px-2 !py-0.5 !text-[11px]`}
         >
           <option value="all">All ({STORY_BIBLE_CONFIG.length})</option>
           <option value="confirmed">Confirmed ({bibleStats.confirmed})</option>
@@ -190,7 +192,7 @@ const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
       </div>
 
       {filteredItems.length === 0 ? (
-        <div className="p-4 text-center rounded-md border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/40 text-xs text-gray-500 dark:text-gray-400">
+        <div className="pcc-reference-surface p-4 text-center rounded-md text-xs text-pcc-muted dark:text-pcc-dark-muted">
           No Story Bible fields match the active filter.
         </div>
       ) : viewMode === 'grid' ? (
@@ -214,11 +216,11 @@ const StoryBiblePanel: React.FC<StoryBiblePanelProps> = ({
                 <div className="flex items-center justify-between gap-2">
                   <h4
                     title={domainMeta.description}
-                    className="text-[11px] font-bold uppercase tracking-wider text-gray-600 dark:text-gray-300"
+                    className="text-[11px] font-bold uppercase tracking-wider text-pcc-secondary dark:text-pcc-dark-secondary"
                   >
                     {domainMeta.label}
                   </h4>
-                  <span className="text-[10px] text-gray-400 dark:text-gray-500 tabular-nums">
+                  <span className="text-[10px] text-pcc-muted dark:text-pcc-dark-muted tabular-nums">
                     {domainFields.length} {domainFields.length === 1 ? 'field' : 'fields'}
                   </span>
                 </div>

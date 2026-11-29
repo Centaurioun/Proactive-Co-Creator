@@ -328,7 +328,7 @@ export const LocalWritingInsightsBar: React.FC<LocalWritingInsightsBarProps> = (
                         }
                         className={`rounded-md border px-2 py-0.5 text-[11px] ${
                           isMotif
-                            ? 'border-emerald-500/40 bg-emerald-50 text-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-300'
+                            ? 'border-pcc-evidence-ink/45 bg-pcc-evidence text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/45 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink'
                             : 'border-pcc-line bg-pcc-surface text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink'
                         }`}
                       >

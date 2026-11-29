@@ -63,7 +63,7 @@ function reviewLabel(status?: string, epistemicKind?: string): string {
 }
 
 const tabButtonClass =
-  'inline-flex min-h-8 items-center rounded-lg border border-pcc-line bg-pcc-surface px-2.5 text-xs font-semibold text-pcc-ink shadow-sm hover:border-blue-300 hover:text-blue-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:border-blue-700 dark:hover:text-blue-300';
+  'inline-flex min-h-8 items-center rounded-lg border border-pcc-control/60 bg-pcc-surface px-2.5 text-xs font-semibold text-pcc-ink shadow-xs hover:border-pcc-action hover:text-pcc-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-control/60 dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:border-pcc-dark-action dark:hover:text-pcc-dark-action dark:focus-visible:ring-pcc-dark-focus';
 
 const WORLD_TABS: Array<{ id: WorldVisualizationTab; label: string; shortLabel: string }> = [
   { id: 'story-map', label: 'Story Map (V2)', shortLabel: 'Map' },
@@ -165,10 +165,10 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
                   onWorldViewChange(tab.id);
                   onMobileTabChange('graph');
                 }}
-                className={`min-h-8 shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                className={`min-h-8 shrink-0 whitespace-nowrap rounded-lg border px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus ${
                   active
-                    ? 'border-pcc-action bg-pcc-action text-white'
-                    : 'border-pcc-line bg-pcc-canvas text-pcc-ink hover:border-pcc-action/50 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink'
+                    ? 'border-pcc-action bg-pcc-action text-pcc-action-contrast dark:border-pcc-dark-action dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast'
+                    : 'border-pcc-line bg-pcc-canvas text-pcc-secondary hover:border-pcc-action/50 hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-secondary dark:hover:border-pcc-dark-action/50 dark:hover:text-pcc-dark-ink'
                 }`}
               >
                 <span className="hidden sm:inline">{tab.label}</span>
@@ -238,7 +238,7 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
           >
             <div className="flex items-center justify-between px-3 py-2">
               <h2 className="text-sm font-semibold">Generated output</h2>
-              <button type="button" className="text-xs font-semibold text-blue-700 underline-offset-2 hover:underline dark:text-blue-300" onClick={() => onMobileTabChange('output')}>Open reader</button>
+              <button type="button" className="text-xs font-semibold text-pcc-action underline-offset-2 hover:underline dark:text-pcc-dark-action" onClick={() => onMobileTabChange('output')}>Open reader</button>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">{generatedOutput}</div>
           </section>
@@ -247,7 +247,7 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
         <aside className={inspectorClass} aria-label="Contextual narrative inspector">
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <details className="shrink-0 border-b border-pcc-line dark:border-pcc-dark-line">
-              <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 dark:text-pcc-dark-ink">
+              <summary className="cursor-pointer px-3 py-2.5 text-xs font-semibold text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pcc-focus dark:text-pcc-dark-ink dark:focus-visible:ring-pcc-dark-focus">
                 Navigate entities ({visibleEntities.length}) and relationships ({visibleRelationships.length})
               </summary>
               <div className="space-y-2 px-3 pb-3">
@@ -258,7 +258,7 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
                   value={entityQuery}
                   onChange={(event) => setEntityQuery(event.target.value)}
                   placeholder="Find a character or relationship"
-                  className="min-h-9 w-full rounded-md border border-pcc-line bg-pcc-surface px-2.5 text-xs text-pcc-ink placeholder:text-pcc-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
+                  className="min-h-9 w-full rounded-md border border-pcc-control/70 bg-pcc-surface px-2.5 text-xs text-pcc-ink placeholder:text-pcc-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-control/70 dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:focus-visible:ring-pcc-dark-focus"
                 />
                 <ul className="max-h-40 space-y-0.5 overflow-y-auto" aria-label="Story entities">
                   {navEntities.map((entity) => (
@@ -270,7 +270,7 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
                           onSelectEntity(entity);
                           onMobileTabChange('inspector');
                         }}
-                        className="flex min-h-8 w-full items-center justify-between gap-2 rounded px-2 text-left text-xs hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-pcc-dark-line"
+                        className="flex min-h-8 w-full items-center justify-between gap-2 rounded px-2 text-left text-xs hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:hover:bg-pcc-dark-line dark:focus-visible:ring-pcc-dark-focus"
                       >
                         <span className="truncate">{entity.name}</span>
                         <span className="shrink-0 text-[10px] text-pcc-muted dark:text-pcc-dark-muted">{reviewLabel(entity.status, entity.epistemicKind)}</span>
@@ -288,7 +288,7 @@ const AdaptivePlanWorkspace: React.FC<AdaptivePlanWorkspaceProps> = ({
                           onSelectRelationship(relationship);
                           onMobileTabChange('inspector');
                         }}
-                        className="flex min-h-8 w-full items-center justify-between gap-2 rounded px-2 text-left text-xs hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-pcc-dark-line"
+                        className="flex min-h-8 w-full items-center justify-between gap-2 rounded px-2 text-left text-xs hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:hover:bg-pcc-dark-line dark:focus-visible:ring-pcc-dark-focus"
                       >
                         <span className="min-w-0 truncate" title={`${relationship.source} — ${relationship.label} — ${relationship.target}`}>
                           {relationship.source} <span aria-hidden="true">→</span> {relationship.label} <span aria-hidden="true">→</span> {relationship.target}

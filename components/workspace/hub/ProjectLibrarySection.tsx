@@ -32,6 +32,16 @@ import {
   readStoredR2NonSecretConfig,
   readStoredR2Receipts,
 } from '../../../lib/narrative/recovery/r2SnapshotClient';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_QUIET,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+  ATELIER_SELECT,
+  AtelierStatusBadge,
+} from '../../ui/AtelierPrimitives';
 
 export interface ProjectLibrarySectionProps {
   project: CreativeProject;
@@ -219,18 +229,18 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
     <div className="space-y-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1.5">
-          <h1 className="font-display text-3xl font-semibold">Projects Library</h1>
-          <p className="max-w-2xl text-sm text-gray-600 dark:text-gray-300">
+          <h1 className="font-display text-3xl font-semibold text-pcc-ink dark:text-pcc-dark-ink">Projects Library</h1>
+          <p className="max-w-2xl text-sm text-pcc-secondary dark:text-pcc-dark-secondary">
             All story workspaces live locally in this browser first. Inspect factual project status, resume where you left off, or start a new independent workspace.
           </p>
         </div>
 
-        <fieldset className="rounded-lg border border-[#dad8d2] bg-white px-3 py-2 text-xs dark:border-gray-700 dark:bg-gray-900">
-          <legend className="px-1 font-semibold text-gray-600 dark:text-gray-300">
+        <fieldset className="pcc-canon-surface rounded-lg px-3 py-2 text-xs">
+          <legend className="px-1 font-semibold text-pcc-secondary dark:text-pcc-dark-secondary">
             On launch
           </legend>
           <div className="flex items-center gap-3">
-            <label className="inline-flex cursor-pointer items-center gap-1.5">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-pcc-ink dark:text-pcc-dark-ink">
               <input
                 type="radio"
                 name="launch-behavior"
@@ -240,7 +250,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
               />
               <span>Resume last workspace</span>
             </label>
-            <label className="inline-flex cursor-pointer items-center gap-1.5">
+            <label className="inline-flex cursor-pointer items-center gap-1.5 text-pcc-ink dark:text-pcc-dark-ink">
               <input
                 type="radio"
                 name="launch-behavior"
@@ -260,10 +270,10 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
           data-testid="project-library-state-banner"
           className={`rounded-xl border px-4 py-3 text-xs ${
             libraryUiState === 'error'
-              ? 'border-red-300 bg-red-50 text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100'
+              ? 'pcc-danger'
               : libraryUiState === 'partial' || libraryUiState === 'stale'
-                ? 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100'
-                : 'border-[#dad8d2] bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
+                ? 'pcc-stale'
+                : 'pcc-canon-surface text-pcc-secondary dark:text-pcc-dark-secondary'
           }`}
         >
           {libraryUiState === 'loading' && 'Checking local browser storage for saved story projects…'}
@@ -280,14 +290,14 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
         <div
           role="alert"
           data-testid="project-overview-reader-gate"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+          className="pcc-stale flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-xs"
         >
           <span>{readerGuard.reason}</span>
           {onExitReaderMode && (
             <button
               type="button"
               onClick={onExitReaderMode}
-              className="rounded-md bg-amber-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+              className={ATELIER_BTN_SECONDARY}
             >
               Exit Reader Mode
             </button>
@@ -300,17 +310,17 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
           {/* Active Resume Hero */}
           <section
             aria-labelledby="resume-project-title"
-            className="space-y-3 rounded-xl border border-[#e3d7e1] bg-[#f3edf2] p-5 dark:border-purple-900/50 dark:bg-purple-950/30 sm:p-6"
+            className="pcc-canon-surface space-y-3 rounded-xl border-pcc-action/35 bg-pcc-action-tint/45 p-5 dark:border-pcc-dark-action/35 dark:bg-pcc-dark-action-tint/30 sm:p-6"
           >
-            <p className="text-xs font-semibold uppercase tracking-wide text-[#62445e] dark:text-purple-200">
+            <p className="text-xs font-semibold uppercase tracking-wide text-pcc-action dark:text-pcc-dark-action">
               Active Workspace
             </p>
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="space-y-1.5">
-                <h2 id="resume-project-title" className="font-display text-2xl font-semibold">
+                <h2 id="resume-project-title" className="font-display text-2xl font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                   {project.name}
                 </h2>
-                <p className="text-xs text-gray-700 dark:text-gray-300">
+                <p className="pcc-tabular text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                   Revision #{project.revision} ·{' '}
                   {project.persistedRevision === project.revision ? 'Saved locally' : 'Saving locally…'} ·
                   Updated {new Date(project.updatedAt).toLocaleString()}
@@ -319,7 +329,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
               <button
                 type="button"
                 data-testid="resume-active-workspace-btn"
-                className="min-h-10 rounded-lg bg-[#62445e] px-4 py-2 text-sm font-semibold text-white hover:bg-[#50364d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#62445e]"
+                className={ATELIER_BTN_PRIMARY}
                 onClick={() => (onResumeWorkspace ? onResumeWorkspace() : openProjects())}
               >
                 Continue where you left off
@@ -331,10 +341,10 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
           <section aria-labelledby="project-library-title" className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 id="project-library-title" className="font-display text-xl font-semibold">
+                <h2 id="project-library-title" className="font-display text-xl font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                   Your projects
                 </h2>
-                <p className="text-xs text-gray-600 dark:text-gray-400">
+                <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                   {savedProjects.length} saved in this browser · Select any project to inspect its factual overview without switching.
                 </p>
               </div>
@@ -349,7 +359,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                   value={projectSearch}
                   onChange={(event) => setProjectSearch(event.target.value)}
                   placeholder="Search projects…"
-                  className="min-h-9 w-48 rounded-lg border border-[#dad8d2] bg-white px-3 text-xs text-gray-900 placeholder:text-gray-500 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#62445e] dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+                  className={`${ATELIER_INPUT} min-h-9 w-48 py-1.5 text-xs`}
                 />
                 <label className="sr-only" htmlFor="project-sort">
                   Sort projects
@@ -359,7 +369,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                   data-testid="project-library-sort"
                   value={librarySort}
                   onChange={(event) => setLibrarySort(event.target.value as ProjectLibrarySort)}
-                  className="min-h-9 rounded-lg border border-[#dad8d2] bg-white px-2.5 text-xs text-gray-800 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+                  className={ATELIER_SELECT}
                 >
                   <option value="updated">Sort: Recently updated</option>
                   <option value="name">Sort: Name (A–Z)</option>
@@ -368,18 +378,14 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter projects">
+            <div className={ATELIER_SEGMENT_GROUP} role="group" aria-label="Filter projects">
               {FILTER_LABELS.map((item) => (
                 <button
                   key={item.id}
                   type="button"
                   data-testid={`project-filter-${item.id}`}
                   onClick={() => setLibraryFilter(item.id)}
-                  className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                    libraryFilter === item.id
-                      ? 'bg-[#62445e] text-white'
-                      : 'border border-[#dad8d2] bg-white text-gray-700 hover:bg-[#f7f2f6] dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200'
-                  }`}
+                  className={ATELIER_SEGMENT_TAB(libraryFilter === item.id)}
                 >
                   {item.label}
                 </button>
@@ -387,7 +393,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
             </div>
 
             {projectLibrary.length > 0 ? (
-              <ul className="divide-y divide-[#dad8d2] overflow-hidden rounded-xl border border-[#dad8d2] bg-white dark:divide-gray-800 dark:border-gray-700 dark:bg-gray-900">
+              <ul className="pcc-canon-surface divide-y divide-pcc-line overflow-hidden rounded-xl dark:divide-pcc-dark-line">
                 {projectLibrary.map((item) => {
                   const isCurrent = item.id === project.id;
                   const isInspected = item.id === inspectedProject.id;
@@ -397,36 +403,24 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                     <li
                       key={item.id}
                       data-testid={`project-library-item-${item.id}`}
-                      className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 ${
+                      className={`flex flex-wrap items-center justify-between gap-3 px-4 py-3 transition-colors ${
                         isInspected
-                          ? 'bg-[#f7f2f6] dark:bg-purple-950/25'
-                          : 'hover:bg-[#fbfaf7] dark:hover:bg-gray-800/50'
+                          ? 'bg-pcc-action-tint/40 dark:bg-pcc-dark-action-tint/25'
+                          : 'hover:bg-pcc-mat/70 dark:hover:bg-pcc-dark-mat/70'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => setInspectedProjectId(item.id)}
-                        className="min-w-0 flex-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#62445e]"
+                        className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus"
                       >
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-sm font-semibold">{item.name}</span>
-                          {isCurrent && (
-                            <span className="rounded bg-[#e9dfe8] px-1.5 py-0.5 text-[11px] font-medium text-[#62445e] dark:bg-purple-900/60 dark:text-purple-100">
-                              Open now
-                            </span>
-                          )}
-                          {isAlt && (
-                            <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[11px] font-medium text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200">
-                              Alternative
-                            </span>
-                          )}
-                          {isSample && (
-                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[11px] font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-                              Sample
-                            </span>
-                          )}
+                          <span className="truncate text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">{item.name}</span>
+                          {isCurrent && <AtelierStatusBadge tone="action" label="Open now" />}
+                          {isAlt && <AtelierStatusBadge tone="inference" label="Alternative" />}
+                          {isSample && <AtelierStatusBadge tone="canon" label="Sample" />}
                         </div>
-                        <p className="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+                        <p className="pcc-tabular mt-0.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                           r{item.revision} · {item.snapshot.entities.length} elements · Updated{' '}
                           {new Date(item.updatedAt).toLocaleDateString()}
                         </p>
@@ -435,13 +429,13 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                         <button
                           type="button"
                           onClick={() => setInspectedProjectId(item.id)}
-                          className="min-h-9 rounded-md border border-[#dad8d2] px-2.5 text-xs font-medium text-gray-700 hover:bg-white dark:border-gray-700 dark:text-gray-200 dark:hover:bg-gray-800"
+                          className={ATELIER_BTN_SECONDARY}
                         >
                           {isInspected ? 'Overview shown' : 'Inspect'}
                         </button>
                         <button
                           type="button"
-                          className="min-h-9 rounded-md px-3 text-xs font-semibold text-[#62445e] underline-offset-4 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#62445e] dark:text-purple-200"
+                          className={`${ATELIER_BTN_QUIET} font-semibold text-pcc-action hover:underline dark:text-pcc-dark-action`}
                           onClick={() => {
                             if (isCurrent && onResumeWorkspace) onResumeWorkspace();
                             else if (onOpenProject) onOpenProject(item.id);
@@ -456,7 +450,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                 })}
               </ul>
             ) : (
-              <p className="rounded-xl border border-dashed border-[#b9b4b8] p-5 text-sm text-gray-600 dark:border-gray-700 dark:text-gray-300">
+              <p className="pcc-reference-surface rounded-xl border-dashed p-5 text-sm text-pcc-secondary dark:text-pcc-dark-secondary">
                 {savedProjects.length
                   ? 'No projects match the active search or filter.'
                   : 'No saved projects yet. Start a new project, import a draft, or explore the optional sample story.'}
@@ -469,17 +463,17 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
             <section
               aria-labelledby="factual-overview-title"
               data-testid="project-overview-panel"
-              className="space-y-4 rounded-xl border border-[#dad8d2] bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900"
+              className="pcc-canon-surface space-y-4 rounded-xl p-5"
             >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                     Factual Project Overview
                   </p>
-                  <h2 id="factual-overview-title" className="font-display text-lg font-semibold">
+                  <h2 id="factual-overview-title" className="font-display text-lg font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     {inspectedOverview.projectName}
                   </h2>
-                  <p className="text-xs text-gray-600 dark:text-gray-400">
+                  <p className="pcc-tabular text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                     Revision #{inspectedOverview.revision} ·{' '}
                     {inspectedOverview.isDurablySaved
                       ? 'Durably persisted in IndexedDB'
@@ -510,7 +504,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                         key={modeKey}
                         type="button"
                         onClick={() => onJumpToWorkspaceMode(modeKey)}
-                        className="rounded-md border border-[#dad8d2] bg-[#fbfaf7] px-2.5 py-1 text-xs font-medium hover:bg-[#f3edf2] dark:border-gray-700 dark:bg-gray-800 dark:hover:bg-gray-700"
+                        className={ATELIER_BTN_SECONDARY}
                       >
                         {label}
                       </button>
@@ -519,7 +513,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                       <button
                         type="button"
                         onClick={onOpenRecoveryTab}
-                        className="rounded-md border border-[#62445e]/40 bg-[#f3edf2] px-2.5 py-1 text-xs font-semibold text-[#62445e] hover:bg-[#e9dfe8] dark:border-purple-700 dark:bg-purple-950/40 dark:text-purple-100"
+                        className={`${ATELIER_BTN_SECONDARY} border-pcc-action/40 bg-pcc-action-tint/45 font-semibold text-pcc-action dark:border-pcc-dark-action/40 dark:bg-pcc-dark-action-tint/30 dark:text-pcc-dark-action`}
                       >
                         Backup &amp; Recovery
                       </button>
@@ -528,70 +522,70 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                 )}
               </div>
 
-              <dl className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-                <div className="rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 dark:border-gray-800 dark:bg-gray-950">
-                  <dt className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+              <dl className="pcc-tabular grid gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
+                <div className="pcc-reference-surface rounded-lg p-3">
+                  <dt className="text-[11px] font-medium text-pcc-muted dark:text-pcc-dark-muted">
                     Manuscript (Est. Words)
                   </dt>
-                  <dd className="mt-1 text-sm font-semibold">
+                  <dd className="mt-1 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     ~{inspectedOverview.estimatedWordCount.toLocaleString()} words
                   </dd>
-                  <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                  <p className="mt-0.5 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                     {inspectedOverview.chapterCount} ch · {inspectedOverview.sceneCount} scenes
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 dark:border-gray-800 dark:bg-gray-950">
-                  <dt className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                <div className="pcc-reference-surface rounded-lg p-3">
+                  <dt className="text-[11px] font-medium text-pcc-muted dark:text-pcc-dark-muted">
                     World &amp; Canon
                   </dt>
-                  <dd className="mt-1 text-sm font-semibold">
+                  <dd className="mt-1 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     {inspectedOverview.entityCount} elements · {inspectedOverview.relationshipCount} links
                   </dd>
-                  <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                  <p className="mt-0.5 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                     {inspectedOverview.characterCount} characters · {inspectedOverview.hardLockCount} hard /{' '}
                     {inspectedOverview.softLockCount} soft locks
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 dark:border-gray-800 dark:bg-gray-950">
-                  <dt className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                <div className="pcc-reference-surface rounded-lg p-3">
+                  <dt className="text-[11px] font-medium text-pcc-muted dark:text-pcc-dark-muted">
                     Threads &amp; Review
                   </dt>
-                  <dd className="mt-1 text-sm font-semibold">
+                  <dd className="mt-1 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     {inspectedOverview.openReviewIssueCount} open issues · {inspectedOverview.openThreadCount} threads
                   </dd>
-                  <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                  <p className="mt-0.5 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                     {inspectedOverview.deliberateMysteryCount} deliberate mysteries ·{' '}
                     {inspectedOverview.pendingProposalCount} pending proposals
                   </p>
                 </div>
 
-                <div className="rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 dark:border-gray-800 dark:bg-gray-950">
-                  <dt className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                <div className="pcc-reference-surface rounded-lg p-3">
+                  <dt className="text-[11px] font-medium text-pcc-muted dark:text-pcc-dark-muted">
                     Studio, Lab &amp; Sources
                   </dt>
-                  <dd className="mt-1 text-sm font-semibold">
+                  <dd className="mt-1 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     {inspectedOverview.savedIdeaCount} saved ideas · {inspectedOverview.activeSandboxCount} sandboxes
                   </dd>
-                  <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                  <p className="mt-0.5 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                     {inspectedOverview.childAlternativeCount} alternatives ·{' '}
                     {inspectedOverview.retainedOriginalSourceCount} retained sources
                   </p>
                 </div>
               </dl>
 
-              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                 {inspectedOverview.wordCountMethodologyNote}
               </p>
 
               {/* Backup Destination Summary */}
-              <div className="rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 text-xs dark:border-gray-800 dark:bg-gray-950">
+              <div className="pcc-reference-surface pcc-tabular rounded-lg p-3 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-gray-800 dark:text-gray-100">
+                  <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     Backup Status by Destination
                   </span>
-                  <span className="text-[11px] text-gray-600 dark:text-gray-400">
+                  <span className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                     {inspectedOverview.backupStatus.hasVerifiedBackupForCurrentRevision
                       ? `Current revision r${inspectedOverview.revision} has a verified backup`
                       : inspectedOverview.backupStatus.revisionsAheadOfAnyBackup !== null
@@ -599,11 +593,11 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                         : 'No verified backup recorded yet for this project'}
                   </span>
                 </div>
-                <div className="mt-1.5 flex flex-wrap gap-4 text-[11px] text-gray-600 dark:text-gray-400">
+                <div className="mt-1.5 flex flex-wrap gap-4 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                   <span>
                     Browser IndexedDB snapshots: <strong>{inspectedOverview.backupStatus.browserVerifiedCount}</strong>
                     {inspectedOverview.backupStatus.browserCorruptCount > 0 && (
-                      <strong className="ml-1 text-amber-700 dark:text-amber-300">
+                      <strong className="ml-1 text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                         ({inspectedOverview.backupStatus.browserCorruptCount} corrupt)
                       </strong>
                     )}
@@ -624,30 +618,30 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
 
               {/* Bounded Non-Prose Recent Local Activity */}
               <div className="space-y-1.5">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                   Recent Local Activity
                 </h3>
                 {inspectedOverview.recentActivity.length > 0 ? (
-                  <ul className="space-y-1 text-xs text-gray-700 dark:text-gray-300">
+                  <ul className="pcc-tabular space-y-1 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                     {inspectedOverview.recentActivity.slice(0, 6).map((act) => (
                       <li
                         key={act.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#eeebe5] px-2.5 py-1.5 dark:border-gray-800"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-pcc-line px-2.5 py-1.5 dark:border-pcc-dark-line"
                       >
                         <span>
-                          <span className="font-medium">{act.summary}</span>
+                          <span className="font-medium text-pcc-ink dark:text-pcc-dark-ink">{act.summary}</span>
                           {act.revision !== undefined && (
-                            <span className="ml-1.5 text-[11px] text-gray-500">r{act.revision}</span>
+                            <span className="ml-1.5 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">r{act.revision}</span>
                           )}
                         </span>
-                        <span className="text-[11px] text-gray-500 dark:text-gray-400">
+                        <span className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                           {new Date(act.timestamp).toLocaleString()}
                         </span>
                       </li>
                     ))}
                   </ul>
                 ) : (
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
+                  <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
                     No recorded local activity yet for this project. Durable saves, backups, restores, and proposal commits appear here.
                   </p>
                 )}
@@ -658,34 +652,26 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
 
         {/* Right Column: Adaptive Launch Doors & Optional Sample Story */}
         <aside className="space-y-4">
-          <div className="space-y-4 rounded-xl border border-[#dad8d2] bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+          <div className="pcc-canon-surface space-y-4 rounded-xl p-5">
             <div>
-              <h2 className="font-display text-xl font-semibold">Start a new project</h2>
-              <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
+              <h2 className="font-display text-xl font-semibold text-pcc-ink dark:text-pcc-dark-ink">Start a new project</h2>
+              <p className="mt-1 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                 Choose the entry door that fits how you work: start from a story premise, open a blank manuscript, or import an existing draft.
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-[#dad8d2] bg-[#fbfaf7] p-1 text-xs dark:border-gray-700 dark:bg-gray-950">
+            <div className={`${ATELIER_SEGMENT_GROUP} grid w-full grid-cols-2`}>
               <button
                 type="button"
                 onClick={() => setCreateMode('premise')}
-                className={`rounded-md px-2.5 py-1.5 font-semibold ${
-                  createMode === 'premise'
-                    ? 'bg-[#62445e] text-white'
-                    : 'text-gray-700 hover:bg-white dark:text-gray-300 dark:hover:bg-gray-800'
-                }`}
+                className={ATELIER_SEGMENT_TAB(createMode === 'premise')}
               >
                 From Premise
               </button>
               <button
                 type="button"
                 onClick={() => setCreateMode('blank')}
-                className={`rounded-md px-2.5 py-1.5 font-semibold ${
-                  createMode === 'blank'
-                    ? 'bg-[#62445e] text-white'
-                    : 'text-gray-700 hover:bg-white dark:text-gray-300 dark:hover:bg-gray-800'
-                }`}
+                className={ATELIER_SEGMENT_TAB(createMode === 'blank')}
               >
                 Blank Manuscript
               </button>
@@ -699,7 +685,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                   void createProject();
                 }}
               >
-                <label className="block space-y-1 text-xs font-medium" htmlFor="new-project-title">
+                <label className="block space-y-1 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink" htmlFor="new-project-title">
                   <span>Project title</span>
                   <input
                     id="new-project-title"
@@ -708,10 +694,10 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                     maxLength={100}
                     required
                     placeholder="e.g., Harbor of Quiet Clocks"
-                    className="min-h-10 w-full rounded-lg border border-[#dad8d2] bg-white px-3 text-sm font-normal dark:border-gray-700 dark:bg-gray-950"
+                    className={ATELIER_INPUT}
                   />
                 </label>
-                <label className="block space-y-1 text-xs font-medium" htmlFor="new-project-idea">
+                <label className="block space-y-1 text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink" htmlFor="new-project-idea">
                   <span>{createMode === 'blank' ? 'Optional opening note' : 'Starting premise'}</span>
                   <textarea
                     id="new-project-idea"
@@ -725,7 +711,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                         ? 'Leave blank to open directly into an empty chapter draft.'
                         : 'Describe the core premise, conflict, or setting…'
                     }
-                    className="w-full rounded-lg border border-[#dad8d2] bg-white px-3 py-2 text-sm font-normal dark:border-gray-700 dark:bg-gray-950"
+                    className={ATELIER_INPUT}
                   />
                 </label>
                 <button
@@ -735,7 +721,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                     !newProjectName.trim() ||
                     (createMode === 'premise' && !newProjectIdea.trim())
                   }
-                  className="min-h-10 w-full rounded-lg bg-[#62445e] px-4 py-2 text-sm font-semibold text-white hover:bg-[#50364d] disabled:cursor-not-allowed disabled:opacity-50"
+                  className={`${ATELIER_BTN_PRIMARY} w-full`}
                 >
                   {creatingProject
                     ? 'Creating project…'
@@ -744,7 +730,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                       : 'Create from Premise'}
                 </button>
                 {createProjectMessage && (
-                  <p role="status" className="text-xs text-gray-700 dark:text-gray-300">
+                  <p role="status" className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                     {createProjectMessage}
                   </p>
                 )}
@@ -752,7 +738,7 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
             ) : (
               <button
                 type="button"
-                className="min-h-10 w-full rounded-lg border border-[#dad8d2] px-4 py-2 text-left text-sm font-semibold hover:bg-[#f7f2f6] dark:border-gray-700 dark:hover:bg-gray-800"
+                className={`${ATELIER_BTN_SECONDARY} w-full justify-start text-left`}
                 onClick={openProjects}
               >
                 New project
@@ -761,11 +747,11 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
 
             <button
               type="button"
-              className="min-h-10 w-full rounded-lg border border-[#dad8d2] px-4 py-2 text-left text-sm font-semibold hover:bg-[#f7f2f6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#62445e] dark:border-gray-700 dark:hover:bg-gray-800"
+              className={`${ATELIER_BTN_SECONDARY} w-full flex-col items-start text-left`}
               onClick={openImport}
             >
-              Import Existing Draft
-              <span className="mt-0.5 block text-xs font-normal text-gray-600 dark:text-gray-300">
+              <span>Import Existing Draft</span>
+              <span className="mt-0.5 block text-xs font-normal whitespace-normal text-pcc-secondary dark:text-pcc-dark-secondary">
                 Inspect source files (.txt, .md, .docx) and candidates before committing.
               </span>
             </button>
@@ -773,19 +759,17 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
 
           {/* Clearly Secondary Optional Sample Story (UID2-07) */}
           {onExploreSaltLedgerSample && (
-            <div className="space-y-2.5 rounded-xl border border-dashed border-[#c9c3c8] bg-[#fbfaf7] p-4 dark:border-gray-700 dark:bg-gray-900/70">
+            <div className="pcc-reference-surface space-y-2.5 rounded-xl border-dashed p-4">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                   Optional Sample Workspace
                 </h3>
-                <span className="rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                  Optional
-                </span>
+                <AtelierStatusBadge tone="neutral" label="Optional" hideGlyph />
               </div>
-              <p className="text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+              <p className="text-xs leading-relaxed text-pcc-secondary dark:text-pcc-dark-secondary">
                 Explore <strong>The Salt Ledger / Tuz Defteri</strong> — a self-contained sample story populated with chapters, Story Bible, a 1954 flashback chronology, a deliberate mystery, Creative Lock, saved Studio ideas, Story Lab sandbox, and an illustrative unreviewed proposal.
               </p>
-              <p className="text-[11px] text-gray-500 dark:text-gray-400">
+              <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                 Opens as an independent project and never overwrites your existing stories.
               </p>
               <button
@@ -793,14 +777,14 @@ export const ProjectLibrarySection: React.FC<ProjectLibrarySectionProps> = ({
                 data-testid="explore-salt-ledger-sample-btn"
                 disabled={loadingSample}
                 onClick={() => void handleOpenSaltLedgerSample()}
-                className="min-h-9 w-full rounded-lg border border-[#62445e]/40 bg-white px-3 py-1.5 text-xs font-semibold text-[#62445e] hover:bg-[#f3edf2] disabled:opacity-50 dark:border-purple-700 dark:bg-gray-900 dark:text-purple-200 dark:hover:bg-purple-950/30"
+                className={`${ATELIER_BTN_SECONDARY} w-full text-pcc-action dark:text-pcc-dark-action`}
               >
                 {loadingSample
                   ? 'Opening sample project…'
                   : 'Explore Sample ("The Salt Ledger / Tuz Defteri")'}
               </button>
               {sampleMessage && (
-                <p role="status" className="text-xs text-emerald-800 dark:text-emerald-300">
+                <p role="status" className="text-xs font-medium text-pcc-canon-ink dark:text-pcc-dark-canon-ink">
                   {sampleMessage}
                 </p>
               )}

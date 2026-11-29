@@ -5,6 +5,11 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import type { CreativeProject } from '../../shared/types';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_QUIET,
+  ATELIER_INPUT,
+} from '../ui/AtelierPrimitives';
 
 interface ProjectBackupRestoreSectionProps {
   onPreviewProjectJson: (rawJson: string) => Promise<CreativeProject>;
@@ -107,8 +112,8 @@ const ProjectBackupRestoreSection: React.FC<ProjectBackupRestoreSectionProps> = 
   };
 
   return (
-    <div className="pt-2 space-y-2">
-      <label className="block text-xs font-semibold text-gray-800 dark:text-gray-200">
+    <div className="space-y-2 pt-2">
+      <label className="block text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
         Restore Project Backup from JSON File or Paste JSON
       </label>
       <input
@@ -116,7 +121,7 @@ const ProjectBackupRestoreSection: React.FC<ProjectBackupRestoreSectionProps> = 
         accept=".json,application/json"
         onChange={handleFileImport}
         aria-label="Import project JSON file"
-        className="block w-full text-xs text-gray-600 dark:text-gray-300 file:mr-2 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 dark:file:bg-blue-950 dark:file:text-blue-300"
+        className="block w-full text-xs text-pcc-secondary dark:text-pcc-dark-secondary file:mr-2 file:rounded-md file:border file:border-pcc-action/30 file:bg-pcc-action-tint file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-pcc-action dark:file:border-pcc-dark-action/30 dark:file:bg-pcc-dark-action-tint dark:file:text-pcc-dark-action"
       />
       <div className="flex gap-1.5">
         <input
@@ -125,42 +130,44 @@ const ProjectBackupRestoreSection: React.FC<ProjectBackupRestoreSectionProps> = 
           onChange={(e) => setImportJsonText(e.target.value)}
           placeholder="Or paste raw project JSON here..."
           aria-label="Paste project JSON"
-          className="flex-1 min-w-0 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2.5 py-1.5 text-gray-900 dark:text-gray-100"
+          className={`${ATELIER_INPUT} flex-1 min-w-0 py-1.5 text-xs`}
         />
         <button
           type="button"
           disabled={restoreBusy || !importJsonText.trim()}
           onClick={() => void previewProjectBackup(importJsonText)}
-          className="px-2.5 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded disabled:opacity-40 whitespace-nowrap"
+          className={ATELIER_BTN_PRIMARY}
         >
           Preview JSON
         </button>
       </div>
       {restorePreview && (
-        <div className="space-y-2 rounded border border-amber-400 p-3 text-xs">
-          <p className="break-words">
+        <div className="pcc-draft-surface pcc-tabular space-y-2 rounded-lg p-3 text-xs">
+          <p className="break-words font-medium text-pcc-ink dark:text-pcc-dark-ink">
             {restorePreview.project.name} · Schema {restorePreview.project.schemaVersion} · Revision{' '}
             {restorePreview.project.revision}
           </p>
-          <p>
+          <p className="text-pcc-secondary dark:text-pcc-dark-secondary">
             A separate project will be created with the included manuscript, plan, artifacts and history.
           </p>
-          <button
-            type="button"
-            className="mr-2 underline"
-            disabled={restoreBusy}
-            onClick={() => void handleRestoreCopy()}
-          >
-            Restore a copy
-          </button>
-          <button
-            type="button"
-            className="underline"
-            disabled={restoreBusy}
-            onClick={() => setRestorePreview(null)}
-          >
-            Cancel
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              className={`${ATELIER_BTN_QUIET} font-semibold text-pcc-action underline dark:text-pcc-dark-action`}
+              disabled={restoreBusy}
+              onClick={() => void handleRestoreCopy()}
+            >
+              Restore a copy
+            </button>
+            <button
+              type="button"
+              className={`${ATELIER_BTN_QUIET} underline`}
+              disabled={restoreBusy}
+              onClick={() => setRestorePreview(null)}
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       )}
       {importMessage && (
@@ -168,8 +175,8 @@ const ProjectBackupRestoreSection: React.FC<ProjectBackupRestoreSectionProps> = 
           role="alert"
           className={`text-xs font-medium ${
             importMessage.ok
-              ? 'text-emerald-600 dark:text-emerald-400'
-              : 'text-red-600 dark:text-red-400'
+              ? 'text-pcc-canon-ink dark:text-pcc-dark-canon-ink'
+              : 'text-pcc-danger-ink dark:text-pcc-dark-danger-ink'
           }`}
         >
           {importMessage.text}

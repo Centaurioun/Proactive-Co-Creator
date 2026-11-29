@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { CreativeProject } from '../../shared/types';
 import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
 import type { CompanionPaneKind, WorkspaceMode } from '../../lib/workspacePreference';
@@ -52,6 +52,27 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
   onApplyWorkspacePreset,
 }) => {
   const [query, setQuery] = useState('');
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    requestAnimationFrame(() => inputRef.current?.focus());
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setQuery('');
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      previousFocusRef.current?.focus();
+    };
+  }, [isOpen, onClose]);
 
   const handleClose = () => {
     setQuery('');
@@ -192,17 +213,17 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         id: 'wp05-preset-drafting',
         group: 'Workspace Action',
         title: 'Preset: Focused Drafting',
-        subtitle: 'Calm manuscript editor with no distraction · Odaklı Yazım Düzeni',
+        subtitle: 'Calm manuscript editor with Story Bible companion · Odaklı Yazım Düzeni',
         keywords: 'preset layout focused drafting calm odaklı yazım düzen',
-        run: () => onApplyWorkspacePreset?.('focused-drafting'),
+        run: () => onApplyWorkspacePreset?.('preset-drafting-calm'),
       },
       {
         id: 'wp05-preset-lab',
         group: 'Workspace Action',
-        title: 'Preset: Creative Exploration + Original Reference',
+        title: 'Preset: Story Lab + Original Reference',
         subtitle: 'Creative Studio beside read-only original story · Yaratıcı Keşif Düzeni',
         keywords: 'preset layout creative exploration story lab keşif düzeni',
-        run: () => onApplyWorkspacePreset?.('creative-exploration'),
+        run: () => onApplyWorkspacePreset?.('preset-lab-original'),
       },
     ];
 
@@ -289,7 +310,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/75 px-4 pt-[12vh] backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh] backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-label="Command Palette"
@@ -298,14 +319,14 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
         if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="w-full max-w-2xl overflow-hidden rounded-2xl border border-pcc-line bg-pcc-surface shadow-2xl dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
-        <div className="flex items-center gap-2 border-b border-pcc-line px-4 py-3 dark:border-pcc-dark-line">
-          <span className="rounded border border-pcc-line px-1.5 py-0.5 font-mono text-[10px] text-pcc-muted dark:border-pcc-dark-line">
+      <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-pcc-line bg-pcc-surface text-pcc-ink shadow-2xl dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink">
+        <div className="flex items-center gap-2 border-b border-pcc-line bg-pcc-mat px-4 py-3 dark:border-pcc-dark-line dark:bg-pcc-dark-mat">
+          <span className="rounded border border-pcc-control bg-pcc-surface px-1.5 py-0.5 font-mono text-[10px] text-pcc-secondary dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary">
             ⌘/Ctrl+K
           </span>
           <input
+            ref={inputRef}
             type="text"
-            autoFocus
             data-testid="command-palette-input"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -317,20 +338,20 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
               }
             }}
             placeholder="Search scenes, characters, sessions, or jump anywhere (EN / TR)…"
-            className="w-full bg-transparent text-sm text-pcc-ink outline-none placeholder:text-pcc-muted dark:text-pcc-dark-ink"
+            className="w-full bg-transparent text-sm text-pcc-ink outline-none placeholder:text-pcc-muted dark:text-pcc-dark-ink dark:placeholder:text-pcc-dark-muted"
           />
           <button
             type="button"
             onClick={handleClose}
-            className="rounded px-2 py-1 text-xs text-pcc-muted hover:bg-pcc-canvas dark:hover:bg-pcc-dark-canvas"
+            className="rounded border border-pcc-control bg-pcc-surface px-2 py-1 text-xs font-medium text-pcc-secondary hover:bg-pcc-canvas hover:text-pcc-ink dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary"
           >
             Esc
           </button>
         </div>
 
-        <div className="max-h-[55vh] divide-y divide-pcc-line/60 overflow-y-auto dark:divide-pcc-dark-line/60">
+        <div className="max-h-[55vh] divide-y divide-pcc-line/70 overflow-y-auto dark:divide-pcc-dark-line/70">
           {filtered.length === 0 ? (
-            <div className="p-6 text-center text-xs text-pcc-muted">
+            <div className="p-6 text-center text-xs text-pcc-muted dark:text-pcc-dark-muted">
               No matching command, scene, entity, or creative session.
             </div>
           ) : (
@@ -343,7 +364,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                   item.run();
                   handleClose();
                 }}
-                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-pcc-canvas focus-visible:bg-pcc-canvas focus-visible:outline-none dark:hover:bg-pcc-dark-canvas"
+                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-pcc-mat focus-visible:bg-pcc-mat focus-visible:outline-none dark:hover:bg-pcc-dark-mat dark:focus-visible:bg-pcc-dark-mat"
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
@@ -353,7 +374,7 @@ export const CommandPaletteModal: React.FC<CommandPaletteModalProps> = ({
                     {item.subtitle}
                   </div>
                 </div>
-                <span className="shrink-0 rounded border border-pcc-line px-1.5 py-0.5 text-[10px] font-medium text-pcc-muted dark:border-pcc-dark-line">
+                <span className="shrink-0 text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
                   {item.group}
                 </span>
               </button>

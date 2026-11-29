@@ -89,18 +89,22 @@ import { getSavePresentation } from './lib/workspace/savePresentation';
 import {
   appendProjectLocalActivity,
   BUILTIN_WORKSPACE_PRESETS,
+  proseFontStack,
   readBrowserCompanionState,
   readBrowserDisclosurePreference,
   readBrowserResumeBreadcrumb,
   readBrowserWorkspacePreference,
   readLaunchBehaviorPreference,
+  readProseTypographyPreference,
   validateResumeBreadcrumbAgainstProject,
   writeBrowserCompanionState,
   writeBrowserDisclosurePreference,
   writeBrowserResumeBreadcrumb,
   writeBrowserWorkspacePreference,
+  writeProseTypographyPreference,
   type CompanionPaneKind,
   type CompanionPaneState,
+  type ProseTypographyPreference,
   type WorkspaceDisclosureMode,
   type WorkspaceMode,
   type WorkspaceResumeBreadcrumb,
@@ -259,6 +263,10 @@ function App() {
   const [mobileTab, setMobileTab] = useState<MobileTab>('graph');
   const [showOutputDrawer, setShowOutputDrawer] = useState<boolean>(false);
   const [isDarkMode, setIsDarkMode] = useState<boolean>(false);
+  const [prosePreference, setProsePreference] = useState<ProseTypographyPreference>(
+    readProseTypographyPreference
+  );
+  const [companionSwapped, setCompanionSwapped] = useState<boolean>(false);
   const [showInfoModal, setShowInfoModal] = useState<boolean>(false);
   const [showAiSettings, setShowAiSettings] = useState<boolean>(false);
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
@@ -309,6 +317,10 @@ function App() {
   useEffect(() => {
     writeBrowserCompanionState(companionState);
   }, [companionState]);
+
+  useEffect(() => {
+    writeProseTypographyPreference(prosePreference);
+  }, [prosePreference]);
 
   useEffect(() => {
     const onGlobalKeyDown = (event: KeyboardEvent) => {
@@ -611,7 +623,7 @@ function App() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDarkMode);
-    document.body.style.backgroundColor = isDarkMode ? '#1b191c' : '#f8f7f3';
+    document.body.style.backgroundColor = isDarkMode ? '#151717' : '#f5f2ea';
   }, [isDarkMode]);
 
   useGlobalWorkspaceShortcuts({
@@ -1409,13 +1421,13 @@ function App() {
       const preset = BUILTIN_WORKSPACE_PRESETS.find((p) => p.id === presetId);
       if (!preset) return;
       navigateWithFlush(() => {
-        setWorkspaceMode(preset.workspaceMode);
+        setWorkspaceMode(preset.primaryMode);
         setDisclosureMode(preset.disclosureMode);
         setCompanionState((prev) => ({
           ...prev,
           kind: preset.companionKind,
         }));
-        setStatusNotification(`Applied Workspace Preset: ${preset.label}.`);
+        setStatusNotification(`Applied Workspace Preset: ${preset.name}.`);
       });
     },
     [navigateWithFlush]
@@ -1591,12 +1603,24 @@ function App() {
     workspaceMode !== 'projects' &&
     workspaceMode !== 'import';
 
+  const proseCssVariables = useMemo(
+    () =>
+      ({
+        '--pcc-prose-font': proseFontStack(prosePreference.font),
+        '--pcc-prose-size': `${prosePreference.fontSizePx}px`,
+        '--pcc-prose-lh': String(prosePreference.lineHeight),
+        '--pcc-prose-measure': `${prosePreference.measureCh}ch`,
+      }) as React.CSSProperties,
+    [prosePreference]
+  );
+
   return (
     <div
       data-disclosure-mode={disclosureMode}
+      style={proseCssVariables}
       className={`${
         isDarkMode ? 'dark' : ''
-      } pcc-shell font-sans min-h-screen xl:h-screen flex flex-col text-gray-900 dark:text-gray-100 transition-colors duration-150 overflow-x-hidden xl:overflow-hidden`}
+      } pcc-shell font-sans min-h-screen xl:h-screen flex flex-col text-pcc-ink dark:text-pcc-dark-ink transition-colors duration-150 overflow-x-hidden xl:overflow-hidden`}
     >
       <Header
         isDarkMode={isDarkMode}
@@ -1635,9 +1659,10 @@ function App() {
         resumeBreadcrumb.mode !== workspaceMode && (
           <div
             data-testid="resume-work-banner"
-            className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/30 bg-emerald-50/80 px-4 py-1.5 text-xs text-emerald-950 dark:border-emerald-500/30 dark:bg-emerald-950/40 dark:text-emerald-200"
+            className="flex flex-wrap items-center justify-between gap-2 border-b border-pcc-evidence-ink/30 bg-pcc-evidence px-4 py-1.5 text-xs text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/30 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink"
           >
             <span>
+              <span aria-hidden="true" className="mr-1.5">↩</span>
               Continue where you left off: <strong>{resumeBreadcrumb.label}</strong>
             </span>
             <div className="flex items-center gap-2">
@@ -1652,14 +1677,14 @@ function App() {
                     setResumeBannerDismissed(true);
                   });
                 }}
-                className="rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-600"
+                className="rounded-md bg-pcc-action px-2.5 py-1 text-xs font-semibold text-pcc-action-contrast hover:bg-pcc-action-hover dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast"
               >
                 Resume Position
               </button>
               <button
                 type="button"
                 onClick={() => setResumeBannerDismissed(true)}
-                className="rounded border border-emerald-500/40 px-2 py-1 text-[11px] hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+                className="rounded-md border border-pcc-control bg-pcc-surface px-2 py-1 text-xs font-medium text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
               >
                 Dismiss
               </button>
@@ -1702,19 +1727,19 @@ function App() {
         aria-label="Narrative workspace"
         className="flex flex-col gap-1 border-b border-pcc-line bg-pcc-surface px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface sm:flex-row sm:flex-wrap sm:items-center sm:gap-1.5 sm:px-5 sm:py-2"
       >
-        <div className="flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+        <div className="flex max-w-full flex-wrap items-center gap-1.5">
           <button
             type="button"
             data-testid="nav-projects-anchor-btn"
             aria-current={workspaceMode === 'projects' ? 'page' : undefined}
-            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md border border-pcc-line bg-pcc-canvas px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-pcc-ink transition-colors hover:bg-pcc-surface aria-[current=page]:border-pcc-action aria-[current=page]:text-pcc-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink"
+            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md border border-pcc-control bg-pcc-canvas px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-pcc-ink transition-colors hover:bg-pcc-mat aria-[current=page]:border-pcc-action aria-[current=page]:bg-pcc-action aria-[current=page]:text-pcc-action-contrast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:border-pcc-dark-control dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink dark:aria-[current=page]:border-pcc-dark-action dark:aria-[current=page]:bg-pcc-dark-action dark:aria-[current=page]:text-pcc-dark-action-contrast"
             onClick={() => navigateWithFlush(() => setWorkspaceMode('projects'))}
           >
             Projects
           </button>
 
           <div
-            className="inline-flex shrink-0 flex-nowrap rounded-lg border border-pcc-line bg-pcc-canvas p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+            className="inline-flex max-w-full flex-wrap rounded-lg border border-pcc-line bg-pcc-mat p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-mat"
             role="group"
             aria-label="Workspace mode"
           >
@@ -1733,7 +1758,7 @@ function App() {
                   key={modeKey}
                   data-testid={`nav-workspace-${modeKey}`}
                   aria-current={isCurrent ? 'page' : undefined}
-                  className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-pcc-muted transition-colors hover:text-pcc-ink aria-[current=page]:bg-pcc-surface aria-[current=page]:text-pcc-action aria-[current=page]:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:text-pcc-dark-ink dark:aria-[current=page]:bg-pcc-dark-surface dark:aria-[current=page]:text-pcc-dark-ink"
+                  className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2.5 sm:px-3 text-xs sm:text-sm font-medium text-pcc-secondary transition-colors hover:text-pcc-ink aria-[current=page]:bg-pcc-surface aria-[current=page]:font-semibold aria-[current=page]:text-pcc-action aria-[current=page]:shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:text-pcc-dark-ink dark:aria-[current=page]:bg-pcc-dark-surface dark:aria-[current=page]:text-pcc-dark-action"
                   onClick={() => {
                     if (isCurrent) return;
                     navigateWithFlush(() => {
@@ -1749,7 +1774,7 @@ function App() {
           </div>
         </div>
 
-        <div className="flex max-w-full items-center gap-1 overflow-x-auto pb-0.5 sm:ml-auto sm:flex-wrap sm:pb-0">
+        <div className="flex max-w-full flex-wrap items-center gap-1 sm:ml-auto">
           <select
             aria-label="Workspace layout preset"
             data-testid="workspace-preset-select"
@@ -1757,12 +1782,12 @@ function App() {
             onChange={(e) => {
               if (e.target.value) handleApplyWorkspacePreset(e.target.value);
             }}
-            className="hidden sm:inline-block min-h-8 sm:min-h-10 shrink-0 rounded-md border border-pcc-line bg-pcc-canvas px-2 text-xs font-medium text-pcc-muted hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted"
+            className="hidden sm:inline-block min-h-8 sm:min-h-10 shrink-0 rounded-md border border-pcc-control bg-pcc-surface px-2 text-xs font-medium text-pcc-secondary hover:text-pcc-ink dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary"
           >
             <option value="">Presets…</option>
             {BUILTIN_WORKSPACE_PRESETS.map((preset) => (
               <option key={preset.id} value={preset.id}>
-                {preset.label}
+                {preset.name}
               </option>
             ))}
           </select>
@@ -1772,8 +1797,8 @@ function App() {
             aria-pressed={companionState.kind === 'qa'}
             className={`min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md border px-2 sm:px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
               companionState.kind === 'qa'
-                ? 'border-emerald-500/50 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200'
-                : 'border-pcc-line bg-pcc-canvas text-pcc-muted hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted'
+                ? 'border-pcc-evidence-ink/50 bg-pcc-evidence text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/50 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink'
+                : 'border-pcc-control bg-pcc-surface text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat'
             }`}
             onClick={() =>
               setCompanionState((prev) => ({
@@ -1790,8 +1815,8 @@ function App() {
             aria-pressed={companionState.kind !== 'none'}
             className={`min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md border px-2 sm:px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
               companionState.kind !== 'none'
-                ? 'border-indigo-500/50 bg-indigo-50 text-indigo-900 dark:bg-indigo-950/60 dark:text-indigo-200'
-                : 'border-pcc-line bg-pcc-canvas text-pcc-muted hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted'
+                ? 'border-pcc-action bg-pcc-surface font-semibold text-pcc-action dark:border-pcc-dark-action dark:bg-pcc-dark-surface dark:text-pcc-dark-action'
+                : 'border-pcc-control bg-pcc-surface text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat'
             }`}
             onClick={() =>
               setCompanionState((prev) => ({
@@ -1805,7 +1830,7 @@ function App() {
           <button
             type="button"
             data-testid="open-narrative-search-btn"
-            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
+            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
             onClick={() => {
               if (
                 shouldAllowNonDestructiveOverlay({
@@ -1823,7 +1848,7 @@ function App() {
           <button
             type="button"
             data-testid="open-context-inspector-btn"
-            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
+            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
             onClick={() => {
               if (
                 shouldAllowNonDestructiveOverlay({
@@ -1841,7 +1866,7 @@ function App() {
           <button
             type="button"
             data-testid="open-unified-proposal-engine-btn"
-            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
+            className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
             onClick={() => {
               if (
                 !shouldAllowNonDestructiveOverlay({
@@ -1865,33 +1890,18 @@ function App() {
           {disclosureMode === 'deep' && (
             <button
               type="button"
-              className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-muted hover:bg-pcc-canvas focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-muted dark:hover:bg-pcc-dark-canvas"
+              className="min-h-8 sm:min-h-10 shrink-0 whitespace-nowrap rounded-md px-2 sm:px-2.5 text-xs font-medium text-pcc-secondary hover:bg-pcc-mat hover:text-pcc-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat dark:hover:text-pcc-dark-ink"
               onClick={openAiSettingsModal}
               aria-haspopup="dialog"
             >
               AI settings
             </button>
           )}
-          <button
-            type="button"
-            className="sm:hidden min-h-8 shrink-0 whitespace-nowrap rounded-md bg-pcc-action px-2.5 text-xs font-semibold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus"
-            onClick={() => navigateWithFlush(() => setCreateProjectOpen(true))}
-          >
-            New
-          </button>
-          <button
-            type="button"
-            disabled={!hydrationSettled}
-            className="sm:hidden min-h-8 shrink-0 whitespace-nowrap rounded-md px-2.5 text-xs font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus disabled:opacity-45"
-            onClick={() => navigateWithFlush(() => setWorkspaceMode('import'))}
-          >
-            Import
-          </button>
         </div>
       </nav>
 
       {/* Main Split Workspace + Optional Dual-Pane Companion */}
-      <div className="flex min-h-0 flex-1 overflow-y-auto xl:overflow-hidden">
+      <div className={`flex min-h-0 flex-1 overflow-y-auto xl:overflow-hidden ${companionSwapped && showCompanionPane ? 'lg:flex-row-reverse' : ''}`}>
       <div className="flex min-w-0 flex-1 flex-col overflow-y-auto xl:overflow-hidden">
       <div
         hidden={workspaceMode !== 'write'}
@@ -1951,6 +1961,8 @@ function App() {
           }}
           permittedSectionsForInsights={readerProjection.permittedSections}
           onSaveWritingMotifs={(motifs) => handleSaveCreativeData({ writingMotifs: motifs })}
+          prosePreference={prosePreference}
+          onChangeProsePreference={setProsePreference}
         />
       </div>
 
@@ -2637,15 +2649,19 @@ function App() {
       </div>
       </div>
 
-      {/* Optional Resizable Dual-Pane Companion */}
+      {/* Optional Resizable / Swappable Dual-Pane Companion (Responsive on Mobile Sheet + Desktop Side Pane) */}
       {showCompanionPane && (
         <aside
           data-testid="dual-pane-companion"
           aria-label="Dual-pane companion workspace"
-          style={{ width: `${companionState.widthPercent}%` }}
-          className="hidden min-w-[280px] max-w-[60vw] shrink-0 flex-col border-l border-pcc-line bg-pcc-surface lg:flex dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+          style={{ ['--companion-w' as string]: `${companionState.widthPercent}%` }}
+          className={`fixed inset-0 z-40 flex flex-col bg-pcc-surface lg:static lg:z-auto lg:w-[var(--companion-w)] lg:min-w-[280px] lg:max-w-[60vw] lg:shrink-0 dark:bg-pcc-dark-surface ${
+            companionSwapped
+              ? 'lg:border-r lg:border-pcc-line dark:lg:border-pcc-dark-line'
+              : 'lg:border-l lg:border-pcc-line dark:lg:border-pcc-dark-line'
+          }`}
         >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-pcc-line bg-pcc-canvas px-3 py-2 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-pcc-line bg-pcc-mat px-3 py-2 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-mat">
             <select
               aria-label="Companion pane view"
               data-testid="companion-kind-select"
@@ -2656,7 +2672,7 @@ function App() {
                   kind: e.target.value as CompanionPaneKind,
                 }))
               }
-              className="rounded border border-pcc-line bg-pcc-surface px-2 py-1 text-xs font-semibold text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
+              className="rounded-md border border-pcc-control bg-pcc-surface px-2 py-1 text-xs font-semibold text-pcc-ink dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
             >
               <option value="qa">Story Q&amp;A</option>
               <option value="citation">Citation Diff &amp; Anchor</option>
@@ -2667,8 +2683,8 @@ function App() {
               <option value="original-reference">Original Story (Read-Only)</option>
               <option value="alternative-compare">Alternative Project Diff (Read-Only)</option>
             </select>
-            <div className="flex items-center gap-2">
-              <label className="flex items-center gap-1 text-[10px] text-pcc-muted dark:text-pcc-dark-muted">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <label className="hidden lg:flex items-center gap-1 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                 <span>Width</span>
                 <input
                   type="range"
@@ -2681,9 +2697,19 @@ function App() {
                       widthPercent: Number(e.target.value),
                     }))
                   }
-                  className="w-16"
+                  className="w-16 accent-[var(--accent-primary)]"
                 />
               </label>
+              <button
+                type="button"
+                data-testid="companion-swap-btn"
+                onClick={() => setCompanionSwapped((prev) => !prev)}
+                aria-pressed={companionSwapped}
+                title="Swap companion pane side"
+                className="hidden lg:inline-flex rounded border border-pcc-control bg-pcc-surface px-2 py-0.5 text-[11px] font-medium text-pcc-ink hover:bg-pcc-canvas dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
+              >
+                Swap
+              </button>
               <button
                 type="button"
                 data-testid="companion-expand-btn"
@@ -2696,7 +2722,7 @@ function App() {
                         : 'write';
                   navigateWithFlush(() => setWorkspaceMode(target));
                 }}
-                className="rounded border border-pcc-line px-2 py-0.5 text-[11px] hover:bg-pcc-surface dark:border-pcc-dark-line"
+                className="rounded border border-pcc-control bg-pcc-surface px-2 py-0.5 text-[11px] font-medium text-pcc-ink hover:bg-pcc-canvas dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
               >
                 Expand
               </button>
@@ -2704,7 +2730,7 @@ function App() {
                 type="button"
                 data-testid="companion-close-btn"
                 onClick={() => setCompanionState((prev) => ({ ...prev, kind: 'none' }))}
-                className="rounded border border-pcc-line px-2 py-0.5 text-[11px] hover:bg-pcc-surface dark:border-pcc-dark-line"
+                className="rounded border border-pcc-control bg-pcc-surface px-2 py-0.5 text-[11px] font-medium text-pcc-ink hover:bg-pcc-canvas dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink"
               >
                 Close
               </button>
@@ -2787,13 +2813,13 @@ function App() {
                         </p>
                       </div>
                       {card.resolvedSpan && (
-                        <div className="rounded border border-emerald-500/35 bg-emerald-50/60 p-2 dark:border-emerald-700/40 dark:bg-emerald-950/30">
-                          <div className="text-[10px] font-semibold uppercase text-emerald-900 dark:text-emerald-200">
+                        <div className="rounded-lg border border-pcc-evidence-ink/35 bg-pcc-evidence p-2 dark:border-pcc-dark-evidence-ink/35 dark:bg-pcc-dark-evidence">
+                          <div className="text-[10px] font-semibold uppercase text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink pcc-tabular">
                             Current Verified Span ({card.resolvedSpan.startOffset}..{card.resolvedSpan.endOffset})
                           </div>
-                          <p className="mt-1 whitespace-pre-wrap text-[11px] text-pcc-ink dark:text-pcc-dark-ink">
+                          <p className="pcc-editorial mt-1 whitespace-pre-wrap text-[12px] text-pcc-ink dark:text-pcc-dark-ink">
                             {card.resolvedSpan.contextBefore}
-                            <mark className="rounded bg-emerald-200/70 px-0.5 dark:bg-emerald-800/60">
+                            <mark className="rounded bg-pcc-evidence-ink/20 px-0.5 text-pcc-ink dark:bg-pcc-dark-evidence-ink/25 dark:text-pcc-dark-ink">
                               {card.resolvedSpan.excerpt}
                             </mark>
                             {card.resolvedSpan.contextAfter}
@@ -2871,7 +2897,7 @@ function App() {
                   </button>
                 </div>
                 {readerProjection.withheldStoryBibleNotice && (
-                  <p className="rounded border border-amber-500/40 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-950 dark:bg-amber-950/35 dark:text-amber-200">
+                  <p className="rounded border border-pcc-stale-ink/35 bg-pcc-stale px-2.5 py-1.5 text-[11px] text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink">
                     {readerProjection.withheldStoryBibleNotice}
                   </p>
                 )}
@@ -2967,7 +2993,7 @@ function App() {
                             label: pin.label,
                           })
                         }
-                        className="text-pcc-muted hover:text-rose-600"
+                        className="text-pcc-muted transition-colors hover:text-pcc-danger-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-danger-ink"
                       >
                         ×
                       </button>
@@ -2979,14 +3005,18 @@ function App() {
 
             {companionState.kind === 'original-reference' && (
               <div className="space-y-3" data-testid="companion-original-reference">
-                <div className="rounded-lg border border-sky-500/40 bg-sky-50/70 p-2.5 text-[11px] text-sky-950 dark:bg-sky-950/35 dark:text-sky-100">
-                  <div className="font-bold">Read-Only Original Story Reference</div>
-                  <div>Active Write Target: <strong>{activeProject.name}</strong> (r{activeProject.revision})</div>
+                <div className="pcc-reference-surface rounded-lg p-2.5 text-[11px]">
+                  <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                    ◌ Read-Only Original Story Reference
+                  </div>
+                  <div className="mt-0.5 text-pcc-secondary dark:text-pcc-dark-secondary">
+                    Active Write Target: <strong>{activeProject.name}</strong> (r{activeProject.revision})
+                  </div>
                 </div>
                 {readerProjection.permittedSections.map((sec) => (
                   <div
                     key={sec.id}
-                    className="rounded-lg border border-pcc-line bg-pcc-canvas p-2.5 space-y-1 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                    className="pcc-reference-surface rounded-lg p-2.5 space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
@@ -3001,12 +3031,12 @@ function App() {
                             label: sec.title || 'Untitled Section',
                           })
                         }
-                        className="rounded border border-pcc-line px-1.5 py-0.5 text-[10px] hover:bg-pcc-surface dark:border-pcc-dark-line"
+                        className="rounded border border-pcc-control bg-pcc-surface px-1.5 py-0.5 text-[10px] font-medium hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface"
                       >
                         Pin
                       </button>
                     </div>
-                    <p className="whitespace-pre-wrap font-serif text-[11px] leading-relaxed text-pcc-muted dark:text-pcc-dark-muted">
+                    <p className="whitespace-pre-wrap font-serif text-[12px] leading-relaxed text-pcc-secondary dark:text-pcc-dark-secondary">
                       {sec.text.slice(0, 600)}
                       {sec.text.length > 600 ? '…' : ''}
                     </p>
@@ -3017,12 +3047,16 @@ function App() {
 
             {companionState.kind === 'alternative-compare' && (
               <div className="space-y-3" data-testid="companion-alternative-compare">
-                <div className="rounded-lg border border-indigo-500/40 bg-indigo-50/70 p-2.5 text-[11px] text-indigo-950 dark:bg-indigo-950/35 dark:text-indigo-100">
-                  <div className="font-bold">Side-by-Side Alternative Diff (Read-Only)</div>
-                  <div>Active Write Target: <strong>{activeProject.name}</strong></div>
+                <div className="pcc-reference-surface rounded-lg p-2.5 text-[11px]">
+                  <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                    ◌ Side-by-Side Alternative Diff (Read-Only)
+                  </div>
+                  <div className="mt-0.5 text-pcc-secondary dark:text-pcc-dark-secondary">
+                    Active Write Target: <strong>{activeProject.name}</strong>
+                  </div>
                 </div>
                 {savedProjects.filter((p) => p.id !== activeProject.id).length === 0 ? (
-                  <p className="text-[11px] text-pcc-muted">
+                  <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                     Create an Alternative Project from Story Lab or E3 Proposal Review to compare branches side by side.
                   </p>
                 ) : (
@@ -3037,7 +3071,7 @@ function App() {
                           aria-label="Select alternative project to compare"
                           value={compareTarget.id}
                           onChange={(e) => setCompanionCompareProjectId(e.target.value)}
-                          className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                          className="w-full rounded-md border border-pcc-control bg-pcc-surface px-2 py-1 text-xs dark:border-pcc-dark-control dark:bg-pcc-dark-surface"
                         >
                           {otherProjects.map((p) => (
                             <option key={p.id} value={p.id}>
@@ -3046,13 +3080,13 @@ function App() {
                           ))}
                         </select>
                         <div className="grid grid-cols-2 gap-1.5 text-[11px]">
-                          <div className="rounded border border-pcc-line bg-pcc-canvas p-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
-                            <div className="text-pcc-muted">Changed Sections</div>
-                            <div className="font-bold">{diff.summary.changedSections}</div>
+                          <div className="pcc-canon-surface rounded-lg p-2">
+                            <div className="text-pcc-muted dark:text-pcc-dark-muted">Changed Sections</div>
+                            <div className="font-bold pcc-tabular">{diff.summary.changedSections}</div>
                           </div>
-                          <div className="rounded border border-pcc-line bg-pcc-canvas p-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
-                            <div className="text-pcc-muted">Changed Entities</div>
-                            <div className="font-bold">{diff.summary.changedEntities}</div>
+                          <div className="pcc-canon-surface rounded-lg p-2">
+                            <div className="text-pcc-muted dark:text-pcc-dark-muted">Changed Entities</div>
+                            <div className="font-bold pcc-tabular">{diff.summary.changedEntities}</div>
                           </div>
                         </div>
                         <button
@@ -3061,7 +3095,7 @@ function App() {
                             setProjectHubInitialView('multiverse');
                             navigateWithFlush(() => setWorkspaceMode('projects'));
                           }}
-                          className="w-full rounded-lg border border-indigo-500/40 bg-indigo-950/10 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-950/20 dark:text-indigo-200"
+                          className="w-full rounded-lg border border-pcc-action bg-pcc-surface px-2.5 py-1.5 text-xs font-semibold text-pcc-action hover:bg-pcc-mat dark:border-pcc-dark-action dark:bg-pcc-dark-surface dark:text-pcc-dark-action dark:hover:bg-pcc-dark-mat"
                         >
                           Open Full Multiverse &amp; Selective Transfer →
                         </button>

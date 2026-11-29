@@ -47,7 +47,7 @@ export function OperationOverridesSection({
 }: OperationOverridesSectionProps) {
   return (
     <details className="pt-1">
-      <summary className="cursor-pointer text-sm font-medium text-gray-800 dark:text-gray-100">Per-operation connection overrides</summary>
+      <summary className="cursor-pointer text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">Per-operation connection overrides</summary>
       <div className="mt-2 space-y-2">
         {PROVIDER_PREFERENCE_OPERATIONS.filter(([operation]) => operation !== 'image').map(([operation, label]) => {
           const override = preferences.operationOverrides?.[operation];
@@ -58,13 +58,13 @@ export function OperationOverridesSection({
           const reasoningLevels = supportedReasoningLevels(chosenModel?.reasoning);
 
           return (
-            <div key={operation} className="space-y-2 rounded border border-gray-200 p-2 dark:border-gray-700">
+            <div key={operation} className="space-y-2 rounded-lg border border-pcc-line bg-pcc-canvas/55 p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/55">
               {operation === 'story' && (() => {
                 const connectionId = override?.connectionId ?? preferences.defaultConnectionId;
                 const modelId = override?.modelId ?? preferences.defaultTextModelId ?? (connectionId === 'gemini-managed' ? 'provider default' : '');
                 const reasoning = override?.reasoningLevel ?? preferences.defaultReasoningLevel ?? 'default';
                 return (
-                  <p className="text-xs text-gray-600 dark:text-gray-300">
+                  <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                     Effective Story route: {CONNECTION_LABELS[connectionId]} · {modelId || 'model not selected'} · reasoning {reasoning}.{' '}
                     {connectionId === 'chatgpt-plan'
                       ? modelId
@@ -75,7 +75,7 @@ export function OperationOverridesSection({
                 );
               })()}
               <div className="grid grid-cols-1 items-center gap-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto]">
-                <label htmlFor={`override-${operation}`} className="text-sm text-gray-700 dark:text-gray-200">{label}</label>
+                <label htmlFor={`override-${operation}`} className="text-sm text-pcc-ink dark:text-pcc-dark-ink">{label}</label>
                 <select
                   id={`override-${operation}`}
                   className={SETTINGS_INPUT_CLASS}
@@ -96,7 +96,7 @@ export function OperationOverridesSection({
               {override && (
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <div>
-                    <label htmlFor={`override-model-${operation}`} className="mb-1 block text-xs font-medium">Model for {label.toLowerCase()}</label>
+                    <label htmlFor={`override-model-${operation}`} className="mb-1 block text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">Model for {label.toLowerCase()}</label>
                     <select
                       id={`override-model-${operation}`}
                       className={SETTINGS_INPUT_CLASS}
@@ -112,7 +112,7 @@ export function OperationOverridesSection({
                     </select>
                   </div>
                   <div>
-                    <label htmlFor={`override-reasoning-${operation}`} className="mb-1 block text-xs font-medium">Reasoning for {label.toLowerCase()}</label>
+                    <label htmlFor={`override-reasoning-${operation}`} className="mb-1 block text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink">Reasoning for {label.toLowerCase()}</label>
                     <select
                       id={`override-reasoning-${operation}`}
                       className={SETTINGS_INPUT_CLASS}
@@ -123,7 +123,7 @@ export function OperationOverridesSection({
                       {reasoningLevels.map(level => <option key={level} value={level}>{level}</option>)}
                     </select>
                     {chosenModel?.reasoning.state !== 'supported' && (
-                      <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">Explicit reasoning is unverified for this exact model; Default only.</p>
+                      <p className="mt-1 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">Explicit reasoning is unverified for this exact model; Default only.</p>
                     )}
                   </div>
                 </div>
@@ -131,9 +131,9 @@ export function OperationOverridesSection({
             </div>
           );
         })}
-        <p className="text-xs text-gray-600 dark:text-gray-300">Image generation currently requires Gemini Managed. It will not switch billing paths automatically when another connection is selected.</p>
+        <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">Image generation currently requires Gemini Managed. It will not switch billing paths automatically when another connection is selected.</p>
         {preferences.operationOverrides?.image && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
             <span>The saved image override is not qualified and will not be used.</span>
             <button type="button" className={SETTINGS_BUTTON_CLASS} disabled={busy} onClick={() => onClearOverride('image')}>Remove image override</button>
           </div>

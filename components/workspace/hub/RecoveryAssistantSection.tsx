@@ -23,6 +23,13 @@ import {
   guardActionUnderReaderScope,
   type ReaderPerspectiveState,
 } from '../../../lib/narrative/readerScope';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  AtelierStatusBadge,
+} from '../../ui/AtelierPrimitives';
 
 interface RecoveryAssistantSectionProps {
   project: CreativeProject;
@@ -202,14 +209,14 @@ export function RecoveryAssistantSection({
     <section
       aria-label="Recovery assistant"
       data-testid="recovery-assistant-section"
-      className="space-y-5 rounded-xl border border-[#dad8d2] bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900"
+      className="pcc-canon-surface space-y-5 rounded-xl p-5"
     >
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-3xl">
-          <h2 className="text-base font-semibold text-[#25262a] dark:text-gray-100">
+          <h2 className="text-base font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             Recovery Assistant &amp; Full-Fidelity Local Backups
           </h2>
-          <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+          <p className="mt-1 text-sm text-pcc-secondary dark:text-pcc-dark-secondary">
             Your work is stored locally in IndexedDB. Download a verified full-fidelity backup (v2 with SHA-256 integrity, all WP01–WP05 sessions, locks, sandboxes, and retained sources) or inspect a backup side-by-side before restoring.
           </p>
         </div>
@@ -219,7 +226,7 @@ export function RecoveryAssistantSection({
             data-testid="download-v2-backup-btn"
             disabled={!readerGuard.allowed || exportingV2}
             onClick={() => void handleDownloadFullFidelityV2()}
-            className="min-h-10 rounded-lg bg-[#62445e] px-3.5 py-2 text-sm font-semibold text-white hover:bg-[#52374f] disabled:cursor-not-allowed disabled:opacity-50"
+            className={ATELIER_BTN_PRIMARY}
           >
             {exportingV2 ? 'Verifying & Exporting…' : 'Download Full-Fidelity Backup (v2)'}
           </button>
@@ -228,7 +235,7 @@ export function RecoveryAssistantSection({
               type="button"
               disabled={!readerGuard.allowed}
               onClick={onExportJsonBackup}
-              className="min-h-10 rounded-lg border border-[#dad8d2] bg-[#fbfaf7] px-3.5 py-2 text-sm font-medium text-[#25262a] hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+              className={ATELIER_BTN_SECONDARY}
             >
               Quick Raw JSON
             </button>
@@ -237,7 +244,7 @@ export function RecoveryAssistantSection({
             <button
               type="button"
               onClick={onOpenReviewSync}
-              className="min-h-10 rounded-lg border border-[#dad8d2] bg-[#fbfaf7] px-3.5 py-2 text-sm font-medium text-[#25262a] hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+              className={ATELIER_BTN_SECONDARY}
             >
               Open Narrative Sync
             </button>
@@ -249,14 +256,14 @@ export function RecoveryAssistantSection({
         <div
           role="alert"
           data-testid="recovery-reader-gate"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+          className="pcc-stale flex flex-wrap items-center justify-between gap-2 rounded-lg px-3.5 py-2.5 text-xs"
         >
           <span>{readerGuard.reason}</span>
           {onExitReaderMode && (
             <button
               type="button"
               onClick={onExitReaderMode}
-              className="rounded bg-amber-800 px-2.5 py-1 text-xs font-semibold text-white hover:bg-amber-700"
+              className={ATELIER_BTN_SECONDARY}
             >
               Exit Reader Mode
             </button>
@@ -267,20 +274,20 @@ export function RecoveryAssistantSection({
       {actionStatus && (
         <p
           role="status"
-          className="rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100"
+          className="pcc-evidence rounded-lg px-3.5 py-2 text-xs"
         >
           {actionStatus}
         </p>
       )}
 
       {/* Storage & Diagnostics Cards */}
-      <dl className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 dark:border-gray-800 dark:bg-gray-950">
-          <dt className="text-xs font-medium text-gray-500 dark:text-gray-400">Active Revision &amp; Durability</dt>
-          <dd className="mt-1 text-sm font-semibold text-[#25262a] dark:text-gray-100">
+      <dl className="pcc-tabular grid gap-3 sm:grid-cols-3">
+        <div className="pcc-reference-surface rounded-lg p-3">
+          <dt className="text-xs font-medium text-pcc-muted dark:text-pcc-dark-muted">Active Revision &amp; Durability</dt>
+          <dd className="mt-1 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             Revision #{project.revision}
           </dd>
-          <p className="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+          <p className="mt-0.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
             {hasStorageAlert
               ? 'Attention needed — review the storage alert banner above.'
               : hydrationGate === 'unavailable'
@@ -291,29 +298,29 @@ export function RecoveryAssistantSection({
           </p>
         </div>
 
-        <div className="rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 dark:border-gray-800 dark:bg-gray-950">
-          <dt className="text-xs font-medium text-gray-500 dark:text-gray-400">Browser Safety Backups</dt>
-          <dd className="mt-1 text-sm font-semibold text-[#25262a] dark:text-gray-100">
+        <div className="pcc-reference-surface rounded-lg p-3">
+          <dt className="text-xs font-medium text-pcc-muted dark:text-pcc-dark-muted">Browser Safety Backups</dt>
+          <dd className="mt-1 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             {backupCount} verified {backupCount === 1 ? 'snapshot' : 'snapshots'}
             {corruptRecords.length > 0 && (
-              <span className="ml-1.5 text-amber-700 dark:text-amber-300">
+              <span className="ml-1.5 text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                 · {corruptRecords.length} unreadable
               </span>
             )}
           </dd>
-          <p className="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+          <p className="mt-0.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
             Restoring creates an independent full-fidelity copy by default.
           </p>
         </div>
 
-        <div className="rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 dark:border-gray-800 dark:bg-gray-950">
-          <dt className="text-xs font-medium text-gray-500 dark:text-gray-400">Browser Storage Estimate</dt>
-          <dd className="mt-1 text-sm font-semibold text-[#25262a] dark:text-gray-100">
+        <div className="pcc-reference-surface rounded-lg p-3">
+          <dt className="text-xs font-medium text-pcc-muted dark:text-pcc-dark-muted">Browser Storage Estimate</dt>
+          <dd className="mt-1 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             {storageEstimate
               ? `${formatMb(storageEstimate.usageBytes)} / ${formatMb(storageEstimate.quotaBytes)}`
               : 'Local IndexedDB'}
           </dd>
-          <p className="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+          <p className="mt-0.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
             Clearing site data removes browser storage. Keep periodic offline or encrypted backups.
           </p>
         </div>
@@ -324,7 +331,7 @@ export function RecoveryAssistantSection({
         <div
           role="alert"
           data-testid="corrupt-backup-diagnostics"
-          className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+          className="pcc-stale space-y-2 rounded-lg p-3.5 text-xs"
         >
           <p className="font-semibold">Unreadable / Corrupt Browser Backup Records Detected</p>
           {diagError && <p>{diagError}</p>}
@@ -343,17 +350,17 @@ export function RecoveryAssistantSection({
 
       {/* Inspect & Side-by-Side Restore Comparison */}
       {readerGuard.allowed && (
-        <div className="space-y-3 rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-4 dark:border-gray-800 dark:bg-gray-950">
+        <div className="pcc-reference-surface space-y-3 rounded-lg p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-semibold text-[#25262a] dark:text-gray-100">
+              <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                 Inspect, Compare &amp; Restore a Local Backup File
               </h3>
-              <p className="text-xs text-gray-600 dark:text-gray-400">
+              <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                 Supports v2 full-fidelity backups, legacy v1 backups, and raw project JSON. Verify integrity and compare counts before restoring.
               </p>
             </div>
-            <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#dad8d2] bg-white px-3 py-1.5 text-xs font-semibold text-[#62445e] hover:bg-[#f3edf2] dark:border-gray-700 dark:bg-gray-900 dark:text-purple-200">
+            <label className={`${ATELIER_BTN_SECONDARY} cursor-pointer text-pcc-action dark:text-pcc-dark-action`}>
               <span>Choose JSON backup…</span>
               <input
                 type="file"
@@ -366,45 +373,43 @@ export function RecoveryAssistantSection({
           </div>
 
           {inspectError && (
-            <p role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100">
+            <p role="alert" className="pcc-danger rounded-md px-3 py-2 text-xs">
               {inspectError}
             </p>
           )}
 
           {inspectedBackup && comparison && (
-            <div data-testid="backup-comparison-preview" className="space-y-3 rounded-lg border border-[#dad8d2] bg-white p-3.5 text-xs dark:border-gray-700 dark:bg-gray-900">
+            <div data-testid="backup-comparison-preview" className="pcc-canon-surface space-y-3 rounded-lg p-3.5 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="font-semibold text-sm">{inspectedBackup.project.name}</p>
-                  <p className="text-[11px] text-gray-600 dark:text-gray-400">
+                  <p className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">{inspectedBackup.project.name}</p>
+                  <p className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                     Format: <strong>v{inspectedBackup.formatVersion}</strong> · SHA-256:{' '}
                     <strong>{inspectedBackup.formatVersion === 'raw-json' ? 'Computed on import' : 'Verified'}</strong> ·
                     Sources: <strong>{inspectedBackup.sourceCompleteness}</strong>
                   </p>
                 </div>
-                <span className="rounded bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">
-                  Schema Validated
-                </span>
+                <AtelierStatusBadge tone="canon" label="Schema Validated" />
               </div>
 
-              <div className="grid gap-2 sm:grid-cols-3">
-                <div className="rounded border border-[#eeebe5] p-2 dark:border-gray-800">
-                  <p className="text-[11px] text-gray-500">Revision</p>
-                  <p className="font-semibold">
+              <div className="pcc-tabular grid gap-2 sm:grid-cols-3">
+                <div className="rounded border border-pcc-line p-2 dark:border-pcc-dark-line">
+                  <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">Revision</p>
+                  <p className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     Current r{comparison.currentRevision} → Backup r{comparison.backupRevision} (
                     {comparison.revisionDelta >= 0 ? `+${comparison.revisionDelta}` : comparison.revisionDelta})
                   </p>
                 </div>
-                <div className="rounded border border-[#eeebe5] p-2 dark:border-gray-800">
-                  <p className="text-[11px] text-gray-500">Est. Manuscript Words</p>
-                  <p className="font-semibold">
+                <div className="rounded border border-pcc-line p-2 dark:border-pcc-dark-line">
+                  <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">Est. Manuscript Words</p>
+                  <p className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     {comparison.currentWords.toLocaleString()} → {comparison.backupWords.toLocaleString()} (
                     {comparison.wordDelta >= 0 ? `+${comparison.wordDelta}` : comparison.wordDelta})
                   </p>
                 </div>
-                <div className="rounded border border-[#eeebe5] p-2 dark:border-gray-800">
-                  <p className="text-[11px] text-gray-500">Historical Collections</p>
-                  <p className="font-semibold">
+                <div className="rounded border border-pcc-line p-2 dark:border-pcc-dark-line">
+                  <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">Historical Collections</p>
+                  <p className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     {comparison.backupCounts.creativeSessions} sessions · {comparison.backupCounts.storyLabSandboxes} sandboxes · {comparison.backupCounts.creativeLocks} locks
                   </p>
                 </div>
@@ -417,7 +422,7 @@ export function RecoveryAssistantSection({
                     data-testid="restore-backup-as-copy-btn"
                     disabled={restoring}
                     onClick={() => void handleRestoreCopy()}
-                    className="rounded-lg bg-[#62445e] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#52374f] disabled:opacity-50"
+                    className={ATELIER_BTN_PRIMARY}
                   >
                     {restoring ? 'Restoring…' : 'Restore as New Copy (Recommended)'}
                   </button>
@@ -425,7 +430,7 @@ export function RecoveryAssistantSection({
                     type="button"
                     data-testid="toggle-replace-project-btn"
                     onClick={() => setShowReplacePanel((prev) => !prev)}
-                    className="rounded-lg border border-red-300 px-3 py-2 text-xs font-medium text-red-800 hover:bg-red-50 dark:border-red-800 dark:text-red-200 dark:hover:bg-red-950/30"
+                    className={ATELIER_BTN_DANGER}
                   >
                     {showReplacePanel ? 'Cancel Replace' : 'Replace Active Project…'}
                   </button>
@@ -433,11 +438,11 @@ export function RecoveryAssistantSection({
               )}
 
               {showReplacePanel && (
-                <div className="space-y-2 rounded-lg border border-red-300 bg-red-50/70 p-3 dark:border-red-800 dark:bg-red-950/30">
-                  <p className="font-semibold text-red-900 dark:text-red-200">
+                <div className="pcc-danger space-y-2 rounded-lg p-3">
+                  <p className="font-semibold">
                     Destructive Replacement Confirmation
                   </p>
-                  <p className="text-[11px] text-red-900/90 dark:text-red-200/90">
+                  <p className="text-[11px] opacity-90">
                     A safety checkpoint of your active project will be saved first. Type the exact project title{' '}
                     <strong>{project.name}</strong> to enable replacement.
                   </p>
@@ -448,19 +453,19 @@ export function RecoveryAssistantSection({
                       onChange={(e) => setReplaceConfirmName(e.target.value)}
                       placeholder={project.name}
                       aria-label="Type active project name to confirm replacement"
-                      className="min-h-9 flex-1 rounded border border-red-300 bg-white px-2.5 text-xs text-gray-900 dark:border-red-800 dark:bg-gray-950 dark:text-gray-100"
+                      className={`${ATELIER_INPUT} min-h-9 flex-1 text-xs`}
                     />
                     <button
                       type="button"
                       disabled={!replacementCheck.ok || restoring}
                       onClick={() => void handleConfirmedReplace()}
-                      className="min-h-9 rounded bg-red-700 px-3 text-xs font-semibold text-white hover:bg-red-800 disabled:cursor-not-allowed disabled:opacity-50"
+                      className={ATELIER_BTN_DANGER}
                     >
                       Confirm Replace Active Project
                     </button>
                   </div>
                   {!replacementCheck.ok && replacementCheck.error && (
-                    <p className="text-[11px] text-red-800 dark:text-red-300">{replacementCheck.error}</p>
+                    <p className="text-[11px] text-pcc-danger-ink dark:text-pcc-dark-danger-ink">{replacementCheck.error}</p>
                   )}
                 </div>
               )}

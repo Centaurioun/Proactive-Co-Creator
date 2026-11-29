@@ -17,6 +17,13 @@ import {
   shouldCloseLightbox,
   shouldResetArtifactSelection,
 } from './output/outputGalleryHelpers';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+} from './ui/AtelierPrimitives';
 
 export {
   resolveActiveArtifactSelection,
@@ -227,25 +234,21 @@ const OutputDisplay: React.FC<OutputDisplayProps> = ({
 
   return (
     <>
-      <div className="bg-white dark:bg-gray-900 rounded-lg p-3.5 h-full border border-gray-200 dark:border-gray-800 flex flex-col relative overflow-hidden">
+      <div className="pcc-sheet relative flex h-full flex-col overflow-hidden rounded-lg p-3.5">
         {/* Header Bar */}
-        <div className="flex flex-wrap justify-between items-center gap-2 mb-3 border-b border-gray-200 dark:border-gray-800 pb-2 flex-shrink-0">
+        <div className="mb-3 flex flex-shrink-0 flex-wrap items-center justify-between gap-2 border-b border-pcc-line pb-2 dark:border-pcc-dark-line">
           <div className="flex items-center gap-2">
             <div
               role="tablist"
               aria-label="Prompt and Generated Output views"
-              className="flex bg-gray-100 dark:bg-gray-800 p-0.5 rounded-md"
+              className={ATELIER_SEGMENT_GROUP}
             >
               <button
                 type="button"
                 role="tab"
                 aria-selected={activeView === 'output'}
                 onClick={() => setActiveView('output')}
-                className={`px-3 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
-                  activeView === 'output'
-                    ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                }`}
+                className={ATELIER_SEGMENT_TAB(activeView === 'output')}
               >
                 {mode === 'story' ? 'Generated Story' : 'Generated Images'}
                 {displayedOutdated && hasDisplayedOutput ? ' · Outdated' : ''}
@@ -255,11 +258,7 @@ const OutputDisplay: React.FC<OutputDisplayProps> = ({
                 role="tab"
                 aria-selected={activeView === 'prompt'}
                 onClick={() => setActiveView('prompt')}
-                className={`px-3 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
-                  activeView === 'prompt'
-                    ? 'bg-white dark:bg-gray-900 text-blue-600 dark:text-blue-400 shadow-xs'
-                    : 'text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white'
-                }`}
+                className={ATELIER_SEGMENT_TAB(activeView === 'prompt')}
               >
                 Refined Prompt &amp; Notes
               </button>
@@ -268,8 +267,13 @@ const OutputDisplay: React.FC<OutputDisplayProps> = ({
 
           <div className="flex items-center gap-2">
             {activeView === 'output' && mode === 'story' && activeArtifact?.storyText && onAdoptStory && (
-              <button type="button" className="text-xs font-semibold underline"
-                onClick={() => onAdoptStory(activeArtifact.id)}>Adopt in manuscript</button>
+              <button
+                type="button"
+                className="text-xs font-semibold text-pcc-action hover:underline dark:text-pcc-dark-action"
+                onClick={() => onAdoptStory(activeArtifact.id)}
+              >
+                Adopt in manuscript
+              </button>
             )}
             {activeView === 'prompt' && (
               <>
@@ -278,7 +282,7 @@ const OutputDisplay: React.FC<OutputDisplayProps> = ({
                     type="button"
                     onClick={onPolishPromptWithAi}
                     disabled={isPolishingPrompt}
-                    className="px-2.5 py-1 text-xs font-medium rounded bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 transition-colors whitespace-nowrap"
+                    className={`${ATELIER_BTN_SECONDARY} whitespace-nowrap px-2.5 py-1`}
                   >
                     {isPolishingPrompt ? 'Polishing...' : 'AI Narrative Polish'}
                   </button>
@@ -286,7 +290,7 @@ const OutputDisplay: React.FC<OutputDisplayProps> = ({
                 <button
                   type="button"
                   onClick={copyRefinedPrompt}
-                  className="px-2.5 py-1 text-xs font-medium rounded bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 transition-colors whitespace-nowrap"
+                  className={`${ATELIER_BTN_SECONDARY} whitespace-nowrap px-2.5 py-1`}
                 >
                   {copiedPrompt ? 'Copied Prompt' : 'Copy Prompt'}
                 </button>
@@ -298,7 +302,7 @@ const OutputDisplay: React.FC<OutputDisplayProps> = ({
                 aria-label="Select generation history artifact"
                 value={activeArtifact?.id ?? ''}
                 onChange={(e) => setSelectedArtifactId(e.target.value)}
-                className="text-xs bg-gray-100 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-1 text-gray-800 dark:text-gray-200"
+                className={`${ATELIER_INPUT} w-auto px-2 py-1 text-xs`}
               >
                 {modeArtifacts.map((art, idx) => (
                   <option key={art.id} value={art.id}>
@@ -314,14 +318,14 @@ const OutputDisplay: React.FC<OutputDisplayProps> = ({
                 <button
                   type="button"
                   onClick={copyStory}
-                  className="px-2.5 py-1 rounded text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+                  className={`${ATELIER_BTN_SECONDARY} px-2.5 py-1`}
                 >
                   {copiedStory ? 'Copied' : 'Copy Story'}
                 </button>
                 <button
                   type="button"
                   onClick={downloadStory}
-                  className="px-2.5 py-1 rounded text-xs font-medium bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-gray-700 transition-colors"
+                  className={`${ATELIER_BTN_SECONDARY} px-2.5 py-1`}
                 >
                   Download .txt
                 </button>
@@ -372,7 +376,7 @@ const OutputDisplay: React.FC<OutputDisplayProps> = ({
 
       {selectedImage && (
         <div
-          className="fixed inset-0 z-[2000] bg-black/90 flex justify-center p-4 backdrop-blur-xs overflow-y-auto"
+          className="fixed inset-0 z-[2000] flex justify-center overflow-y-auto bg-black/90 p-4 backdrop-blur-xs"
           onClick={() => setSelectedImage(null)}
           role="dialog"
           aria-modal="true"
@@ -380,20 +384,20 @@ const OutputDisplay: React.FC<OutputDisplayProps> = ({
         >
           <div
             ref={lightboxDialogRef}
-            className="min-h-full w-full flex flex-col items-center justify-center py-8"
+            className="flex min-h-full w-full flex-col items-center justify-center py-8"
             onClick={(e) => e.stopPropagation()}
           >
             <img
               src={selectedImage}
               alt="Generated output full preview"
               referrerPolicy="no-referrer"
-              className="max-w-full max-h-[75vh] object-contain rounded-lg shadow-2xl"
+              className="max-h-[75vh] max-w-full rounded-lg object-contain shadow-2xl"
             />
             <div className="mt-4 flex gap-3">
               <a
                 href={selectedImage}
                 download="generated-image.png"
-                className="bg-white text-gray-900 px-4 py-2 rounded-lg font-semibold hover:bg-gray-100 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className={ATELIER_BTN_PRIMARY}
               >
                 Download Image
               </a>
@@ -401,7 +405,7 @@ const OutputDisplay: React.FC<OutputDisplayProps> = ({
                 ref={lightboxCloseRef}
                 type="button"
                 onClick={() => setSelectedImage(null)}
-                className="bg-gray-800 text-white px-4 py-2 rounded-lg font-semibold hover:bg-gray-700 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className={ATELIER_BTN_SECONDARY}
               >
                 Close Preview
               </button>

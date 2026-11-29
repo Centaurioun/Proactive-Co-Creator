@@ -5,6 +5,11 @@
 
 import React, { useState } from 'react';
 import type { Entity, EntityCategory } from '../../shared/types';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_INPUT,
+  ATELIER_SELECT,
+} from '../ui/AtelierPrimitives';
 
 interface EntityDirectoryViewProps {
   objectEntities: Entity[];
@@ -24,14 +29,14 @@ const EntityDirectoryView: React.FC<EntityDirectoryViewProps> = ({
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="font-display text-sm font-bold text-gray-900 dark:text-gray-100 mb-1">
+        <h3 className="font-display text-sm font-bold text-pcc-ink dark:text-pcc-dark-ink mb-1">
           Story Elements Directory ({objectEntities.length})
         </h3>
-        <p className="text-xs text-gray-500 dark:text-gray-400 mb-3">
+        <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted mb-3">
           Select any node on the Belief Graph or click an entity below to inspect and edit its attributes, provenance, and relationships.
         </p>
 
-        <div className="divide-y divide-gray-200 dark:divide-gray-800 border border-gray-200 dark:border-gray-800 rounded-md">
+        <div className="divide-y divide-pcc-line dark:divide-pcc-dark-line border border-pcc-line dark:border-pcc-dark-line rounded-md bg-pcc-surface dark:bg-pcc-dark-surface overflow-hidden">
           {objectEntities.map((ent) => {
             const confirmedCount = ent.attributes.filter(
               (a) => a.status === 'confirmed' && a.name !== 'existence'
@@ -41,24 +46,24 @@ const EntityDirectoryView: React.FC<EntityDirectoryViewProps> = ({
                 key={ent.id ?? ent.name}
                 type="button"
                 onClick={() => onSelectEntity(ent)}
-                className="w-full text-left px-3 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-800 flex items-center justify-between gap-2 transition-colors"
+                className="w-full text-left px-3 py-2.5 hover:bg-pcc-mat dark:hover:bg-pcc-dark-mat flex items-center justify-between gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-gray-900 dark:text-gray-100 truncate">
+                  <div className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink truncate">
                     {ent.name}{' '}
                     {ent.excluded && (
-                      <span className="text-red-600 dark:text-red-400 font-normal">
+                      <span className="text-pcc-danger-ink dark:text-pcc-dark-danger-ink font-normal">
                         (Excluded)
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-gray-500 dark:text-gray-400">
+                  <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                     <span className="capitalize">{ent.category ?? 'entity'}</span>
                     <span aria-hidden="true"> · </span>
                     <span className="tabular-nums">{confirmedCount} confirmed traits</span>
                   </div>
                 </div>
-                <span className="text-xs text-blue-600 dark:text-blue-400 whitespace-nowrap">
+                <span className="text-xs font-medium text-pcc-action dark:text-pcc-dark-action whitespace-nowrap">
                   Inspect &rarr;
                 </span>
               </button>
@@ -81,9 +86,9 @@ const EntityDirectoryView: React.FC<EntityDirectoryViewProps> = ({
             setNewEntityDesc('');
           }
         }}
-        className="p-3 rounded-md border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/40 space-y-2.5"
+        className="pcc-reference-surface p-3 rounded-md space-y-2.5"
       >
-        <h4 className="text-xs font-semibold text-gray-900 dark:text-gray-100">
+        <h4 className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
           Add New Entity to Graph
         </h4>
         <div className="flex gap-2">
@@ -93,13 +98,13 @@ const EntityDirectoryView: React.FC<EntityDirectoryViewProps> = ({
             onChange={(e) => setNewEntityName(e.target.value)}
             placeholder="Entity name (e.g. Owl)"
             aria-label="New entity name"
-            className="flex-1 min-w-0 text-xs bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2.5 py-1.5 text-gray-900 dark:text-gray-100"
+            className={`${ATELIER_INPUT} flex-1 min-w-0 !px-2.5 !py-1.5 !text-xs`}
           />
           <select
             aria-label="New entity category"
             value={newEntityCategory}
             onChange={(e) => setNewEntityCategory(e.target.value as EntityCategory)}
-            className="text-xs bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-1.5 text-gray-800 dark:text-gray-200"
+            className={`${ATELIER_SELECT} !min-h-8 shrink-0 !py-1.5 !pl-2.5 !pr-7 !text-xs`}
           >
             <option value="character">Character</option>
             <option value="location">Location</option>
@@ -114,12 +119,12 @@ const EntityDirectoryView: React.FC<EntityDirectoryViewProps> = ({
           onChange={(e) => setNewEntityDesc(e.target.value)}
           placeholder="Short description..."
           aria-label="New entity description"
-          className="w-full text-xs bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2.5 py-1.5 text-gray-900 dark:text-gray-100"
+          className={`${ATELIER_INPUT} !px-2.5 !py-1.5 !text-xs`}
         />
         <button
           type="submit"
           disabled={!newEntityName.trim()}
-          className="w-full py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white rounded transition-colors"
+          className={`${ATELIER_BTN_PRIMARY} w-full !min-h-8 !py-1.5 !text-xs`}
         >
           Add to Story Graph
         </button>

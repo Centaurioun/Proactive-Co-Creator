@@ -17,6 +17,15 @@ import {
 } from '../../../lib/narrative/review/analysisRunEngine';
 import { buildReviewModelPayload, buildScopedDiagnosticPlan } from '../../../lib/narrative/review/scopedContextBuilder';
 import { requestDiagnosticsReconcile } from '../../../services/apiClient';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SELECT,
+  AtelierAsyncBanner,
+  AtelierStatusBadge,
+} from '../../ui/AtelierPrimitives';
 
 interface CheckpointedAnalysisPanelProps {
   project: CreativeProject;
@@ -241,7 +250,7 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
   return (
     <div
       data-testid="checkpointed-analysis-panel"
-      className="space-y-3 rounded-lg border border-pcc-line bg-pcc-surface p-3.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+      className="pcc-canon-surface space-y-3 rounded-xl p-4 text-xs"
     >
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
@@ -255,44 +264,44 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
       </div>
 
       {/* Plan Configuration Row */}
-      <div className="flex flex-wrap items-end gap-2 rounded border border-pcc-line/70 bg-pcc-canvas/60 p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/60">
+      <div className="flex flex-wrap items-end gap-2 rounded-lg border border-pcc-line bg-pcc-canvas/70 p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/70">
         <label className="space-y-1">
-          <span className="block text-[11px] font-medium">Run Scope</span>
+          <span className="block text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Run Scope</span>
           <select
             value={scope}
             onChange={(e) => setScope(e.target.value as 'full' | 'changed')}
-            className="rounded border border-pcc-line bg-pcc-surface px-2 py-1 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+            className={`${ATELIER_SELECT} py-1 text-xs`}
           >
             <option value="full">Complete Manuscript</option>
             <option value="changed">Changed Scope Since Baseline</option>
           </select>
         </label>
         <label className="space-y-1">
-          <span className="block text-[11px] font-medium">Execution Mode</span>
+          <span className="block text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Execution Mode</span>
           <select
             value={executionMode}
             onChange={(e) =>
               setExecutionMode(e.target.value as 'manual-step' | 'bounded-batch')
             }
-            className="rounded border border-pcc-line bg-pcc-surface px-2 py-1 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+            className={`${ATELIER_SELECT} py-1 text-xs`}
           >
             <option value="manual-step">Manual Step (1 segment / click)</option>
             <option value="bounded-batch">Bounded Batch (Opt-in cap)</option>
           </select>
         </label>
         <label className="space-y-1">
-          <span className="block text-[11px] font-medium">Max Calls Cap</span>
+          <span className="block text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Max Calls Cap</span>
           <input
             type="number"
             min={1}
             max={20}
             value={maxCallsBudget}
             onChange={(e) => setMaxCallsBudget(Number(e.target.value) || 1)}
-            className="w-20 rounded border border-pcc-line bg-pcc-surface px-2 py-1 font-mono text-xs tabular-nums dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+            className={`${ATELIER_INPUT} w-20 py-1 font-mono text-xs pcc-tabular`}
           />
         </label>
         <label className="space-y-1">
-          <span className="block text-[11px] font-medium">Token Ceiling</span>
+          <span className="block text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Token Ceiling</span>
           <input
             type="number"
             min={500}
@@ -300,14 +309,14 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
             step={500}
             value={maxTokensBudget}
             onChange={(e) => setMaxTokensBudget(Number(e.target.value) || 1000)}
-            className="w-24 rounded border border-pcc-line bg-pcc-surface px-2 py-1 font-mono text-xs tabular-nums dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+            className={`${ATELIER_INPUT} w-24 py-1 font-mono text-xs pcc-tabular`}
           />
         </label>
         <button
           type="button"
           data-testid="create-checkpoint-plan-btn"
           onClick={handlePlanRun}
-          className="rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+          className={ATELIER_BTN_PRIMARY}
         >
           Plan Checkpointed Run
         </button>
@@ -316,9 +325,13 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
       {activeRun && (
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-            <div className="tabular-nums">
+            <div className="pcc-tabular text-pcc-ink dark:text-pcc-dark-ink">
               <strong>Status:</strong>{' '}
-              <span className="font-mono uppercase">{effectiveStatus}</span> · Base rev r{activeRun.baseRevision} ·{' '}
+              <AtelierStatusBadge
+                tone={isStale ? 'belief' : 'action'}
+                label={effectiveStatus ?? 'planned'}
+              />{' '}
+              · Base rev r{activeRun.baseRevision} ·{' '}
               {activeRun.callsExecuted}/{activeRun.maxCallsBudget} calls used · ~{activeRun.tokensEstimatedTotal.toLocaleString()} est. tokens total
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -328,7 +341,7 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
                     type="button"
                     data-testid="run-next-segment-btn"
                     onClick={() => void executeSegments('single')}
-                    className="rounded bg-indigo-600 px-2.5 py-1 font-semibold text-white hover:bg-indigo-700"
+                    className={ATELIER_BTN_PRIMARY}
                   >
                     Run Next Pending Segment (#{nextPendingIdx + 1})
                   </button>
@@ -337,7 +350,7 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
                       type="button"
                       data-testid="run-bounded-batch-btn"
                       onClick={() => void executeSegments('batch')}
-                      className="rounded border border-indigo-500 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-50 dark:text-indigo-200 dark:hover:bg-indigo-950/40"
+                      className={ATELIER_BTN_SECONDARY}
                     >
                       Run Bounded Batch
                     </button>
@@ -348,7 +361,7 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
                 <button
                   type="button"
                   onClick={handlePauseCancel}
-                  className="rounded border border-red-400 px-2.5 py-1 font-semibold text-red-700 dark:text-red-300"
+                  className={ATELIER_BTN_DANGER}
                 >
                   Pause / Cancel
                 </button>
@@ -357,7 +370,7 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
                 type="button"
                 data-testid="reconcile-local-btn"
                 onClick={handleReconcileLocal}
-                className="rounded border border-pcc-line px-2.5 py-1 font-semibold hover:bg-pcc-canvas dark:border-pcc-dark-line dark:hover:bg-pcc-dark-canvas"
+                className={ATELIER_BTN_SECONDARY}
               >
                 Reconcile Findings (Local)
               </button>
@@ -366,7 +379,7 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
                   type="button"
                   disabled={busy}
                   onClick={() => void handleReconcileAi()}
-                  className="rounded border border-indigo-400/60 px-2.5 py-1 font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-45 dark:text-indigo-300"
+                  className={ATELIER_BTN_SECONDARY}
                 >
                   Reconcile with AI
                 </button>
@@ -378,37 +391,41 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
             <div
               role="alert"
               data-testid="checkpoint-stale-banner"
-              className="rounded border border-amber-400/60 bg-amber-50 p-2 text-[11px] text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+              className="rounded-lg border border-pcc-stale-ink/40 bg-pcc-stale p-2.5 text-[11px] text-pcc-stale-ink dark:border-pcc-dark-stale-ink/40 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink"
             >
               <strong>Stale Revision Freeze:</strong> Manuscript changed from r{activeRun.baseRevision} to r{project.revision}. Existing findings remain preserved; create a fresh plan before scanning more segments.
             </div>
           )}
 
           {/* Segment Table */}
-          <div className="overflow-x-auto rounded border border-pcc-line dark:border-pcc-dark-line">
+          <div className="overflow-x-auto rounded-lg border border-pcc-line dark:border-pcc-dark-line">
             <table className="w-full border-collapse text-left text-[11px]">
-              <thead className="bg-pcc-canvas text-pcc-muted dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted">
+              <thead className="bg-pcc-mat text-pcc-secondary dark:bg-pcc-dark-mat dark:text-pcc-dark-secondary">
                 <tr>
-                  <th className="px-2 py-1.5">Seg</th>
-                  <th className="px-2 py-1.5">Sections</th>
-                  <th className="px-2 py-1.5">Status</th>
-                  <th className="px-2 py-1.5 tabular-nums">Chars / Est. Tokens</th>
-                  <th className="px-2 py-1.5">Attempt Key</th>
+                  <th className="px-2.5 py-1.5 font-semibold">Seg</th>
+                  <th className="px-2.5 py-1.5 font-semibold">Sections</th>
+                  <th className="px-2.5 py-1.5 font-semibold">Status</th>
+                  <th className="px-2.5 py-1.5 font-semibold pcc-tabular">Chars / Est. Tokens</th>
+                  <th className="px-2.5 py-1.5 font-semibold">Attempt Key</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-pcc-line/50 dark:divide-pcc-dark-line/50">
+              <tbody className="divide-y divide-pcc-line/70 dark:divide-pcc-dark-line/70">
                 {activeRun.segments.map((seg) => (
                   <tr key={seg.attemptKey}>
-                    <td className="px-2 py-1.5 font-mono tabular-nums">#{seg.segmentIndex + 1}</td>
-                    <td className="px-2 py-1.5">{seg.sectionTitles.join(', ') || 'Model / Empty'}</td>
-                    <td className="px-2 py-1.5 font-semibold uppercase">
+                    <td className="px-2.5 py-1.5 font-mono pcc-tabular text-pcc-ink dark:text-pcc-dark-ink">
+                      #{seg.segmentIndex + 1}
+                    </td>
+                    <td className="px-2.5 py-1.5 text-pcc-ink dark:text-pcc-dark-ink">
+                      {seg.sectionTitles.join(', ') || 'Model / Empty'}
+                    </td>
+                    <td className="px-2.5 py-1.5 font-semibold uppercase text-pcc-ink dark:text-pcc-dark-ink">
                       {seg.status}
                       {seg.errorMessage ? ` — ${seg.errorMessage}` : ''}
                     </td>
-                    <td className="px-2 py-1.5 tabular-nums">
+                    <td className="px-2.5 py-1.5 pcc-tabular text-pcc-secondary dark:text-pcc-dark-secondary">
                       {seg.inputChars.toLocaleString()} / ~{seg.estimatedTokens.toLocaleString()}
                     </td>
-                    <td className="px-2 py-1.5 font-mono text-[10px] text-pcc-muted dark:text-pcc-dark-muted">
+                    <td className="px-2.5 py-1.5 font-mono text-[10px] text-pcc-muted dark:text-pcc-dark-muted">
                       {seg.attemptKey}
                     </td>
                   </tr>
@@ -418,18 +435,22 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
           </div>
 
           {(reconcileResult || activeRun.reconciliationSummary) && (
-            <div className="space-y-1 rounded border border-pcc-line bg-pcc-canvas p-2.5 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
-              <div className="font-semibold">Cross-Segment Reconciliation &amp; Coverage</div>
-              <p>{reconcileResult?.reconciliationSummary ?? activeRun.reconciliationSummary}</p>
+            <div className="pcc-reference-surface space-y-1 rounded-lg p-3 text-[11px]">
+              <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                Cross-Segment Reconciliation &amp; Coverage
+              </div>
+              <p className="text-pcc-secondary dark:text-pcc-dark-secondary">
+                {reconcileResult?.reconciliationSummary ?? activeRun.reconciliationSummary}
+              </p>
               {(reconcileResult?.crossSegmentLinks ?? activeRun.crossSegmentLinks).length > 0 && (
-                <ul className="list-disc pl-4">
+                <ul className="list-disc pl-4 text-pcc-secondary dark:text-pcc-dark-secondary">
                   {(reconcileResult?.crossSegmentLinks ?? activeRun.crossSegmentLinks).map((link, idx) => (
                     <li key={idx}>{link}</li>
                   ))}
                 </ul>
               )}
               {activeRun.uncoveredNotes.length > 0 && (
-                <p className="text-amber-800 dark:text-amber-200">
+                <p className="font-medium text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                   Coverage Caveats: {activeRun.uncoveredNotes.join(' ')}
                 </p>
               )}
@@ -439,14 +460,10 @@ export const CheckpointedAnalysisPanel: React.FC<CheckpointedAnalysisPanelProps>
       )}
 
       {errorMessage && (
-        <p role="alert" className="text-xs text-red-700 dark:text-red-300">
-          {errorMessage}
-        </p>
+        <AtelierAsyncBanner tone="danger" role="alert" phaseLabel={errorMessage} />
       )}
       {statusMessage && (
-        <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">
-          {statusMessage}
-        </p>
+        <AtelierAsyncBanner tone="canon" phaseLabel={statusMessage} />
       )}
     </div>
   );

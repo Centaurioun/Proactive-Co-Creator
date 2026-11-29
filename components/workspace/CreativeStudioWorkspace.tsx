@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import type { CreativeProject } from '../../shared/types';
 import type {
   CreativeIdeaCard,
@@ -46,6 +46,15 @@ import type { WorkspaceDisclosureMode } from '../../lib/workspacePreference';
 import { CreativePreferencesPanel } from '../storyLab/CreativePreferencesPanel';
 import { AdvancedCreativeToolbelt } from '../storyLab/AdvancedCreativeToolbelt';
 import { StoryLabWorkspace } from '../storyLab/StoryLabWorkspace';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SELECT,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 export type StudioSubView = 'sessions' | 'compass' | 'toolbelt';
 
@@ -231,6 +240,18 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
   >({});
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
   const [briefModalOpen, setBriefModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!briefModalOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setBriefModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [briefModalOpen]);
 
   // Session Lock quick add
   const [sessionLockLabel, setSessionLockLabel] = useState('');
@@ -761,16 +782,17 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             <h1 className="font-display text-lg font-bold tracking-tight">
               Creative Studio
             </h1>
-            <span className="rounded border border-amber-500/40 bg-amber-950/15 px-2 py-0.5 text-[10px] font-semibold uppercase text-amber-700 dark:text-amber-300">
-              Non-Canonical Draft Space (E2)
-            </span>
+            <AtelierStatusBadge
+              tone="belief"
+              label="Non-Canonical Draft Space (E2)"
+            />
             {currentSession && (
-              <span className="rounded border border-pcc-line px-2 py-0.5 font-mono text-[10px] text-pcc-muted dark:border-pcc-dark-line">
+              <span className="rounded border border-pcc-line px-2 py-0.5 font-mono text-[10px] text-pcc-muted dark:border-pcc-dark-line dark:text-pcc-dark-muted">
                 Base r{currentSession.baseRevision} · Session Saved
               </span>
             )}
           </div>
-          <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
+          <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
             Persistent ideation, adaptive Grill Me interviews, and direct Unified Proposal (E3) staging.
           </p>
         </div>
@@ -778,7 +800,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {/* WP05 Studio Sub-View Switcher */}
           <div
-            className="inline-flex rounded-lg border border-pcc-line bg-pcc-canvas p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+            className={ATELIER_SEGMENT_GROUP}
             role="tablist"
             aria-label="Creative Studio sections"
           >
@@ -794,11 +816,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                 aria-selected={studioSubView === viewKey}
                 data-testid={`studio-subview-${viewKey}`}
                 onClick={() => setStudioSubView(viewKey)}
-                className={`rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
-                  studioSubView === viewKey
-                    ? 'bg-pcc-surface text-pcc-action shadow-sm dark:bg-pcc-dark-surface dark:text-pcc-dark-ink'
-                    : 'text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted'
-                }`}
+                className={ATELIER_SEGMENT_TAB(studioSubView === viewKey)}
               >
                 {label}
               </button>
@@ -809,7 +827,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             type="button"
             data-testid="studio-show-examples-btn"
             onClick={() => setShowExamples((prev) => !prev)}
-            className="min-h-9 rounded-lg border border-pcc-line px-2.5 py-1 font-medium hover:bg-pcc-canvas dark:border-pcc-dark-line dark:hover:bg-pcc-dark-canvas"
+            className={ATELIER_BTN_SECONDARY}
           >
             {showExamples ? 'Hide Examples' : 'Show Me How'}
           </button>
@@ -817,12 +835,12 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             <button
               type="button"
               onClick={onOpenContextInspector}
-              className="min-h-9 rounded-lg border border-pcc-line px-2.5 py-1 font-medium hover:bg-pcc-canvas dark:border-pcc-dark-line dark:hover:bg-pcc-dark-canvas"
+              className={ATELIER_BTN_SECONDARY}
             >
               Context ({contextPacketSummary?.includedItems.length ?? 0} chunks)
             </button>
           )}
-          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-pcc-line px-2.5 py-1.5 dark:border-pcc-dark-line">
+          <label className="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border border-pcc-control bg-pcc-surface px-2.5 py-1.5 dark:border-pcc-dark-control dark:bg-pcc-dark-surface">
             <input
               type="checkbox"
               checked={useServerAi}
@@ -840,7 +858,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
               setStoryLabActive(false);
               handleCreateNewSession();
             }}
-            className="min-h-9 rounded-lg bg-pcc-action px-3 py-1.5 font-semibold text-white hover:bg-pcc-action-hover"
+            className={ATELIER_BTN_PRIMARY}
           >
             + New Session
           </button>
@@ -849,7 +867,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
 
       {/* Show Me How Quick Examples (`UIRF-04`) */}
       {showExamples && (
-        <div className="border-b border-pcc-line bg-pcc-canvas px-4 py-2.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+        <div className="border-b border-pcc-line bg-pcc-mat px-4 py-2.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-mat">
           <div className="mb-1.5 font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             Starter Workflows — Click to launch a persistent session or advanced tool:
           </div>
@@ -873,10 +891,10 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                   }
                   setShowExamples(false);
                 }}
-                className="rounded-lg border border-pcc-line bg-pcc-surface px-3 py-1.5 text-left hover:border-pcc-action dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                className="rounded-lg border border-pcc-line bg-pcc-surface px-3 py-1.5 text-left transition-colors hover:border-pcc-action dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:hover:border-pcc-dark-action"
               >
                 <div className="font-semibold">{ex.label}</div>
-                <div className="text-[11px] text-pcc-muted">{ex.goal}</div>
+                <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">{ex.goal}</div>
               </button>
             ))}
           </div>
@@ -886,13 +904,13 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       {statusNotice && (
         <div
           data-testid="studio-status-banner"
-          className="flex items-center justify-between gap-2 border-b border-emerald-500/30 bg-emerald-950/15 px-4 py-1.5 text-xs text-emerald-800 dark:text-emerald-200"
+          className="flex items-center justify-between gap-2 border-b border-pcc-evidence-ink/30 bg-pcc-evidence/60 px-4 py-1.5 text-xs text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/30 dark:bg-pcc-dark-evidence/45 dark:text-pcc-dark-evidence-ink"
         >
           <span>{statusNotice}</span>
           <button
             type="button"
             onClick={() => setStatusNotice(null)}
-            className="rounded px-1.5 py-0.5 text-[11px] hover:bg-black/10"
+            className="rounded px-1.5 py-0.5 text-[11px] font-medium hover:bg-pcc-surface/50 dark:hover:bg-pcc-dark-surface/50"
           >
             Dismiss
           </button>
@@ -902,8 +920,8 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       {/* Main Split: Left Session/Collection Shelf + Spacious Workspace */}
       <div className="grid min-h-0 flex-1 lg:grid-cols-[18rem_minmax(0,1fr)]">
         {/* Left Navigation & Creative Collection Shelf */}
-        <aside className="flex min-h-0 flex-col border-b border-pcc-line bg-pcc-surface/70 p-3 text-xs lg:border-b-0 lg:border-r dark:border-pcc-dark-line dark:bg-pcc-dark-surface/70">
-          <div className="grid grid-cols-2 gap-1 rounded-lg border border-pcc-line bg-pcc-canvas p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+        <aside className="flex min-h-0 flex-col border-b border-pcc-line bg-pcc-surface/80 p-3 text-xs lg:border-b-0 lg:border-r dark:border-pcc-dark-line dark:bg-pcc-dark-surface/80">
+          <div className="grid grid-cols-2 gap-1 rounded-lg border border-pcc-line bg-pcc-mat p-0.5 dark:border-pcc-dark-line dark:bg-pcc-dark-mat">
             {([
               ['sessions', `Sessions (${visibleSessions.length})`],
               ['collection', `Collection (${collectionIdeas.length})`],
@@ -915,10 +933,10 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                 type="button"
                 data-testid={`studio-shelf-tab-${key}`}
                 onClick={() => setShelfTab(key)}
-                className={`rounded-md px-2 py-1.5 text-[11px] font-semibold ${
+                className={`rounded-md px-2 py-1.5 text-[11px] font-semibold transition-colors ${
                   shelfTab === key
-                    ? 'bg-pcc-surface text-pcc-action shadow-sm dark:bg-pcc-dark-surface dark:text-pcc-dark-ink'
-                    : 'text-pcc-muted hover:text-pcc-ink'
+                    ? 'bg-pcc-surface text-pcc-action shadow-xs dark:bg-pcc-dark-surface dark:text-pcc-dark-action'
+                    : 'text-pcc-secondary hover:text-pcc-ink dark:text-pcc-dark-secondary dark:hover:text-pcc-dark-ink'
                 }`}
               >
                 {label}
@@ -983,7 +1001,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                 setCreativeSessionStatus(sess, 'dismissed')
                               )
                             }
-                            className="text-rose-600 hover:underline dark:text-rose-400"
+                            className="text-pcc-danger-ink hover:underline dark:text-pcc-dark-danger-ink"
                           >
                             Dismiss
                           </button>
@@ -1003,10 +1021,10 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                   value={collectionQuery}
                   onChange={(e) => setCollectionQuery(e.target.value)}
                   placeholder="Filter saved ideas or tags…"
-                  className="w-full rounded-md border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  className={ATELIER_INPUT}
                 />
                 {collectionIdeas.length === 0 ? (
-                  <p className="p-3 text-center text-[11px] text-pcc-muted">
+                  <p className="p-3 text-center text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                     Bookmark (“Save for Later”) any Idea Card to keep it in this project’s Creative Collection.
                   </p>
                 ) : (
@@ -1018,11 +1036,11 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                         className="rounded-lg border border-pcc-line bg-pcc-surface p-2.5 space-y-1 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
                       >
                         <div className="font-semibold">{ver.title}</div>
-                        <div className="line-clamp-2 text-[11px] text-pcc-muted">
+                        <div className="line-clamp-2 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                           {ver.summary}
                         </div>
                         <div className="flex flex-wrap items-center justify-between gap-1 pt-1">
-                          <span className="rounded bg-pcc-canvas px-1.5 py-0.5 text-[10px]">
+                          <span className="rounded bg-pcc-mat px-1.5 py-0.5 text-[10px] dark:bg-pcc-dark-mat">
                             {card.status} · v{ver.versionNumber}
                           </span>
                           {currentSession && (
@@ -1033,7 +1051,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                   buildUnifiedProposalFromIdeaCard(project, currentSession, card)
                                 )
                               }
-                              className="font-semibold text-pcc-action hover:underline dark:text-blue-300"
+                              className="font-semibold text-pcc-action hover:underline dark:text-pcc-dark-action"
                             >
                               Preview E3 →
                             </button>
@@ -1215,10 +1233,10 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
 
           {/* Scope, Creative Compass & Session Locks Bar */}
           {!(storyLabActive || currentSession?.mode === 'story-lab') && (currentSession ? (
-            <div className="pcc-canon-surface rounded-xl border p-3.5 space-y-3 text-xs shadow-sm">
+            <div className="pcc-canon-surface rounded-xl p-3.5 space-y-3 text-xs shadow-xs">
               <div className="grid gap-3 md:grid-cols-3">
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
+                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                     Scope &amp; Focus Target
                   </label>
                   <select
@@ -1242,7 +1260,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                         updatedAt: new Date().toISOString(),
                       });
                     }}
-                    className="mt-1 w-full rounded-md border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                    className={`${ATELIER_SELECT} mt-1 w-full`}
                   >
                     <option value="">Whole Project / Seed Scope</option>
                     {sections.map((s, idx) => (
@@ -1254,7 +1272,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
+                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                     Creative Intensity
                   </label>
                   <select
@@ -1268,7 +1286,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                         updatedAt: new Date().toISOString(),
                       })
                     }
-                    className="mt-1 w-full rounded-md border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                    className={`${ATELIER_SELECT} mt-1 w-full`}
                   >
                     <option value="subtle">Subtle (Minimal disruption)</option>
                     <option value="balanced">Balanced (Canon-harmonious turns)</option>
@@ -1278,7 +1296,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                 </div>
 
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
+                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                     Session Goal / Compass
                   </label>
                   <input
@@ -1293,7 +1311,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       })
                     }
                     placeholder="What should this session explore or solve?"
-                    className="mt-1 w-full rounded-md border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                    className={`${ATELIER_INPUT} mt-1`}
                   />
                 </div>
               </div>
@@ -1301,13 +1319,13 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
               {/* Session-Scoped Locks (`Deep` disclosure or always visible compact row) */}
               {(disclosureMode === 'deep' || currentSession.sessionLocks.length > 0) && (
                 <div className="flex flex-wrap items-center gap-2 border-t border-pcc-line pt-2.5 dark:border-pcc-dark-line">
-                  <span className="font-semibold text-pcc-muted">
+                  <span className="font-semibold text-pcc-muted dark:text-pcc-dark-muted">
                     Session Locks ({currentSession.sessionLocks.length}):
                   </span>
                   {currentSession.sessionLocks.map((lock) => (
                     <span
                       key={lock.id}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-950/15 px-2 py-0.5 text-[11px]"
+                      className="inline-flex items-center gap-1.5 rounded-md border border-pcc-stale-ink/35 bg-pcc-stale/55 px-2 py-0.5 text-[11px] text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale/40 dark:text-pcc-dark-stale-ink"
                     >
                       <span>🔒 {lock.targetLabel}</span>
                       <button
@@ -1317,7 +1335,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                             removeSessionCreativeLock(currentSession, lock.id)
                           )
                         }
-                        className="text-rose-500 hover:underline"
+                        className="text-pcc-danger-ink hover:underline dark:text-pcc-dark-danger-ink"
                       >
                         ×
                       </button>
@@ -1329,7 +1347,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       value={sessionLockLabel}
                       onChange={(e) => setSessionLockLabel(e.target.value)}
                       placeholder="Lock entity or rule for this session…"
-                      className="rounded-md border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                      className="rounded-md border border-pcc-control bg-pcc-surface px-2 py-1 text-[11px] dark:border-pcc-dark-control dark:bg-pcc-dark-surface"
                     />
                     <button
                       type="button"
@@ -1342,7 +1360,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                         updateSessionRecord(updated);
                         setSessionLockLabel('');
                       }}
-                      className="rounded-md border border-pcc-line px-2 py-1 text-[11px] font-semibold hover:bg-pcc-canvas disabled:opacity-45 dark:border-pcc-dark-line"
+                      className={ATELIER_BTN_SECONDARY}
                     >
                       + Session Lock
                     </button>
@@ -1352,15 +1370,15 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             </div>
           ) : (
             <div className="pcc-draft-surface rounded-xl p-6 text-center text-xs space-y-3">
-              <div className="text-sm font-bold">Start a Persistent Creative Session</div>
-              <p className="mx-auto max-w-lg text-pcc-muted">
+              <div className="font-display text-sm font-bold">Start a Persistent Creative Session</div>
+              <p className="mx-auto max-w-lg text-pcc-secondary dark:text-pcc-dark-secondary">
                 Every exploration, direction, interview answer, and idea card saves inside your project without creating noisy story revisions.
               </p>
               <button
                 type="button"
                 data-testid="studio-empty-start-btn"
                 onClick={() => handleCreateNewSession()}
-                className="rounded-lg bg-pcc-action px-4 py-2 font-semibold text-white hover:bg-pcc-action-hover"
+                className={ATELIER_BTN_PRIMARY}
               >
                 Start Creative Session
               </button>
@@ -1391,10 +1409,10 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                             updatedAt: new Date().toISOString(),
                           })
                         }
-                        className={`rounded-lg border px-2.5 py-1.5 font-semibold ${
+                        className={`rounded-lg border px-2.5 py-1.5 font-semibold transition-colors ${
                           currentSession.interviewMode === mKey
-                            ? 'border-pcc-action bg-pcc-action text-white'
-                            : 'border-pcc-line bg-pcc-canvas hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-canvas'
+                            ? 'border-pcc-action bg-pcc-action text-pcc-action-contrast dark:border-pcc-dark-action dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast'
+                            : 'border-pcc-line bg-pcc-mat text-pcc-ink hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-mat dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-surface'
                         }`}
                       >
                         {mLabel}
@@ -1408,7 +1426,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       data-testid="guided-next-question-btn"
                       disabled={loadingAction === 'ask-questions'}
                       onClick={() => void handleNextInterviewRound()}
-                      className="rounded-lg bg-pcc-action px-3 py-1.5 font-semibold text-white hover:bg-pcc-action-hover disabled:opacity-50"
+                      className={ATELIER_BTN_PRIMARY}
                     >
                       {loadingAction === 'ask-questions'
                         ? 'Preparing Question…'
@@ -1420,7 +1438,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       type="button"
                       data-testid="guided-stop-preview-btn"
                       onClick={handleStopAndPreviewConcept}
-                      className="rounded-lg border border-emerald-500/40 bg-emerald-950/15 px-3 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-950/25 dark:text-emerald-300"
+                      className="inline-flex min-h-9 items-center rounded-md border border-pcc-evidence-ink/40 bg-pcc-evidence/55 px-3 py-1.5 font-semibold text-pcc-evidence-ink transition-colors hover:bg-pcc-evidence dark:border-pcc-dark-evidence-ink/40 dark:bg-pcc-dark-evidence/45 dark:text-pcc-dark-evidence-ink"
                     >
                       Stop &amp; Preview Concept
                     </button>
@@ -1428,7 +1446,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       type="button"
                       data-testid="guided-brief-btn"
                       onClick={() => setBriefModalOpen(true)}
-                      className="rounded-lg border border-pcc-line px-3 py-1.5 font-medium hover:bg-pcc-canvas dark:border-pcc-dark-line"
+                      className={ATELIER_BTN_SECONDARY}
                     >
                       Session Brief
                     </button>
@@ -1497,11 +1515,11 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                           </p>
 
                           {/* Recommended Answer Banner */}
-                          <div className="rounded-lg border border-indigo-500/30 bg-indigo-950/10 p-2.5 text-[11px]">
-                            <div className="font-semibold text-indigo-700 dark:text-indigo-300">
+                          <div className="rounded-lg border border-pcc-inference-ink/30 bg-pcc-inference/55 p-2.5 text-[11px] dark:border-pcc-dark-inference-ink/30 dark:bg-pcc-dark-inference/35">
+                            <div className="font-semibold text-pcc-inference-ink dark:text-pcc-dark-inference-ink">
                               Recommended Starting Answer: {q.recommendedAnswer}
                             </div>
-                            <div className="mt-0.5 text-pcc-muted">{q.recommendedWhy}</div>
+                            <div className="mt-0.5 text-pcc-secondary dark:text-pcc-dark-secondary">{q.recommendedWhy}</div>
                           </div>
 
                           {isEditing ? (
@@ -1512,7 +1530,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                   return (
                                     <label
                                       key={opt}
-                                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-pcc-line bg-pcc-canvas px-2.5 py-2 hover:border-pcc-action dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                                      className="flex cursor-pointer items-center gap-2 rounded-lg border border-pcc-line bg-pcc-mat/70 px-2.5 py-2 hover:border-pcc-action dark:border-pcc-dark-line dark:bg-pcc-dark-mat/70 dark:hover:border-pcc-dark-action"
                                     >
                                       <input
                                         type="checkbox"
@@ -1545,7 +1563,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                 }
                                 rows={2}
                                 placeholder="Or write your own nuance / custom answer…"
-                                className="w-full rounded-lg border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                                className={ATELIER_INPUT}
                               />
 
                               <div className="flex flex-wrap gap-2">
@@ -1555,7 +1573,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                   onClick={() =>
                                     handleSubmitQuestionAnswer(q.id, 'answered', false)
                                   }
-                                  className="rounded-lg bg-pcc-action px-3 py-1.5 font-semibold text-white hover:bg-pcc-action-hover"
+                                  className={ATELIER_BTN_PRIMARY}
                                 >
                                   Save Answer
                                 </button>
@@ -1564,7 +1582,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                   onClick={() =>
                                     handleSubmitQuestionAnswer(q.id, 'answered', true)
                                   }
-                                  className="rounded-lg border border-indigo-500/40 px-2.5 py-1.5 font-medium text-indigo-700 dark:text-indigo-300"
+                                  className="inline-flex min-h-9 items-center rounded-md border border-pcc-inference-ink/40 bg-pcc-inference/45 px-2.5 py-1.5 font-medium text-pcc-inference-ink hover:bg-pcc-inference/70 dark:border-pcc-dark-inference-ink/40 dark:bg-pcc-dark-inference/35 dark:text-pcc-dark-inference-ink"
                                 >
                                   Accept Recommended
                                 </button>
@@ -1574,15 +1592,15 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                   onClick={() =>
                                     handleSubmitQuestionAnswer(q.id, 'deferred-mystery', false)
                                   }
-                                  className="rounded-lg border border-pcc-line px-2.5 py-1.5 text-pcc-muted hover:bg-pcc-canvas dark:border-pcc-dark-line"
+                                  className={ATELIER_BTN_SECONDARY}
                                 >
                                   Skip / Leave as Open Mystery
                                 </button>
                               </div>
                             </div>
                           ) : (
-                            <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/10 p-2.5">
-                              <div className="text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300">
+                            <div className="rounded-lg border border-pcc-evidence-ink/30 bg-pcc-evidence/50 p-2.5 dark:border-pcc-dark-evidence-ink/30 dark:bg-pcc-dark-evidence/35">
+                              <div className="text-[10px] font-semibold uppercase text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
                                 Recorded Author Decision
                               </div>
                               <div className="mt-0.5 font-medium">
@@ -1600,13 +1618,13 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                   {outdatedQuestions.length > 0 && (
                     <div
                       data-testid="guided-outdated-branch-section"
-                      className="rounded-xl border border-amber-500/30 bg-amber-950/10 p-3 text-xs space-y-1.5"
+                      className="rounded-xl border border-pcc-stale-ink/35 bg-pcc-stale/45 p-3 text-xs space-y-1.5 dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale/35"
                     >
-                      <div className="font-semibold text-amber-700 dark:text-amber-300">
+                      <div className="font-semibold text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                         Retained Earlier Branch Items ({outdatedQuestions.length} marked outdated after backtrack):
                       </div>
                       {outdatedQuestions.map((oq) => (
-                        <div key={oq.id} className="text-[11px] text-pcc-muted">
+                        <div key={oq.id} className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                           • Round {oq.roundNumber}: {oq.question} ({oq.selectedOptions.join(', ') || oq.customAnswer || oq.answerStatus})
                         </div>
                       ))}
@@ -1625,7 +1643,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                         <h3 className="font-display text-sm font-bold">
                           Live Non-Canonical Draft Sketch
                         </h3>
-                        <p className="text-[11px] text-pcc-muted">
+                        <p className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                           Shows known canon alongside hypotheses &amp; author choices before any canon edit.
                         </p>
                       </div>
@@ -1638,12 +1656,10 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold">{node.label}</span>
-                            <span className="rounded bg-pcc-canvas px-1.5 py-0.5 font-mono text-[10px] uppercase dark:bg-pcc-dark-canvas">
-                              {node.epistemicLabel}
-                            </span>
+                            <AtelierStatusBadge tone="neutral" hideGlyph label={node.epistemicLabel} className="font-mono uppercase text-[10px]" />
                           </div>
                           {node.detail && (
-                            <p className="mt-0.5 text-[11px] text-pcc-muted">{node.detail}</p>
+                            <p className="mt-0.5 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">{node.detail}</p>
                           )}
                         </div>
                       ))}
@@ -1653,9 +1669,9 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                   {currentSession.conceptPreview && (
                     <div
                       data-testid="concept-preview-card"
-                      className="pcc-canon-surface rounded-xl border p-4 space-y-2.5 text-xs shadow-sm"
+                      className="pcc-canon-surface rounded-xl p-4 space-y-2.5 text-xs shadow-xs"
                     >
-                      <div className="text-[10px] font-bold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
                         Synthesized Concept Preview (Non-Canonical)
                       </div>
                       <h4 className="text-sm font-bold">
@@ -1665,7 +1681,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                         {currentSession.conceptPreview.summary}
                       </p>
                       {currentSession.conceptPreview.unresolvedQuestions.length > 0 && (
-                        <div className="text-[11px] text-pcc-muted">
+                        <div className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                           <strong>Open Mysteries:</strong>{' '}
                           {currentSession.conceptPreview.unresolvedQuestions.join(' | ')}
                         </div>
@@ -1674,7 +1690,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                         type="button"
                         data-testid="concept-preview-to-e3-btn"
                         onClick={handleTurnConceptIntoProposal}
-                        className="w-full rounded-lg bg-emerald-600 px-3 py-2 font-bold text-white hover:bg-emerald-500"
+                        className={`${ATELIER_BTN_PRIMARY} w-full`}
                       >
                         Convert Concept &amp; Review in E3 →
                       </button>
@@ -1716,7 +1732,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       data-testid="studio-surprise-me-btn"
                       disabled={Boolean(loadingAction)}
                       onClick={() => void handleSuggestMoreDirections(true)}
-                      className="rounded-lg border border-amber-500/40 bg-amber-950/10 px-2.5 py-1.5 font-semibold text-amber-700 hover:bg-amber-950/20 dark:text-amber-300"
+                      className="inline-flex min-h-9 items-center rounded-md border border-pcc-stale-ink/40 bg-pcc-stale/55 px-2.5 py-1.5 font-semibold text-pcc-stale-ink transition-colors hover:bg-pcc-stale dark:border-pcc-dark-stale-ink/40 dark:bg-pcc-dark-stale/40 dark:text-pcc-dark-stale-ink"
                     >
                       Surprise Me
                     </button>
@@ -1731,8 +1747,8 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       data-testid={`direction-card-${dir.id}`}
                       className={`flex cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 transition-colors ${
                         dir.selected
-                          ? 'border-pcc-action bg-pcc-action/5 dark:bg-pcc-action/15'
-                          : 'border-pcc-line bg-pcc-canvas/60 hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/60'
+                          ? 'border-pcc-action bg-pcc-action/10 dark:border-pcc-dark-action dark:bg-pcc-dark-action/15'
+                          : 'border-pcc-line bg-pcc-mat/60 hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-mat/60 dark:hover:bg-pcc-dark-surface'
                       }`}
                     >
                       <input
@@ -1750,11 +1766,11 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                           {dir.label}
                         </div>
                         {dir.description && (
-                          <div className="mt-0.5 text-[11px] text-pcc-muted">
+                          <div className="mt-0.5 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                             {dir.description}
                           </div>
                         )}
-                        <div className="mt-1 text-[10px] font-mono uppercase text-pcc-muted">
+                        <div className="mt-1 text-[10px] font-mono uppercase text-pcc-muted dark:text-pcc-dark-muted">
                           {dir.category} · {dir.origin}
                         </div>
                       </div>
@@ -1770,7 +1786,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                     value={customInput}
                     onChange={(e) => setCustomInput(e.target.value)}
                     placeholder="Write a custom direction or direct idea spark…"
-                    className="flex-1 rounded-lg border border-pcc-line bg-pcc-canvas px-3 py-2 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                    className={`${ATELIER_INPUT} flex-1`}
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -1778,7 +1794,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       data-testid="studio-custom-suggest-directions-btn"
                       disabled={!customInput.trim() || Boolean(loadingAction)}
                       onClick={() => void handleSuggestMoreDirections(false)}
-                      className="rounded-lg border border-pcc-line px-3 py-2 font-semibold hover:bg-pcc-canvas disabled:opacity-45 dark:border-pcc-dark-line"
+                      className={ATELIER_BTN_SECONDARY}
                     >
                       + Suggest Directions
                     </button>
@@ -1787,7 +1803,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       data-testid="studio-custom-generate-idea-btn"
                       disabled={!customInput.trim() || Boolean(loadingAction)}
                       onClick={() => void handleGenerateDirectIdea()}
-                      className="rounded-lg border border-indigo-500/40 bg-indigo-950/15 px-3 py-2 font-semibold text-indigo-700 hover:bg-indigo-950/25 disabled:opacity-45 dark:text-indigo-300"
+                      className="inline-flex min-h-9 items-center rounded-md border border-pcc-inference-ink/40 bg-pcc-inference/50 px-3 py-1.5 font-semibold text-pcc-inference-ink transition-colors hover:bg-pcc-inference/80 disabled:opacity-45 dark:border-pcc-dark-inference-ink/40 dark:bg-pcc-dark-inference/40 dark:text-pcc-dark-inference-ink"
                     >
                       {loadingAction === 'generate-idea'
                         ? 'Generating…'
@@ -1798,7 +1814,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       data-testid="studio-develop-selected-btn"
                       disabled={Boolean(loadingAction)}
                       onClick={() => void handleDiscoverFromSelectedDirections()}
-                      className="rounded-lg bg-pcc-action px-3.5 py-2 font-bold text-white hover:bg-pcc-action-hover disabled:opacity-50"
+                      className={ATELIER_BTN_PRIMARY}
                     >
                       {loadingAction === 'discover'
                         ? 'Discovering…'
@@ -1816,7 +1832,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                       Step 2 — Idea Cards ({sessionIdeas.length})
                     </h2>
                     {dismissedCount > 0 && (
-                      <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-pcc-muted">
+                      <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                         <input
                           type="checkbox"
                           checked={showDismissedIdeas}
@@ -1832,9 +1848,9 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                   {selectedCardIds.size > 0 && (
                     <div
                       data-testid="studio-multi-select-toolbar"
-                      className="flex flex-wrap items-center gap-1.5 rounded-lg border border-pcc-action/40 bg-pcc-surface px-2.5 py-1.5 shadow-sm dark:bg-pcc-dark-surface"
+                      className="flex flex-wrap items-center gap-1.5 rounded-lg border border-pcc-action/40 bg-pcc-surface px-2.5 py-1.5 shadow-xs dark:border-pcc-dark-action/40 dark:bg-pcc-dark-surface"
                     >
-                      <span className="font-semibold text-pcc-action dark:text-blue-300">
+                      <span className="font-semibold text-pcc-action dark:text-pcc-dark-action">
                         {selectedCardIds.size} selected:
                       </span>
                       {selectedCardIds.size >= 2 && (
@@ -1844,7 +1860,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                             data-testid="studio-combine-selected-btn"
                             disabled={loadingAction === 'combine'}
                             onClick={() => void handleCombineSelectedCards()}
-                            className="rounded border border-pcc-line px-2 py-0.5 font-semibold hover:bg-pcc-canvas dark:border-pcc-dark-line"
+                            className="rounded border border-pcc-line px-2 py-0.5 font-semibold hover:bg-pcc-mat dark:border-pcc-dark-line dark:hover:bg-pcc-dark-mat"
                           >
                             Combine Selected
                           </button>
@@ -1852,7 +1868,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                             type="button"
                             data-testid="studio-compare-selected-btn"
                             onClick={() => setComparingCardsOpen((prev) => !prev)}
-                            className="rounded border border-pcc-line px-2 py-0.5 font-semibold hover:bg-pcc-canvas dark:border-pcc-dark-line"
+                            className="rounded border border-pcc-line px-2 py-0.5 font-semibold hover:bg-pcc-mat dark:border-pcc-dark-line dark:hover:bg-pcc-dark-mat"
                           >
                             {comparingCardsOpen ? 'Close Compare' : 'Compare'}
                           </button>
@@ -1869,7 +1885,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                           updateSessionRecord(currentSession, nextIdeas);
                           setStatusNotice(`Saved ${selectedCardIds.size} card(s) to Creative Collection.`);
                         }}
-                        className="rounded border border-pcc-line px-2 py-0.5 font-medium hover:bg-pcc-canvas dark:border-pcc-dark-line"
+                        className="rounded border border-pcc-line px-2 py-0.5 font-medium hover:bg-pcc-mat dark:border-pcc-dark-line dark:hover:bg-pcc-dark-mat"
                       >
                         Save to Collection
                       </button>
@@ -1887,7 +1903,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                             )
                           );
                         }}
-                        className="rounded bg-emerald-600 px-2.5 py-0.5 font-bold text-white hover:bg-emerald-500"
+                        className="rounded bg-pcc-action px-2.5 py-0.5 font-bold text-pcc-action-contrast hover:bg-pcc-action-hover dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast dark:hover:bg-pcc-dark-action-hover"
                       >
                         Preview Batch in E3 →
                       </button>
@@ -1899,7 +1915,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                 {comparingCardsOpen && selectedCardIds.size >= 2 && (
                   <div
                     data-testid="studio-compare-cards-panel"
-                    className="grid gap-3 rounded-xl border border-indigo-500/40 bg-pcc-surface p-3.5 md:grid-cols-2 dark:bg-pcc-dark-surface"
+                    className="pcc-reference-surface grid gap-3 rounded-xl p-3.5 md:grid-cols-2"
                   >
                     {sessionIdeas
                       .filter((c) => selectedCardIds.has(c.id))
@@ -1908,11 +1924,11 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                         return (
                           <div
                             key={card.id}
-                            className="rounded-lg border border-pcc-line bg-pcc-canvas p-3 text-xs space-y-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                            className="rounded-lg border border-pcc-line bg-pcc-surface p-3 text-xs space-y-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
                           >
                             <div className="font-bold">{ver.title} (v{ver.versionNumber})</div>
                             <div>{ver.summary}</div>
-                            <div className="text-[11px] text-pcc-muted">{ver.rationale}</div>
+                            <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">{ver.rationale}</div>
                           </div>
                         );
                       })}
@@ -1985,8 +2001,8 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                     }}
                                     className={`rounded px-1.5 py-0.5 font-mono text-[10px] ${
                                       ver.versionId === card.activeVersionId
-                                        ? 'bg-pcc-action font-bold text-white'
-                                        : 'bg-pcc-surface text-pcc-muted border border-pcc-line dark:bg-pcc-dark-surface'
+                                        ? 'bg-pcc-action font-bold text-pcc-action-contrast dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast'
+                                        : 'bg-pcc-surface text-pcc-muted border border-pcc-line dark:bg-pcc-dark-surface dark:border-pcc-dark-line dark:text-pcc-dark-muted'
                                     }`}
                                   >
                                     v{ver.versionNumber}
@@ -1996,7 +2012,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                             )}
 
                             {isEditing ? (
-                              <div className="space-y-2 rounded-lg border border-pcc-line bg-pcc-surface p-2.5 dark:bg-pcc-dark-surface">
+                              <div className="space-y-2 rounded-lg border border-pcc-line bg-pcc-surface p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
                                 <input
                                   type="text"
                                   data-testid={`edit-idea-title-${card.id}`}
@@ -2004,7 +2020,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                   onChange={(e) =>
                                     setEditDraft((prev) => ({ ...prev, title: e.target.value }))
                                   }
-                                  className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-xs dark:bg-pcc-dark-canvas"
+                                  className="w-full rounded border border-pcc-control bg-pcc-mat px-2 py-1 text-xs dark:border-pcc-dark-control dark:bg-pcc-dark-mat"
                                 />
                                 <textarea
                                   data-testid={`edit-idea-summary-${card.id}`}
@@ -2013,7 +2029,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                     setEditDraft((prev) => ({ ...prev, summary: e.target.value }))
                                   }
                                   rows={3}
-                                  className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-xs dark:bg-pcc-dark-canvas"
+                                  className="w-full rounded border border-pcc-control bg-pcc-mat px-2 py-1 text-xs dark:border-pcc-dark-control dark:bg-pcc-dark-mat"
                                 />
                                 <input
                                   type="text"
@@ -2022,7 +2038,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                     setEditDraft((prev) => ({ ...prev, tags: e.target.value }))
                                   }
                                   placeholder="Comma-separated tags (e.g. betrayal, act-2)"
-                                  className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:bg-pcc-dark-canvas"
+                                  className="w-full rounded border border-pcc-control bg-pcc-mat px-2 py-1 text-[11px] dark:border-pcc-dark-control dark:bg-pcc-dark-mat"
                                 />
                                 <div className="flex gap-1.5">
                                   <button
@@ -2047,14 +2063,14 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                       setEditingCardId(null);
                                       setStatusNotice(`Saved manual edit as v${getActiveIdeaVersion(updated).versionNumber}.`);
                                     }}
-                                    className="rounded bg-pcc-action px-2.5 py-1 text-[11px] font-semibold text-white"
+                                    className="rounded bg-pcc-action px-2.5 py-1 text-[11px] font-semibold text-pcc-action-contrast dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast"
                                   >
                                     Save as New Version
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setEditingCardId(null)}
-                                    className="rounded border border-pcc-line px-2 py-1 text-[11px]"
+                                    className="rounded border border-pcc-line px-2 py-1 text-[11px] dark:border-pcc-dark-line"
                                   >
                                     Cancel
                                   </button>
@@ -2065,23 +2081,23 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                 <p className="leading-relaxed text-pcc-ink dark:text-pcc-dark-ink">
                                   {activeVer.summary}
                                 </p>
-                                <p className="text-[11px] text-pcc-muted">
+                                <p className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                                   <strong>Grounding &amp; Rationale:</strong> {activeVer.rationale}
                                 </p>
                                 {activeVer.alternativeExplanation && (
-                                  <div className="rounded border border-indigo-500/30 bg-indigo-950/10 p-2 text-[11px]">
+                                  <div className="rounded border border-pcc-inference-ink/30 bg-pcc-inference/50 p-2 text-[11px] text-pcc-ink dark:border-pcc-dark-inference-ink/30 dark:bg-pcc-dark-inference/35 dark:text-pcc-dark-ink">
                                     <strong>Structural Reframing:</strong>{' '}
                                     {activeVer.alternativeExplanation}
                                   </div>
                                 )}
                                 {activeVer.challengeCritique && (
-                                  <div className="whitespace-pre-wrap rounded border border-amber-500/30 bg-amber-950/10 p-2 text-[11px]">
+                                  <div className="whitespace-pre-wrap rounded border border-pcc-stale-ink/30 bg-pcc-stale/50 p-2 text-[11px] text-pcc-ink dark:border-pcc-dark-stale-ink/30 dark:bg-pcc-dark-stale/35 dark:text-pcc-dark-ink">
                                     <strong>Stress-Test Challenge:</strong>{' '}
                                     {activeVer.challengeCritique}
                                   </div>
                                 )}
                                 {activeVer.craftNote && (
-                                  <div className="text-[11px] italic text-pcc-muted">
+                                  <div className="text-[11px] italic text-pcc-muted dark:text-pcc-dark-muted">
                                     Craft note: {activeVer.craftNote}
                                   </div>
                                 )}
@@ -2089,14 +2105,14 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                             )}
 
                             {isDeveloping && (
-                              <div className="space-y-1.5 rounded-lg border border-pcc-line bg-pcc-surface p-2.5 dark:bg-pcc-dark-surface">
+                              <div className="space-y-1.5 rounded-lg border border-pcc-line bg-pcc-surface p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
                                 <input
                                   type="text"
                                   data-testid={`develop-note-input-${card.id}`}
                                   value={developNote}
                                   onChange={(e) => setDevelopNote(e.target.value)}
                                   placeholder="Optional refinement instruction (e.g. heighten dialogue tension)…"
-                                  className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-xs dark:bg-pcc-dark-canvas"
+                                  className="w-full rounded border border-pcc-control bg-pcc-mat px-2 py-1 text-xs dark:border-pcc-dark-control dark:bg-pcc-dark-mat"
                                 />
                                 <div className="flex gap-1.5">
                                   <button
@@ -2104,14 +2120,14 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                     data-testid={`confirm-develop-btn-${card.id}`}
                                     disabled={loadingAction === `develop-${card.id}`}
                                     onClick={() => void handleDevelopCardFurther(card)}
-                                    className="rounded bg-pcc-action px-2.5 py-1 text-[11px] font-semibold text-white"
+                                    className="rounded bg-pcc-action px-2.5 py-1 text-[11px] font-semibold text-pcc-action-contrast dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast"
                                   >
                                     Generate Linked Version
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setDevelopingCardId(null)}
-                                    className="rounded border border-pcc-line px-2 py-1 text-[11px]"
+                                    className="rounded border border-pcc-line px-2 py-1 text-[11px] dark:border-pcc-dark-line"
                                   >
                                     Cancel
                                   </button>
@@ -2134,7 +2150,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                   )
                                 )
                               }
-                              className="rounded-md bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-500"
+                              className="rounded-md bg-pcc-action px-2.5 py-1 text-[11px] font-bold text-pcc-action-contrast hover:bg-pcc-action-hover dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast dark:hover:bg-pcc-dark-action-hover"
                             >
                               Preview &amp; Apply in E3
                             </button>
@@ -2151,7 +2167,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                   notes: card.notes,
                                 });
                               }}
-                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-canvas dark:bg-pcc-dark-surface"
+                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:hover:bg-pcc-dark-mat"
                             >
                               Edit Idea
                             </button>
@@ -2160,7 +2176,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                               data-testid={`card-regenerate-btn-${card.id}`}
                               disabled={loadingAction === `regen-${card.id}`}
                               onClick={() => void handleRegenerateSingleCard(card)}
-                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-canvas dark:bg-pcc-dark-surface"
+                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:hover:bg-pcc-dark-mat"
                             >
                               {loadingAction === `regen-${card.id}` ? 'Regen…' : 'Regenerate'}
                             </button>
@@ -2168,7 +2184,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                               type="button"
                               data-testid={`card-develop-btn-${card.id}`}
                               onClick={() => setDevelopingCardId(isDeveloping ? null : card.id)}
-                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-canvas dark:bg-pcc-dark-surface"
+                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:hover:bg-pcc-dark-mat"
                             >
                               Develop Further
                             </button>
@@ -2185,7 +2201,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                   )
                                 );
                               }}
-                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-canvas dark:bg-pcc-dark-surface"
+                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:hover:bg-pcc-dark-mat"
                             >
                               {card.status === 'bookmarked' ? 'Saved ✓' : 'Save for Later'}
                             </button>
@@ -2194,7 +2210,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                               onClick={() =>
                                 void handleCardReflection(card, 'explain-differently')
                               }
-                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-canvas dark:bg-pcc-dark-surface"
+                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:hover:bg-pcc-dark-mat"
                             >
                               Explain Differently
                             </button>
@@ -2203,7 +2219,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                               onClick={() =>
                                 void handleCardReflection(card, 'challenge-idea')
                               }
-                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-canvas dark:bg-pcc-dark-surface"
+                              className="rounded-md border border-pcc-line bg-pcc-surface px-2 py-1 text-[11px] font-medium hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:hover:bg-pcc-dark-mat"
                             >
                               Challenge
                             </button>
@@ -2221,7 +2237,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                     )
                                   )
                                 }
-                                className="rounded-md border border-emerald-500/40 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                                className="rounded-md border border-pcc-evidence-ink/40 px-2 py-1 text-[11px] font-semibold text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/40 dark:text-pcc-dark-evidence-ink"
                               >
                                 Restore
                               </button>
@@ -2239,7 +2255,7 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
                                     )
                                   )
                                 }
-                                className="rounded-md border border-rose-500/30 px-2 py-1 text-[11px] text-rose-600 hover:bg-rose-950/10 dark:text-rose-400"
+                                className="rounded-md border border-pcc-danger-ink/35 px-2 py-1 text-[11px] text-pcc-danger-ink hover:bg-pcc-danger/50 dark:border-pcc-dark-danger-ink/35 dark:text-pcc-dark-danger-ink dark:hover:bg-pcc-dark-danger/40"
                               >
                                 Dismiss
                               </button>
@@ -2261,24 +2277,27 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
       {/* Session Brief / Handoff Modal (`CE-09.1`) */}
       {briefModalOpen && currentSession && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-pcc-ink/45 p-4 backdrop-blur-xs dark:bg-pcc-dark-canvas/80"
           role="dialog"
           aria-modal="true"
           aria-label="Creative Session Brief"
           data-testid="creative-session-brief-modal"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setBriefModalOpen(false);
+          }}
         >
-          <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
-              <h3 className="text-sm font-bold">Creative Session Brief &amp; Handoff</h3>
+          <div className="pcc-canon-surface flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl text-pcc-ink shadow-2xl dark:text-pcc-dark-ink">
+            <div className="flex items-center justify-between border-b border-pcc-line px-5 py-3 dark:border-pcc-dark-line">
+              <h3 className="font-display text-sm font-bold">Creative Session Brief &amp; Handoff</h3>
               <button
                 type="button"
                 onClick={() => setBriefModalOpen(false)}
-                className="rounded border border-slate-700 px-2.5 py-1 text-xs hover:bg-slate-800"
+                className={ATELIER_BTN_SECONDARY}
               >
                 Close
               </button>
             </div>
-            <pre className="flex-1 overflow-y-auto whitespace-pre-wrap p-5 font-mono text-xs leading-relaxed text-slate-200">
+            <pre className="flex-1 overflow-y-auto whitespace-pre-wrap p-5 font-mono text-xs leading-relaxed text-pcc-secondary dark:text-pcc-dark-secondary">
               {activeSessionBriefMarkdown}
             </pre>
           </div>

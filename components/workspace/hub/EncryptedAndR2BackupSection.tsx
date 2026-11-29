@@ -57,6 +57,16 @@ import type {
   OperationActivityCategory,
   OperationActivityPhase,
 } from '../../../lib/controller/useOperationActivity';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+  ATELIER_SELECT,
+  AtelierStatusBadge,
+} from '../../ui/AtelierPrimitives';
 
 export interface OperationReportPayload {
   id: string;
@@ -614,30 +624,28 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
       <section
         aria-label="Client-side encrypted backups"
         data-testid="encrypted-backup-section"
-        className="space-y-4 rounded-xl border border-[#dad8d2] bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900"
+        className="pcc-canon-surface space-y-4 rounded-xl p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-3xl">
-            <h2 className="text-base font-semibold text-[#25262a] dark:text-gray-100">
+            <h2 className="text-base font-semibold text-pcc-ink dark:text-pcc-dark-ink">
               Client-Side Encrypted Snapshots (AES-256-GCM) &amp; Key Recovery Drill
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+            <p className="mt-1 text-xs leading-relaxed text-pcc-secondary dark:text-pcc-dark-secondary">
               Encrypt full-fidelity project backups locally in your browser using Web Crypto AES-256-GCM before saving offline (<code>.pccenc.json</code>) or uploading to optional Cloudflare R2. Works 100% offline with zero server secrets.
             </p>
           </div>
-          <span className="rounded bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
-            Zero-Knowledge Client Encryption
-          </span>
+          <AtelierStatusBadge tone="canon" label="Zero-Knowledge Client Encryption" />
         </div>
 
         {!readerGuard.allowed ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
+          <div className="pcc-stale flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs">
             <span>{readerGuard.reason}</span>
             {onExitReaderMode && (
               <button
                 type="button"
                 onClick={onExitReaderMode}
-                className="rounded bg-amber-800 px-2.5 py-1 text-xs font-semibold text-white"
+                className={ATELIER_BTN_SECONDARY}
               >
                 Exit Reader Mode
               </button>
@@ -645,26 +653,18 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap gap-2">
+            <div className={ATELIER_SEGMENT_GROUP}>
               <button
                 type="button"
                 onClick={() => setSecretMode('passphrase')}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                  secretMode === 'passphrase'
-                    ? 'bg-[#62445e] text-white'
-                    : 'border border-[#dad8d2] bg-[#fbfaf7] text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'
-                }`}
+                className={ATELIER_SEGMENT_TAB(secretMode === 'passphrase')}
               >
                 Passphrase (PBKDF2-SHA-256)
               </button>
               <button
                 type="button"
                 onClick={() => setSecretMode('recovery-key')}
-                className={`rounded-md px-3 py-1.5 text-xs font-semibold ${
-                  secretMode === 'recovery-key'
-                    ? 'bg-[#62445e] text-white'
-                    : 'border border-[#dad8d2] bg-[#fbfaf7] text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200'
-                }`}
+                className={ATELIER_SEGMENT_TAB(secretMode === 'recovery-key')}
               >
                 Portable 256-bit Recovery Key File
               </button>
@@ -672,7 +672,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
 
             {secretMode === 'passphrase' ? (
               <div className="space-y-1.5">
-                <label className="block text-xs font-medium" htmlFor="backup-passphrase-input">
+                <label className="block text-xs font-medium text-pcc-ink dark:text-pcc-dark-ink" htmlFor="backup-passphrase-input">
                   Encryption Passphrase (minimum {MIN_PASSPHRASE_LENGTH} characters; never saved in browser storage)
                 </label>
                 <input
@@ -683,7 +683,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
                   placeholder="Enter a strong memorable passphrase…"
-                  className="min-h-10 w-full max-w-md rounded-lg border border-[#dad8d2] bg-white px-3 text-sm dark:border-gray-700 dark:bg-gray-950"
+                  className={`${ATELIER_INPUT} max-w-md`}
                 />
               </div>
             ) : (
@@ -692,11 +692,11 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                   type="button"
                   data-testid="generate-recovery-key-btn"
                   onClick={() => void handleGenerateRecoveryKey()}
-                  className="min-h-9 rounded-lg border border-[#62445e] bg-[#f3edf2] px-3 py-1.5 text-xs font-semibold text-[#62445e] hover:bg-[#e9dfe8] dark:border-purple-700 dark:bg-purple-950/40 dark:text-purple-100"
+                  className={`${ATELIER_BTN_SECONDARY} border-pcc-action/40 text-pcc-action dark:border-pcc-dark-action/40 dark:text-pcc-dark-action`}
                 >
                   Generate &amp; Download 256-bit Recovery Key
                 </button>
-                <label className="inline-flex min-h-9 cursor-pointer items-center rounded-lg border border-[#dad8d2] bg-[#fbfaf7] px-3 py-1.5 text-xs font-semibold text-gray-800 hover:bg-white dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
+                <label className={`${ATELIER_BTN_SECONDARY} cursor-pointer`}>
                   <span>Load Recovery Key (.json)…</span>
                   <input
                     type="file"
@@ -706,7 +706,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                   />
                 </label>
                 {recoveryKeyFingerprint && (
-                  <span className="text-xs text-emerald-700 dark:text-emerald-300">
+                  <span className="pcc-tabular text-xs font-medium text-pcc-canon-ink dark:text-pcc-dark-canon-ink">
                     Active key fingerprint: <code>{recoveryKeyFingerprint.slice(0, 12)}…</code>
                   </span>
                 )}
@@ -719,7 +719,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                 data-testid="uic04-key-drill-btn"
                 disabled={drillRunning || cryptoBusy}
                 onClick={() => void handleRunKeyRecoveryDrill()}
-                className="min-h-10 rounded-lg border border-emerald-600 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 disabled:opacity-50 dark:border-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-100"
+                className={`${ATELIER_BTN_SECONDARY} border-pcc-canon-ink/40 bg-pcc-evidence/45 text-pcc-canon-ink dark:border-pcc-dark-canon-ink/40 dark:bg-pcc-dark-evidence/30 dark:text-pcc-dark-canon-ink`}
               >
                 {drillRunning ? 'Running Key Drill…' : 'Test Recovery Key (UIC-04 Drill)'}
               </button>
@@ -728,11 +728,11 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                 data-testid="download-encrypted-backup-btn"
                 disabled={cryptoBusy}
                 onClick={() => void handleDownloadEncryptedBackup()}
-                className="min-h-10 rounded-lg bg-[#62445e] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#52374f] disabled:opacity-50"
+                className={ATELIER_BTN_PRIMARY}
               >
                 {cryptoBusy ? 'Encrypting…' : 'Download Encrypted Backup (.pccenc.json)'}
               </button>
-              <label className="inline-flex min-h-10 cursor-pointer items-center rounded-lg border border-[#dad8d2] bg-[#fbfaf7] px-3.5 py-2 text-xs font-semibold text-[#25262a] hover:bg-white dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100">
+              <label className={`${ATELIER_BTN_SECONDARY} cursor-pointer`}>
                 <span>Decrypt &amp; Inspect Local .pccenc.json…</span>
                 <input
                   type="file"
@@ -746,7 +746,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
             {drillRecord && (
               <div
                 data-testid="uic04-drill-status"
-                className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-100"
+                className="pcc-evidence pcc-tabular rounded-lg px-3 py-2 text-xs"
               >
                 <strong>Last Local Key Recovery Drill:</strong> Passed on{' '}
                 {new Date(drillRecord.verifiedAt).toLocaleString()} ({drillRecord.kdf}, fingerprint{' '}
@@ -755,22 +755,22 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
             )}
 
             {cryptoMessage && (
-              <p role="status" className="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
+              <p role="status" className="pcc-evidence rounded-md px-3 py-2 text-xs">
                 {cryptoMessage}
               </p>
             )}
             {cryptoError && (
-              <p role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100">
+              <p role="alert" className="pcc-danger rounded-md px-3 py-2 text-xs">
                 {cryptoError}
               </p>
             )}
 
             {decryptedPreview && decryptedComparison && (
-              <div className="space-y-2.5 rounded-lg border border-[#62445e]/40 bg-[#f7f2f6] p-4 text-xs dark:border-purple-800 dark:bg-purple-950/25">
-                <p className="font-semibold text-sm">
+              <div className="pcc-draft-surface space-y-2.5 rounded-lg p-4 text-xs">
+                <p className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                   Decrypted &amp; Verified Preview — {decryptedPreview.restoredProject.name}
                 </p>
-                <p className="text-gray-700 dark:text-gray-300">
+                <p className="pcc-tabular text-pcc-secondary dark:text-pcc-dark-secondary">
                   Source: {decryptedPreview.sourceLabel} · Revision r{decryptedComparison.backupRevision} ·
                   ~{decryptedComparison.backupWords.toLocaleString()} words ·{' '}
                   {decryptedPreview.sourceCompleteness}
@@ -780,7 +780,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                     type="button"
                     disabled={restoringCopy}
                     onClick={() => void handleCommitDecryptedCopy()}
-                    className="rounded-lg bg-[#62445e] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#52374f] disabled:opacity-50"
+                    className={ATELIER_BTN_PRIMARY}
                   >
                     {restoringCopy ? 'Restoring Copy…' : 'Restore Decrypted Snapshot as New Copy'}
                   </button>
@@ -795,26 +795,22 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
       <section
         aria-label="Optional Cloudflare R2 private cloud backup"
         data-testid="r2-backup-section"
-        className="space-y-4 rounded-xl border border-[#dad8d2] bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900"
+        className="pcc-canon-surface space-y-4 rounded-xl p-5"
       >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="max-w-3xl">
-            <h2 className="text-base font-semibold text-[#25262a] dark:text-gray-100">
+            <h2 className="text-base font-semibold text-pcc-ink dark:text-pcc-dark-ink">
               Optional Cloudflare R2 Private Cloud Backup
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+            <p className="mt-1 text-xs leading-relaxed text-pcc-secondary dark:text-pcc-dark-secondary">
               <strong>OFF by default.</strong> Completely separate from Workers AI embeddings. Uses your own Cloudflare R2 bucket via S3-compatible API, uploads only client-side AES-256-GCM ciphertext, and keeps S3 credentials in local server memory for this session only.
             </p>
           </div>
-          <span
-            data-testid="r2-status-badge"
-            className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-              r2Status?.configured
-                ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
-                : 'bg-gray-200 text-gray-800 dark:bg-gray-800 dark:text-gray-200'
-            }`}
-          >
-            {r2Status?.configured ? 'Session Configured (Manual Push)' : 'OFF / Local-Only'}
+          <span data-testid="r2-status-badge">
+            <AtelierStatusBadge
+              tone={r2Status?.configured ? 'canon' : 'neutral'}
+              label={r2Status?.configured ? 'Session Configured (Manual Push)' : 'OFF / Local-Only'}
+            />
           </span>
         </div>
 
@@ -822,29 +818,29 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
           <div
             role="status"
             data-testid="r2-local-boundary-notice"
-            className="rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+            className="pcc-stale rounded-lg px-3.5 py-2.5 text-xs"
           >
             Direct R2 S3 session proxy is only available in local/loopback server sessions. You can still download and decrypt <code>.pccenc.json</code> snapshots 100% offline above.
           </div>
         )}
 
-        <details className="rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 text-xs dark:border-gray-800 dark:bg-gray-950">
-          <summary className="cursor-pointer font-semibold text-gray-800 dark:text-gray-100">
+        <details className="pcc-reference-surface rounded-lg p-3 text-xs">
+          <summary className="cursor-pointer font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             Manual Cloudflare R2 Setup &amp; Official Documentation Guide
           </summary>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-gray-700 dark:text-gray-300">
+          <ol className="mt-2 list-decimal space-y-1 pl-5 text-pcc-secondary dark:text-pcc-dark-secondary">
             <li>Create a private R2 bucket in your own Cloudflare dashboard.</li>
             <li>Create a scoped R2 S3 API token with <strong>Object Read &amp; Write</strong> permission limited to that single bucket.</li>
             <li>Copy your Cloudflare Account ID, Bucket Name, Access Key ID, and Secret Access Key below. PCC pins endpoints strictly to official <code>*.r2.cloudflarestorage.com</code> hosts.</li>
             <li>NEVER upload your passphrase or portable Recovery Key file to R2.</li>
           </ol>
-          <p className="mt-2 text-[11px] text-gray-600 dark:text-gray-400">
+          <p className="mt-2 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
             Official references:{' '}
             <a
               href="https://developers.cloudflare.com/r2/api/s3/api/"
               target="_blank"
               rel="noreferrer"
-              className="underline"
+              className="underline text-pcc-action dark:text-pcc-dark-action"
             >
               Cloudflare R2 S3 API Docs
             </a>{' '}
@@ -853,7 +849,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
               href="https://developers.cloudflare.com/r2/pricing/"
               target="_blank"
               rel="noreferrer"
-              className="underline"
+              className="underline text-pcc-action dark:text-pcc-dark-action"
             >
               Cloudflare R2 Pricing &amp; Class A/B Operations
             </a>
@@ -862,8 +858,8 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
 
         {readerGuard.allowed && (
           <>
-            <form onSubmit={(e) => void handleSaveR2SessionConfig(e)} className="space-y-3 rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-4 dark:border-gray-800 dark:bg-gray-950">
-              <label className="flex cursor-pointer items-start gap-2 text-xs">
+            <form onSubmit={(e) => void handleSaveR2SessionConfig(e)} className="pcc-reference-surface space-y-3 rounded-lg p-4">
+              <label className="flex cursor-pointer items-start gap-2 text-xs text-pcc-ink dark:text-pcc-dark-ink">
                 <input
                   type="checkbox"
                   data-testid="r2-enable-checkbox"
@@ -878,7 +874,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
 
               {r2Config.enabled && (
                 <>
-                  <label className="flex cursor-pointer items-start gap-2 text-xs text-gray-700 dark:text-gray-300">
+                  <label className="flex cursor-pointer items-start gap-2 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                     <input
                       type="checkbox"
                       checked={r2ConsentChecked}
@@ -891,54 +887,54 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                   </label>
 
                   <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <label className="block space-y-1 text-xs">
+                    <label className="block space-y-1 text-xs text-pcc-ink dark:text-pcc-dark-ink">
                       <span className="font-medium">Cloudflare Account ID</span>
                       <input
                         type="text"
                         value={r2Config.accountId}
                         onChange={(e) => updateNonSecretConfig({ accountId: e.target.value })}
                         placeholder="32-char hex account ID"
-                        className="min-h-9 w-full rounded border border-[#dad8d2] bg-white px-2.5 text-xs dark:border-gray-700 dark:bg-gray-900"
+                        className={`${ATELIER_INPUT} text-xs`}
                       />
                     </label>
-                    <label className="block space-y-1 text-xs">
+                    <label className="block space-y-1 text-xs text-pcc-ink dark:text-pcc-dark-ink">
                       <span className="font-medium">Jurisdiction</span>
                       <select
                         value={r2Config.jurisdiction}
                         onChange={(e) =>
                           updateNonSecretConfig({ jurisdiction: e.target.value as R2Jurisdiction })
                         }
-                        className="min-h-9 w-full rounded border border-[#dad8d2] bg-white px-2.5 text-xs dark:border-gray-700 dark:bg-gray-900"
+                        className={`${ATELIER_SELECT} w-full`}
                       >
                         <option value="default">Default (*.r2.cloudflarestorage.com)</option>
                         <option value="eu">EU (*.eu.r2.cloudflarestorage.com)</option>
                         <option value="fedramp">FedRAMP (*.fedramp.r2.cloudflarestorage.com)</option>
                       </select>
                     </label>
-                    <label className="block space-y-1 text-xs">
+                    <label className="block space-y-1 text-xs text-pcc-ink dark:text-pcc-dark-ink">
                       <span className="font-medium">Bucket Name</span>
                       <input
                         type="text"
                         value={r2Config.bucket}
                         onChange={(e) => updateNonSecretConfig({ bucket: e.target.value })}
                         placeholder="my-pcc-backups"
-                        className="min-h-9 w-full rounded border border-[#dad8d2] bg-white px-2.5 text-xs dark:border-gray-700 dark:bg-gray-900"
+                        className={`${ATELIER_INPUT} text-xs`}
                       />
                     </label>
-                    <label className="block space-y-1 text-xs">
+                    <label className="block space-y-1 text-xs text-pcc-ink dark:text-pcc-dark-ink">
                       <span className="font-medium">Key Prefix</span>
                       <input
                         type="text"
                         value={r2Config.prefix}
                         onChange={(e) => updateNonSecretConfig({ prefix: e.target.value })}
                         placeholder="pcc-backups/"
-                        className="min-h-9 w-full rounded border border-[#dad8d2] bg-white px-2.5 text-xs dark:border-gray-700 dark:bg-gray-900"
+                        className={`${ATELIER_INPUT} text-xs`}
                       />
                     </label>
                   </div>
 
                   <div className="grid gap-3 sm:grid-cols-2">
-                    <label className="block space-y-1 text-xs">
+                    <label className="block space-y-1 text-xs text-pcc-ink dark:text-pcc-dark-ink">
                       <span className="font-medium">S3 Access Key ID (session memory only)</span>
                       <input
                         type="password"
@@ -946,10 +942,10 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                         value={accessKeyIdInput}
                         onChange={(e) => setAccessKeyIdInput(e.target.value)}
                         placeholder="Scoped R2 Access Key ID"
-                        className="min-h-9 w-full rounded border border-[#dad8d2] bg-white px-2.5 text-xs dark:border-gray-700 dark:bg-gray-900"
+                        className={`${ATELIER_INPUT} text-xs`}
                       />
                     </label>
-                    <label className="block space-y-1 text-xs">
+                    <label className="block space-y-1 text-xs text-pcc-ink dark:text-pcc-dark-ink">
                       <span className="font-medium">S3 Secret Access Key (session memory only)</span>
                       <input
                         type="password"
@@ -957,7 +953,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                         value={secretAccessKeyInput}
                         onChange={(e) => setSecretAccessKeyInput(e.target.value)}
                         placeholder="Scoped R2 Secret Access Key"
-                        className="min-h-9 w-full rounded border border-[#dad8d2] bg-white px-2.5 text-xs dark:border-gray-700 dark:bg-gray-900"
+                        className={`${ATELIER_INPUT} text-xs`}
                       />
                     </label>
                   </div>
@@ -966,7 +962,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                     <button
                       type="submit"
                       disabled={r2Busy || !r2Status?.localBoundaryAvailable}
-                      className="min-h-9 rounded-lg bg-[#62445e] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#52374f] disabled:opacity-50"
+                      className={ATELIER_BTN_PRIMARY}
                     >
                       Save Session Config
                     </button>
@@ -974,7 +970,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                       type="button"
                       disabled={r2Busy || !r2Status?.configured}
                       onClick={() => void handleTestR2Connection()}
-                      className="min-h-9 rounded-lg border border-[#dad8d2] bg-white px-3 py-1.5 text-xs font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100"
+                      className={ATELIER_BTN_SECONDARY}
                     >
                       Test Connection (Metadata Only)
                     </button>
@@ -982,7 +978,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                       type="button"
                       disabled={r2Busy}
                       onClick={() => void handleClearR2Session()}
-                      className="min-h-9 rounded-lg border border-red-300 px-3 py-1.5 text-xs font-medium text-red-800 hover:bg-red-50 disabled:opacity-50 dark:border-red-800 dark:text-red-200"
+                      className={ATELIER_BTN_DANGER}
                     >
                       Clear Session Credentials
                     </button>
@@ -994,12 +990,12 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
             {/* Manual Push, List, Receipts & Retention Controls */}
             {r2Status?.configured && (
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 text-xs dark:border-gray-800 dark:bg-gray-950">
+                <div className="pcc-reference-surface pcc-tabular flex flex-wrap items-center justify-between gap-2 rounded-lg p-3 text-xs">
                   <div>
-                    <p className="font-semibold">
+                    <p className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                       Manual Versioned Snapshot Push — {project.name} (r{project.revision})
                     </p>
-                    <p className="text-[11px] text-gray-600 dark:text-gray-400">
+                    <p className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                       Bucket: <code>{r2Status.bucket}</code> · Prefix: <code>{r2Status.prefix}</code> ·
                       Session Class A: {r2Status.scopedUsageCounters.classAOps} · Class B:{' '}
                       {r2Status.scopedUsageCounters.classBOps}
@@ -1010,7 +1006,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                       type="button"
                       disabled={r2Busy}
                       onClick={() => void handlePushR2Snapshot()}
-                      className="min-h-9 rounded-lg bg-[#62445e] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#52374f] disabled:opacity-50"
+                      className={ATELIER_BTN_PRIMARY}
                     >
                       Push Encrypted Snapshot
                     </button>
@@ -1018,7 +1014,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                       <button
                         type="button"
                         onClick={() => activeAbortRef.current?.abort()}
-                        className="min-h-9 rounded-lg border border-amber-500 px-3 py-1.5 text-xs font-semibold text-amber-800"
+                        className={ATELIER_BTN_SECONDARY}
                       >
                         Cancel Upload
                       </button>
@@ -1027,7 +1023,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                       type="button"
                       disabled={r2Busy}
                       onClick={() => void handleRefreshRemoteR2List()}
-                      className="min-h-9 rounded-lg border border-[#dad8d2] bg-white px-3 py-1.5 text-xs font-semibold dark:border-gray-700 dark:bg-gray-900"
+                      className={ATELIER_BTN_SECONDARY}
                     >
                       List Remote Snapshots
                     </button>
@@ -1035,32 +1031,33 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                 </div>
 
                 {r2PhaseDetail && (
-                  <p role="status" className="text-xs font-medium text-[#62445e] dark:text-purple-200">
+                  <p role="status" className="text-xs font-medium text-pcc-action dark:text-pcc-dark-action">
                     {r2PhaseDetail}
                   </p>
                 )}
 
-                <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                   {r2Status.scopedUsageCounters.caveat}
                 </p>
 
                 {/* Local Project Receipts */}
                 {projectReceipts.length > 0 && (
                   <div className="space-y-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                       Recorded R2 Snapshot Receipts ({projectReceipts.length})
                     </h3>
-                    <ul className="divide-y divide-[#eeebe5] rounded-lg border border-[#dad8d2] bg-white text-xs dark:divide-gray-800 dark:border-gray-700 dark:bg-gray-900">
+                    <ul className="pcc-canon-surface pcc-tabular divide-y divide-pcc-line rounded-lg text-xs dark:divide-pcc-dark-line">
                       {projectReceipts.map((receipt) => (
                         <li key={receipt.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
                           <div className="min-w-0">
-                            <p className="truncate font-medium">
+                            <p className="truncate font-medium text-pcc-ink dark:text-pcc-dark-ink">
                               r{receipt.revision} · <code>{receipt.objectKey}</code>{' '}
-                              <span className="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase dark:bg-gray-800">
-                                {receipt.status}
-                              </span>
+                              <AtelierStatusBadge
+                                tone={receipt.status === 'uncertain' ? 'belief' : receipt.status === 'verified-download' ? 'canon' : 'neutral'}
+                                label={receipt.status}
+                              />
                             </p>
-                            <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                            <p className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                               {receipt.ciphertextBytes.toLocaleString()} bytes · {new Date(receipt.createdAt).toLocaleString()}
                               {receipt.note ? ` · ${receipt.note}` : ''}
                             </p>
@@ -1072,7 +1069,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                                 upsertStoredR2Receipt({ ...receipt, pinned: !receipt.pinned });
                                 setR2Receipts(readStoredR2Receipts());
                               }}
-                              className="rounded border border-[#dad8d2] px-2 py-1 text-[11px] font-medium dark:border-gray-700"
+                              className={ATELIER_BTN_SECONDARY}
                             >
                               {receipt.pinned ? 'Unpin' : 'Pin'}
                             </button>
@@ -1081,7 +1078,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                                 type="button"
                                 disabled={r2Busy}
                                 onClick={() => void handleReconcileReceipt(receipt)}
-                                className="rounded border border-amber-500 px-2 py-1 text-[11px] font-semibold text-amber-800 dark:text-amber-200"
+                                className={ATELIER_BTN_SECONDARY}
                               >
                                 Reconcile (HEAD)
                               </button>
@@ -1090,7 +1087,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                               type="button"
                               disabled={r2Busy}
                               onClick={() => void handleDownloadVerifyR2(receipt.objectKey)}
-                              className="rounded bg-[#62445e] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#52374f] disabled:opacity-50"
+                              className={ATELIER_BTN_PRIMARY}
                             >
                               Download &amp; Verify
                             </button>
@@ -1103,13 +1100,13 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
 
                 {/* Manual Retention Preview */}
                 {remoteObjects.length > 0 && (
-                  <div className="space-y-2 rounded-lg border border-[#e8e5df] bg-[#fbfaf7] p-3 text-xs dark:border-gray-800 dark:bg-gray-950">
+                  <div className="pcc-reference-surface pcc-tabular space-y-2 rounded-lg p-3 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold">
+                      <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                         Manual R2 Retention Controls ({remoteObjects.length} remote object(s) listed)
                       </span>
                       <div className="flex items-center gap-2">
-                        <label className="inline-flex items-center gap-1">
+                        <label className="inline-flex items-center gap-1 text-pcc-secondary dark:text-pcc-dark-secondary">
                           <span>Keep newest:</span>
                           <input
                             type="number"
@@ -1121,13 +1118,13 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                                 Math.max(1, Math.min(100, Number(e.target.value) || 1))
                               )
                             }
-                            className="w-16 rounded border border-[#dad8d2] bg-white px-2 py-1 text-xs dark:border-gray-700 dark:bg-gray-900"
+                            className={`${ATELIER_INPUT} w-16 py-1 text-xs`}
                           />
                         </label>
                         <button
                           type="button"
                           onClick={handlePreviewRetention}
-                          className="rounded border border-[#dad8d2] bg-white px-2.5 py-1 text-xs font-semibold dark:border-gray-700 dark:bg-gray-900"
+                          className={ATELIER_BTN_SECONDARY}
                         >
                           Preview Cleanup
                         </button>
@@ -1135,8 +1132,8 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                     </div>
 
                     {retentionPlan && (
-                      <div className="space-y-2 border-t border-[#e8e5df] pt-2 dark:border-gray-800">
-                        <p>
+                      <div className="space-y-2 border-t border-pcc-line pt-2 dark:border-pcc-dark-line">
+                        <p className="text-pcc-secondary dark:text-pcc-dark-secondary">
                           Protected objects: <strong>{retentionPlan.protectedKeys.length}</strong> (pinned, newest verified, and unknown/other-device snapshots are never proposed) · Reclaimable candidates:{' '}
                           <strong>{retentionPlan.candidates.length}</strong> ({retentionPlan.totalReclaimableBytes.toLocaleString()} bytes)
                         </p>
@@ -1145,7 +1142,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
                             type="button"
                             disabled={r2Busy}
                             onClick={() => void handleExecuteRetentionDeletes()}
-                            className="rounded bg-red-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+                            className={ATELIER_BTN_DANGER}
                           >
                             Confirm Delete {retentionPlan.candidates.length} Old Snapshot(s)
                           </button>
@@ -1158,12 +1155,12 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
             )}
 
             {r2Message && (
-              <p role="status" className="rounded border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100">
+              <p role="status" className="pcc-evidence rounded-md px-3 py-2 text-xs">
                 {r2Message}
               </p>
             )}
             {r2Error && (
-              <p role="alert" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900 dark:border-red-800 dark:bg-red-950/40 dark:text-red-100">
+              <p role="alert" className="pcc-danger rounded-md px-3 py-2 text-xs">
                 {r2Error}
               </p>
             )}

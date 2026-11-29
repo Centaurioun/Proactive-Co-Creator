@@ -20,29 +20,35 @@ export interface EpistemicMatrixWorkspaceV5Props {
   onJumpToSection?: (sectionId: string) => void;
 }
 
-const STATE_DISPLAY: Record<EpistemicKnowledgeState, { label: string; tone: string }> = {
+const STATE_DISPLAY: Record<EpistemicKnowledgeState, { label: string; glyph: string; tone: string }> = {
   knows: {
     label: 'Knows',
-    tone: 'bg-emerald-50 text-emerald-900 border-emerald-400/50 dark:bg-emerald-950/40 dark:text-emerald-200',
+    glyph: '●',
+    tone: 'bg-pcc-evidence text-pcc-evidence-ink border-pcc-evidence-ink/35 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink dark:border-pcc-dark-evidence-ink/35',
   },
   suspects: {
     label: 'Suspects',
-    tone: 'bg-amber-50 text-amber-900 border-amber-400/50 dark:bg-amber-950/40 dark:text-amber-200',
+    glyph: '◆',
+    tone: 'bg-pcc-stale text-pcc-stale-ink border-pcc-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink dark:border-pcc-dark-stale-ink/35',
   },
   believes: {
     label: 'Believes',
-    tone: 'bg-sky-50 text-sky-900 border-sky-400/50 dark:bg-sky-950/40 dark:text-sky-200',
+    glyph: '◐',
+    tone: 'bg-pcc-draft text-pcc-action border-pcc-action/35 dark:bg-pcc-dark-draft dark:text-pcc-dark-action dark:border-pcc-dark-action/35',
   },
   reported: {
     label: 'Reported',
-    tone: 'bg-indigo-50 text-indigo-900 border-indigo-400/50 dark:bg-indigo-950/40 dark:text-indigo-200',
+    glyph: '◇',
+    tone: 'bg-pcc-inference text-pcc-inference-ink border-pcc-inference-ink/35 dark:bg-pcc-dark-inference dark:text-pcc-dark-inference-ink dark:border-pcc-dark-inference-ink/35',
   },
   'explicit-nonknowledge': {
     label: 'Explicitly Unaware',
-    tone: 'bg-rose-50 text-rose-900 border-rose-400/50 dark:bg-rose-950/40 dark:text-rose-200',
+    glyph: '✕',
+    tone: 'bg-pcc-danger text-pcc-danger-ink border-pcc-danger-ink/35 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink dark:border-pcc-dark-danger-ink/35',
   },
   unrecorded: {
     label: 'Unrecorded',
+    glyph: '◌',
     tone: 'bg-pcc-canvas text-pcc-muted border-pcc-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted dark:border-pcc-dark-line',
   },
 };
@@ -155,7 +161,7 @@ export const EpistemicMatrixWorkspaceV5: React.FC<EpistemicMatrixWorkspaceV5Prop
       {matrix.hiddenAssertionsCount > 0 && (
         <div
           data-testid="epistemic-hidden-count"
-          className="rounded border border-amber-400/50 bg-amber-50/70 px-3 py-1.5 text-[11px] text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200"
+          className="rounded border border-pcc-stale-ink/35 bg-pcc-stale px-3 py-1.5 text-[11px] text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink"
         >
           Reader Boundary active: {matrix.hiddenAssertionsCount} post-cutoff assertion(s) and their claims are concealed.
         </div>
@@ -170,7 +176,7 @@ export const EpistemicMatrixWorkspaceV5: React.FC<EpistemicMatrixWorkspaceV5Prop
             </div>
           ) : (
             <table role="grid" className="w-full border-collapse text-left text-xs">
-              <thead className="sticky top-0 z-10 bg-pcc-canvas text-pcc-muted dark:bg-pcc-dark-canvas dark:text-pcc-dark-muted">
+              <thead className="sticky top-0 z-10 bg-pcc-mat text-pcc-secondary dark:bg-pcc-dark-mat dark:text-pcc-dark-secondary">
                 <tr>
                   <th scope="col" className="border-b border-r border-pcc-line px-3 py-2 font-semibold dark:border-pcc-dark-line">
                     Holder
@@ -198,7 +204,7 @@ export const EpistemicMatrixWorkspaceV5: React.FC<EpistemicMatrixWorkspaceV5Prop
                     key={row.holderId}
                     className={
                       row.isReaderRow
-                        ? 'bg-indigo-50/50 dark:bg-indigo-950/25'
+                        ? 'bg-pcc-draft/60 dark:bg-pcc-dark-draft/60'
                         : undefined
                     }
                   >
@@ -220,13 +226,14 @@ export const EpistemicMatrixWorkspaceV5: React.FC<EpistemicMatrixWorkspaceV5Prop
                             <button
                               type="button"
                               onClick={() => setSelectedCell(cell)}
-                              className={`w-full rounded border px-2 py-1 text-left text-[11px] transition hover:ring-1 hover:ring-indigo-500 ${
+                              className={`w-full rounded border px-2 py-1 text-left text-[11px] transition hover:ring-1 hover:ring-pcc-focus dark:hover:ring-pcc-dark-focus ${
                                 cell.isFalseBelief
-                                  ? 'border-red-500/70 bg-red-50 text-red-900 dark:bg-red-950/50 dark:text-red-200'
+                                  ? 'border-pcc-danger-ink/60 bg-pcc-danger text-pcc-danger-ink dark:border-pcc-dark-danger-ink/60 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink'
                                   : meta.tone
                               }`}
                             >
                               <div className="font-semibold">
+                                <span aria-hidden="true" className="mr-1">{cell.isFalseBelief ? '⚠' : meta.glyph}</span>
                                 {cell.isFalseBelief ? `False Belief (${meta.label})` : meta.label}
                               </div>
                               {cell.asOfPresentationOrder && (
@@ -249,18 +256,18 @@ export const EpistemicMatrixWorkspaceV5: React.FC<EpistemicMatrixWorkspaceV5Prop
         {/* Right Panel: Inspected Cell + Assertion Form */}
         <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto rounded-lg border border-pcc-line bg-pcc-surface p-3 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
           {selectedCell && (
-            <div className="space-y-1.5 rounded border border-pcc-line bg-pcc-canvas p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
+            <div className="space-y-1.5 rounded border border-pcc-line bg-pcc-mat/60 p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-mat/60">
               <div className="text-[10px] font-semibold uppercase text-pcc-muted dark:text-pcc-dark-muted">
                 {selectedCell.holderName} · {selectedCell.state}
               </div>
               <div className="font-semibold">{selectedCell.claimKey}</div>
               {selectedCell.isFalseBelief && selectedCell.contradictsCanonText && (
-                <div className="rounded border border-red-400/50 bg-red-50/70 p-1.5 text-[11px] text-red-900 dark:bg-red-950/40 dark:text-red-200">
+                <div className="rounded border border-pcc-danger-ink/40 bg-pcc-danger p-1.5 text-[11px] text-pcc-danger-ink dark:border-pcc-dark-danger-ink/40 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink">
                   <strong>Corroborated False Belief:</strong> Contradicts canon ({selectedCell.contradictsCanonText})
                 </div>
               )}
               {selectedCell.evidenceQuote && (
-                <blockquote className="border-l-2 border-indigo-400 pl-2 text-[11px] italic">
+                <blockquote className="rounded border border-pcc-line bg-pcc-surface px-2.5 py-1.5 text-[11px] italic text-pcc-secondary dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary">
                   “{selectedCell.evidenceQuote}”
                 </blockquote>
               )}
@@ -268,7 +275,7 @@ export const EpistemicMatrixWorkspaceV5: React.FC<EpistemicMatrixWorkspaceV5Prop
                 <button
                   type="button"
                   onClick={() => onJumpToSection(selectedCell.sectionId!)}
-                  className="text-[11px] font-semibold text-indigo-600 hover:underline dark:text-indigo-300"
+                  className="text-[11px] font-semibold text-pcc-action hover:underline dark:text-pcc-dark-action"
                 >
                   Open Source Scene →
                 </button>
@@ -350,13 +357,13 @@ export const EpistemicMatrixWorkspaceV5: React.FC<EpistemicMatrixWorkspaceV5Prop
               <button
                 type="submit"
                 disabled={!claimLabel.trim()}
-                className="w-full rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-45"
+                className="w-full rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-pcc-action-contrast hover:bg-pcc-action-hover disabled:opacity-45 dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast dark:hover:bg-pcc-dark-action-hover"
               >
                 Save Assertion
               </button>
             </form>
           ) : (
-            <p className="rounded border border-amber-400/40 bg-amber-50/60 p-2 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            <p className="rounded border border-pcc-stale-ink/35 bg-pcc-stale p-2 text-[11px] text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink">
               Assertion authoring is disabled while Reader Perspective filtering is active.
             </p>
           )}

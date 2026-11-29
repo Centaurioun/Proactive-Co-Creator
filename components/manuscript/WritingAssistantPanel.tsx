@@ -12,7 +12,12 @@ import {
   validateTextSelection,
 } from '../../lib/narrative/writing/selectionHelpers';
 import { requestWritingAssist } from '../../services/apiClient';
-import { workspaceButton } from './ManuscriptEditor';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 export function isWritingAssistResponseCurrent(
   requestEpoch: number,
@@ -52,6 +57,8 @@ interface WritingAssistantPanelProps {
   selectionEnd: number;
   aiConfigured: boolean;
   disabled: boolean;
+  expanded?: boolean;
+  onToggleExpanded?: (open: boolean) => void;
   onReplaceOrInsert: (nextText: string, label: string) => void;
   onCreateSceneFromProposal: (title: string, text: string) => void;
   onSaveAlternative: (alternative: {
@@ -73,6 +80,8 @@ export default function WritingAssistantPanel({
   selectionEnd,
   aiConfigured,
   disabled,
+  expanded = true,
+  onToggleExpanded,
   onReplaceOrInsert,
   onCreateSceneFromProposal,
   onSaveAlternative,
@@ -275,17 +284,22 @@ export default function WritingAssistantPanel({
   };
 
   return (
-    <details open className="mb-4 rounded-lg border border-blue-200 bg-blue-50/30 p-3 dark:border-blue-900/60 dark:bg-blue-950/20">
-      <summary className="cursor-pointer font-semibold text-sm text-gray-900 dark:text-gray-100">
-        AI Writing Assistant (Selection-Aware · Review Before Applying)
+    <details
+      open={expanded}
+      onToggle={(event) => onToggleExpanded?.(event.currentTarget.open)}
+      className="pcc-draft-surface mb-4 rounded-xl p-3.5"
+    >
+      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+        <span>AI Writing Assistant (Selection-Aware · Review Before Applying)</span>
+        <AtelierStatusBadge tone="inference" label="Draft — Not Canonical" />
       </summary>
       <div className="mt-3 space-y-3 text-xs">
-        <p className="text-gray-600 dark:text-gray-300">
+        <p className="text-pcc-muted dark:text-pcc-dark-muted">
           Bounded context: {confirmedContext.confirmedEntities.length} confirmed entit{confirmedContext.confirmedEntities.length === 1 ? 'y' : 'ies'}, {Object.keys(confirmedContext.confirmedStoryBible).length} Story Bible field(s), {confirmedContext.relevantRelationships.length} relationship(s), {confirmedContext.explicitExclusions.length} exclusion(s), {confirmedContext.styleGuidance.length} style note(s){confirmedContext.precedingSceneContext ? ', preceding scene excerpt' : ''}{confirmedContext.epistemicNotes.length > 0 ? `, and ${confirmedContext.epistemicNotes.length} separately labeled belief/reported note(s)` : ''}. Nothing edits your manuscript until you apply a proposal.
         </p>
 
         {!aiConfigured && (
-          <p role="status" className="rounded border border-amber-300 bg-amber-50 p-2 text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+          <p role="status" className="rounded-md border border-pcc-stale/40 bg-pcc-stale/15 p-2.5 text-pcc-stale-ink dark:border-pcc-dark-stale/40 dark:bg-pcc-dark-stale/15 dark:text-pcc-dark-stale-ink">
             AI Writing Assistant is unavailable because no AI provider is currently connected. Configure a provider in AI Settings; manual editing, saving, and style notes remain fully available.
           </p>
         )}
@@ -300,10 +314,10 @@ export default function WritingAssistantPanel({
                 setAction(opt.id);
                 setError('');
               }}
-              className={`rounded border px-2.5 py-1 text-xs font-medium transition-colors ${
+              className={`rounded-md border px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus ${
                 action === opt.id
-                  ? 'border-blue-600 bg-blue-600 text-white'
-                  : 'border-gray-300 bg-white text-gray-800 hover:bg-gray-100 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:bg-gray-800'
+                  ? 'border-pcc-action bg-pcc-action text-pcc-action-contrast dark:border-pcc-dark-action dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast'
+                  : 'border-pcc-control bg-pcc-surface text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat'
               }`}
             >
               {opt.label}
@@ -313,37 +327,37 @@ export default function WritingAssistantPanel({
 
         {action === 'custom' && (
           <label className="block space-y-1">
-            <span className="font-medium">Custom writing instruction</span>
+            <span className="font-medium text-pcc-ink dark:text-pcc-dark-ink">Custom writing instruction</span>
             <input
               type="text"
               maxLength={600}
               value={customInstruction}
               onChange={(e) => setCustomInstruction(e.target.value)}
               placeholder="e.g. Deepen the sensory detail of the lantern light without introducing new characters"
-              className="w-full rounded border border-gray-300 bg-white px-2.5 py-1.5 text-xs dark:border-gray-700 dark:bg-gray-950"
+              className={ATELIER_INPUT}
             />
           </label>
         )}
 
-        <div className="rounded border border-gray-200 bg-white p-2.5 space-y-1 dark:border-gray-800 dark:bg-gray-900">
+        <div className="pcc-sheet space-y-1 rounded-md p-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold">
+            <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
               {validatedSelection.selectedText
                 ? `Selected passage: ${validatedSelection.selectedText.length.toLocaleString()} chars (offsets ${validatedSelection.start}–${validatedSelection.end})`
                 : `Cursor at offset ${validatedSelection.start} (no text highlighted)`}
             </span>
-            <span className="text-gray-500 dark:text-gray-400 tabular-nums">
+            <span className="pcc-tabular font-mono text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
               Preflight: {budgetDisclosure.inputChars.toLocaleString()} / {budgetDisclosure.maxInputChars.toLocaleString()} chars · ~{budgetDisclosure.estimatedInputTokens.toLocaleString()} / {budgetDisclosure.maxInputTokens.toLocaleString()} est. tokens
             </span>
           </div>
           {!validatedSelection.ok && validatedSelection.error && (
-            <p role="alert" className="text-red-700 dark:text-red-300">{validatedSelection.error}</p>
+            <p role="alert" className="text-pcc-danger-ink dark:text-pcc-dark-danger-ink">{validatedSelection.error}</p>
           )}
           {budgetDisclosure.warning && (
-            <p role="alert" className="text-amber-800 dark:text-amber-300">{budgetDisclosure.warning}</p>
+            <p role="alert" className="text-pcc-stale-ink dark:text-pcc-dark-stale-ink">{budgetDisclosure.warning}</p>
           )}
           {missingRequiredSelection && (
-            <p className="text-amber-800 dark:text-amber-300">
+            <p className="text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
               Highlight a passage in the manuscript editor above to use &ldquo;{activeOption?.label}&rdquo;.
             </p>
           )}
@@ -352,7 +366,7 @@ export default function WritingAssistantPanel({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            className="rounded bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-45"
+            className={ATELIER_BTN_PRIMARY}
             disabled={
               disabled ||
               loading ||
@@ -371,53 +385,51 @@ export default function WritingAssistantPanel({
             <button
               type="button"
               data-testid="writing-assist-inspect-context-btn"
-              className={workspaceButton}
+              className={ATELIER_BTN_SECONDARY}
               onClick={() => onOpenContextInspector(section?.id)}
             >
               Inspect Context &amp; Locks
             </button>
           )}
           {generated && (
-            <button type="button" className={workspaceButton} onClick={() => setGenerated(null)}>
+            <button type="button" className={ATELIER_BTN_SECONDARY} onClick={() => setGenerated(null)}>
               Dismiss Proposals
             </button>
           )}
         </div>
 
-        {error && <p role="alert" className="text-red-700 dark:text-red-300 font-medium">{error}</p>}
-        {statusMessage && <p role="status" className="text-emerald-700 dark:text-emerald-300 font-medium">{statusMessage}</p>}
+        {error && <p role="alert" className="font-medium text-pcc-danger-ink dark:text-pcc-dark-danger-ink">{error}</p>}
+        {statusMessage && <p role="status" className="font-medium text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">{statusMessage}</p>}
 
         {generated && (
           <div className="space-y-2.5 pt-1">
             {isStale && (
-              <p role="alert" className="rounded border border-amber-400 bg-amber-50 p-2 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+              <p role="alert" className="rounded-md border border-pcc-stale/40 bg-pcc-stale/15 p-2.5 text-pcc-stale-ink dark:border-pcc-dark-stale/40 dark:bg-pcc-dark-stale/15 dark:text-pcc-dark-stale-ink">
                 The manuscript section changed after these proposals were generated. Direct Replace/Insert is blocked to protect your edits — you can still create a New Scene, save as an Alternative, or re-run.
               </p>
             )}
             {generated.proposals.map((proposal) => (
-              <article key={proposal.id} className="rounded border border-gray-300 bg-white p-3 space-y-2 dark:border-gray-700 dark:bg-gray-900">
+              <article key={proposal.id} className="pcc-sheet space-y-2 rounded-md p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="font-semibold text-gray-900 dark:text-gray-100">{proposal.label}</h4>
-                  <span className="rounded bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-blue-800 dark:bg-blue-950 dark:text-blue-300">
-                    AI Draft Proposal
-                  </span>
+                  <h4 className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">{proposal.label}</h4>
+                  <AtelierStatusBadge tone="inference" label="AI Draft Proposal" />
                 </div>
-                <p className="text-gray-600 dark:text-gray-300">{proposal.rationale}</p>
+                <p className="text-pcc-muted dark:text-pcc-dark-muted">{proposal.rationale}</p>
                 {proposal.assumptions.length > 0 && (
-                  <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                  <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                     Assumptions: {proposal.assumptions.join('; ')}
                   </p>
                 )}
                 <div className="grid gap-2 sm:grid-cols-2">
                   {generated.selectedText && (
-                    <div className="rounded border border-red-200 bg-red-50/40 p-2 dark:border-red-900/60 dark:bg-red-950/20">
-                      <div className="font-semibold text-[11px] text-red-800 dark:text-red-300 mb-1">Before (selected)</div>
-                      <pre className="whitespace-pre-wrap break-words font-serif text-xs">{generated.selectedText}</pre>
+                    <div className="rounded-md border border-pcc-danger-ink/35 bg-pcc-danger p-2 dark:border-pcc-dark-danger-ink/40 dark:bg-pcc-dark-danger">
+                      <div className="mb-1 text-[11px] font-semibold text-pcc-danger-ink dark:text-pcc-dark-danger-ink">Before (selected)</div>
+                      <pre className="pcc-editorial whitespace-pre-wrap break-words text-xs text-pcc-ink dark:text-pcc-dark-ink">{generated.selectedText}</pre>
                     </div>
                   )}
-                  <div className={`${generated.selectedText ? '' : 'sm:col-span-2'} rounded border border-emerald-200 bg-emerald-50/40 p-2 dark:border-emerald-900/60 dark:bg-emerald-950/20`}>
-                    <div className="font-semibold text-[11px] text-emerald-800 dark:text-emerald-300 mb-1">Proposed text</div>
-                    <pre className="whitespace-pre-wrap break-words font-serif text-xs">{proposal.text}</pre>
+                  <div className={`${generated.selectedText ? '' : 'sm:col-span-2'} rounded-md border border-pcc-evidence-ink/35 bg-pcc-evidence p-2 dark:border-pcc-dark-evidence-ink/40 dark:bg-pcc-dark-evidence`}>
+                    <div className="mb-1 text-[11px] font-semibold text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">Proposed text</div>
+                    <pre className="pcc-editorial whitespace-pre-wrap break-words text-xs text-pcc-ink dark:text-pcc-dark-ink">{proposal.text}</pre>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5 pt-1">
@@ -437,7 +449,7 @@ export default function WritingAssistantPanel({
                         });
                         onReviewUnifiedProposal(unified);
                       }}
-                      className="rounded border border-indigo-600 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-800 hover:bg-indigo-100 disabled:opacity-40 dark:border-indigo-500 dark:bg-indigo-950/40 dark:text-indigo-200"
+                      className={ATELIER_BTN_SECONDARY}
                     >
                       Review in Proposal Engine (E3)
                     </button>
@@ -447,7 +459,7 @@ export default function WritingAssistantPanel({
                       type="button"
                       disabled={isStale || disabled}
                       onClick={() => applyProposal(proposal, 'replace')}
-                      className="rounded bg-blue-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-40"
+                      className={ATELIER_BTN_PRIMARY}
                     >
                       Replace Selection
                     </button>
@@ -456,7 +468,7 @@ export default function WritingAssistantPanel({
                     type="button"
                     disabled={isStale || disabled}
                     onClick={() => applyProposal(proposal, 'insert-after')}
-                    className={workspaceButton}
+                    className={ATELIER_BTN_SECONDARY}
                   >
                     Insert After
                   </button>
@@ -467,7 +479,7 @@ export default function WritingAssistantPanel({
                       onCreateSceneFromProposal(`${section?.title || 'Scene'} — ${proposal.label}`, proposal.text);
                       setStatusMessage(`Created new scene from "${proposal.label}".`);
                     }}
-                    className={workspaceButton}
+                    className={ATELIER_BTN_SECONDARY}
                   >
                     New Scene
                   </button>
@@ -485,7 +497,7 @@ export default function WritingAssistantPanel({
                       });
                       setStatusMessage(`Queued "${proposal.label}" for saving in Kept Alternatives.`);
                     }}
-                    className={workspaceButton}
+                    className={ATELIER_BTN_SECONDARY}
                   >
                     Keep Alternative
                   </button>
@@ -496,19 +508,19 @@ export default function WritingAssistantPanel({
         )}
 
         {savedAlternatives.length > 0 && (
-          <details className="rounded border border-gray-200 bg-white p-2.5 dark:border-gray-800 dark:bg-gray-900">
-            <summary className="cursor-pointer font-semibold">
+          <details className="pcc-sheet rounded-md p-2.5">
+            <summary className="cursor-pointer font-semibold text-pcc-ink dark:text-pcc-dark-ink">
               Kept Alternatives for this section ({savedAlternatives.length})
             </summary>
             <div className="mt-2 space-y-2">
               {savedAlternatives.slice().reverse().map((alt) => (
-                <article key={alt.id} className="rounded border border-gray-200 p-2 space-y-1 dark:border-gray-700">
+                <article key={alt.id} className="rounded-md border border-pcc-line p-2 space-y-1 dark:border-pcc-dark-line">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">{alt.label}</span>
-                    <span className="text-[11px] text-gray-500">{new Date(alt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">{alt.label}</span>
+                    <span className="pcc-tabular text-[11px] text-pcc-muted dark:text-pcc-dark-muted">{new Date(alt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
                   </div>
-                  <p className="text-gray-600 dark:text-gray-300">{alt.rationale}</p>
-                  <pre className="whitespace-pre-wrap break-words font-serif text-xs bg-gray-50 p-2 rounded dark:bg-gray-950">{alt.text}</pre>
+                  <p className="text-pcc-muted dark:text-pcc-dark-muted">{alt.rationale}</p>
+                  <pre className="pcc-editorial whitespace-pre-wrap break-words rounded bg-pcc-canvas p-2 text-xs text-pcc-ink dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink">{alt.text}</pre>
                 </article>
               ))}
             </div>

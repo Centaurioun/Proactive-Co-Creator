@@ -5,6 +5,7 @@
 
 import React from 'react';
 import type { GenerationMode } from '../../shared/types';
+import { ATELIER_BTN_PRIMARY } from '../ui/AtelierPrimitives';
 
 interface StoryProviderUsage {
   storyText: string;
@@ -51,22 +52,22 @@ const StoryBody: React.FC<{
 }) => {
   if (isLoading) {
     return (
-      <div className="py-8 text-center text-xs font-medium text-gray-600 dark:text-gray-300">
+      <div className="py-8 text-center text-xs font-medium text-pcc-muted dark:text-pcc-dark-muted">
         Writing story from your confirmed Story Bible and Belief Graph...
       </div>
     );
   }
   if (!displayedStory) {
     return (
-      <div className="p-6 text-center rounded-md border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-950/40 flex flex-col items-center justify-center gap-2">
-        <p className="text-xs text-gray-600 dark:text-gray-400">
+      <div className="pcc-mat flex flex-col items-center justify-center gap-2 rounded-md p-6 text-center">
+        <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
           No story generated yet. Confirm your creative decisions or click Generate Story when ready.
         </p>
         <button
           type="button"
           onClick={onGenerate}
           disabled={chatGptStoryBlocked}
-          className="px-3.5 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50 text-white rounded-md transition-colors"
+          className={ATELIER_BTN_PRIMARY}
         >
           Generate Story from Confirmed Plan
         </button>
@@ -74,7 +75,7 @@ const StoryBody: React.FC<{
     );
   }
   return (
-    <article className="p-4 bg-gray-50 dark:bg-gray-950/60 rounded-md border border-gray-200 dark:border-gray-800 space-y-2.5 leading-relaxed text-sm text-gray-800 dark:text-gray-200">
+    <article className="pcc-editorial pcc-mat space-y-2.5 rounded-md p-4 text-sm leading-relaxed text-pcc-ink dark:text-pcc-dark-ink">
       {displayedStory
         .split('\n')
         .filter((line) => line.trim().length > 0)
@@ -84,7 +85,7 @@ const StoryBody: React.FC<{
       {storyProviderSelection.connectionId === 'chatgpt-plan' &&
         storyProviderUsage &&
         displayedStory === storyProviderUsage.storyText && (
-          <p className="border-t border-gray-200 pt-2 text-xs text-gray-600 dark:border-gray-700 dark:text-gray-300">
+          <p className="border-t border-pcc-line pt-2 font-sans text-xs text-pcc-muted dark:border-pcc-dark-line dark:text-pcc-dark-muted">
             {storyProviderUsage.usage.source === 'provider-observed'
               ? `Provider-observed usage: input ${storyProviderUsage.usage.inputTokens ?? 'not reported'} tokens; output ${storyProviderUsage.usage.outputTokens ?? 'not reported'} tokens.`
               : 'The provider did not report token usage for this response.'}
@@ -101,11 +102,11 @@ const ImageGridBody: React.FC<{
 }> = ({ isLoading, displayedImages, onSelectImage }) => {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {Array.from({ length: PLACEHOLDER_COUNT }, (_, index) => (
           <div
             key={index}
-            className="aspect-square bg-gray-100 dark:bg-gray-800 rounded-md flex items-center justify-center border border-gray-200 dark:border-gray-700 text-xs text-gray-500"
+            className="pcc-mat flex aspect-square items-center justify-center rounded-md text-xs text-pcc-muted dark:text-pcc-dark-muted"
           >
             Generating...
           </div>
@@ -115,20 +116,20 @@ const ImageGridBody: React.FC<{
   }
   if (displayedImages.length > 0) {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {displayedImages.map((image, index) => (
           <button
             key={index}
             type="button"
             onClick={() => onSelectImage(image)}
             aria-label={`Preview generated image ${index + 1}`}
-            className="aspect-square bg-gray-100 dark:bg-gray-800 rounded-md overflow-hidden relative border border-gray-200 dark:border-gray-700 group cursor-zoom-in"
+            className="pcc-mat group relative aspect-square cursor-zoom-in overflow-hidden rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus"
           >
             <img
               src={image}
               alt={`Generated output ${index + 1}`}
               referrerPolicy="no-referrer"
-              className="w-full h-full object-cover"
+              className="h-full w-full object-cover"
             />
           </button>
         ))}
@@ -136,11 +137,11 @@ const ImageGridBody: React.FC<{
     );
   }
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       {Array.from({ length: PLACEHOLDER_COUNT }, (_, index) => (
         <div
           key={index}
-          className="aspect-square bg-gray-50 dark:bg-gray-950/50 rounded-md border border-gray-200 dark:border-gray-800 flex items-center justify-center text-xs text-gray-400 p-2 text-center"
+          className="pcc-mat flex aspect-square items-center justify-center rounded-md p-2 text-center text-xs text-pcc-muted dark:text-pcc-dark-muted"
         >
           Image Slot {index + 1} (Explicit user trigger required)
         </div>
@@ -166,10 +167,10 @@ const GeneratedOutputView: React.FC<GeneratedOutputViewProps> = ({
   onSelectImage,
 }) => {
   return (
-    <div className="flex-1 overflow-y-auto min-h-0 relative">
+    <div className="relative min-h-0 flex-1 overflow-y-auto">
       {mode === 'story' && (
         <div
-          className="mb-3 rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          className="pcc-mat mb-3 rounded-md px-3 py-2 text-xs text-pcc-ink dark:text-pcc-dark-ink"
           role="status"
         >
           <p className="font-semibold">
@@ -182,7 +183,7 @@ const GeneratedOutputView: React.FC<GeneratedOutputViewProps> = ({
           </p>
           {chatGptStorySelected && (
             <>
-              <p className="mt-1">
+              <p className="mt-1 text-pcc-muted dark:text-pcc-dark-muted">
                 A request may consume included ChatGPT allowance or eligible credits. Failed, cancelled, incomplete, or uncertain requests may still count. PCC will not retry, continue, or fall back to Gemini or API billing; local cancellation may not stop work already received upstream.
               </p>
               <p className="mt-1">
@@ -193,7 +194,7 @@ const GeneratedOutputView: React.FC<GeneratedOutputViewProps> = ({
         </div>
       )}
       {displayedOutdated && !isLoading && (displayedImages.length > 0 || displayedStory) && (
-        <div className="mb-2.5 px-3 py-2 rounded-md bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 flex items-center justify-between gap-2 text-xs text-amber-900 dark:text-amber-200">
+        <div className="mb-2.5 flex items-center justify-between gap-2 rounded-md border border-pcc-stale/45 bg-pcc-stale/15 px-3 py-2 text-xs text-pcc-stale-ink dark:border-pcc-dark-stale/45 dark:bg-pcc-dark-stale/15 dark:text-pcc-dark-stale-ink">
           <span>
             Story plan has been updated since this output was generated. Previous output is preserved below.
           </span>
@@ -201,7 +202,7 @@ const GeneratedOutputView: React.FC<GeneratedOutputViewProps> = ({
             type="button"
             onClick={onGenerate}
             disabled={chatGptStoryBlocked}
-            className="px-2.5 py-1 font-semibold bg-amber-600 hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50 text-white rounded whitespace-nowrap"
+            className="whitespace-nowrap rounded-md bg-pcc-stale-ink px-2.5 py-1 font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-pcc-dark-stale-ink dark:text-pcc-dark-canvas"
           >
             Regenerate Now
           </button>
@@ -210,7 +211,7 @@ const GeneratedOutputView: React.FC<GeneratedOutputViewProps> = ({
 
       {mode === 'image' && imageWarning && !isLoading && !error && (
         <div
-          className="mb-2.5 px-3 py-2 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-700 text-xs text-amber-800 dark:text-amber-200"
+          className="mb-2.5 rounded-md border border-pcc-stale/45 bg-pcc-stale/15 px-3 py-2 text-xs text-pcc-stale-ink dark:border-pcc-dark-stale/45 dark:bg-pcc-dark-stale/15 dark:text-pcc-dark-stale-ink"
           role="status"
         >
           {imageWarning}
@@ -219,10 +220,10 @@ const GeneratedOutputView: React.FC<GeneratedOutputViewProps> = ({
 
       {error ? (
         <div
-          className="p-4 rounded-md bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-xs text-red-800 dark:text-red-200"
+          className="rounded-md border border-pcc-danger-ink/40 bg-pcc-danger p-4 text-xs text-pcc-danger-ink dark:border-pcc-dark-danger-ink/40 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink"
           role="alert"
         >
-          <p className="font-semibold mb-1">Generation Failed</p>
+          <p className="mb-1 font-semibold">Generation Failed</p>
           <p>{error}</p>
         </div>
       ) : mode === 'story' ? (

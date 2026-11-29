@@ -5,6 +5,8 @@
 
 import React, { useEffect, useRef, type ReactNode } from 'react';
 
+import { ATELIER_BTN_SECONDARY } from '../ui/AtelierPrimitives';
+
 interface AiSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -67,7 +69,7 @@ const AiSettingsModal: React.FC<AiSettingsModalProps> = ({ isOpen, onClose, chil
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-2 sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-pcc-ink/55 p-2 backdrop-blur-xs dark:bg-pcc-dark-mat/80 sm:p-6"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -77,16 +79,16 @@ const AiSettingsModal: React.FC<AiSettingsModalProps> = ({ isOpen, onClose, chil
         role="dialog"
         aria-modal="true"
         aria-labelledby="ai-settings-title"
-        className="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-xl border border-pcc-line bg-pcc-surface p-4 text-pcc-ink shadow-xl dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink sm:p-6"
+        className="pcc-canon-surface max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-2xl p-4 shadow-2xl sm:p-6"
       >
-        <header className="mb-4 flex items-center justify-between gap-3">
-          <h2 id="ai-settings-title" className="font-display text-lg font-bold">
+        <header className="mb-4 flex items-center justify-between gap-3 border-b border-pcc-line pb-3 dark:border-pcc-dark-line">
+          <h2 id="ai-settings-title" className="font-display text-lg font-bold text-pcc-ink dark:text-pcc-dark-ink">
             AI settings
           </h2>
           <button
             ref={closeButtonRef}
             type="button"
-            className="min-h-11 rounded-md px-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus"
+            className={ATELIER_BTN_SECONDARY}
             onClick={onClose}
           >
             Close

@@ -171,7 +171,7 @@ export const ThreadsPromisesWorkspaceV6: React.FC<ThreadsPromisesWorkspaceV6Prop
                           {record.title}
                         </h3>
                         {characterName && (
-                          <span className="text-[11px] text-indigo-700 dark:text-indigo-300">
+                          <span className="text-[11px] text-pcc-action dark:text-pcc-dark-action">
                             · {characterName}
                           </span>
                         )}
@@ -184,11 +184,11 @@ export const ThreadsPromisesWorkspaceV6: React.FC<ThreadsPromisesWorkspaceV6Prop
                     </div>
                     <div className="flex items-center gap-1.5">
                       {record.status === 'deliberate-mystery' ? (
-                        <span className="rounded border border-indigo-400/50 bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-900 dark:bg-indigo-950/40 dark:text-indigo-200">
+                        <span className="rounded border border-pcc-inference-ink/35 bg-pcc-inference px-2 py-0.5 text-[10px] font-semibold text-pcc-inference-ink dark:border-pcc-dark-inference-ink/35 dark:bg-pcc-dark-inference dark:text-pcc-dark-inference-ink">
                           Deliberate Mystery
                         </span>
                       ) : openGapCount > 0 ? (
-                        <span className="rounded border border-amber-400/50 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                        <span className="rounded border border-pcc-stale-ink/35 bg-pcc-stale px-2 py-0.5 text-[10px] font-semibold text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink">
                           Open Payoff Gap
                         </span>
                       ) : null}
@@ -203,7 +203,7 @@ export const ThreadsPromisesWorkspaceV6: React.FC<ThreadsPromisesWorkspaceV6Prop
                               e.target.value as NarrativeThreadRecord['status']
                             )
                           }
-                          className="rounded border border-pcc-line bg-pcc-canvas px-1.5 py-0.5 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                          className="rounded border border-pcc-control/70 bg-pcc-canvas px-1.5 py-0.5 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
                         >
                           <option value="open">Open</option>
                           <option value="escalated">Escalated</option>
@@ -224,9 +224,9 @@ export const ThreadsPromisesWorkspaceV6: React.FC<ThreadsPromisesWorkspaceV6Prop
                           key={`${st.stage}_${st.sectionId}_${idx}`}
                           type="button"
                           onClick={() => onJumpToSection?.(st.sectionId)}
-                          className="rounded border border-pcc-line bg-pcc-canvas px-2 py-0.5 text-left hover:border-indigo-400 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                          className="rounded border border-pcc-line bg-pcc-canvas px-2 py-0.5 text-left hover:border-pcc-action dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:hover:border-pcc-dark-action"
                         >
-                          <span className="font-semibold uppercase text-[10px] text-indigo-700 dark:text-indigo-300">
+                          <span className="font-semibold uppercase text-[10px] text-pcc-action dark:text-pcc-dark-action">
                             {st.stage}
                           </span>{' '}
                           #{st.presentationOrder} {st.sectionTitle}
@@ -240,7 +240,7 @@ export const ThreadsPromisesWorkspaceV6: React.FC<ThreadsPromisesWorkspaceV6Prop
                       <button
                         type="button"
                         onClick={() => handleDeleteThread(record.id)}
-                        className="text-[10px] text-red-600 hover:underline dark:text-red-300"
+                        className="text-[10px] text-pcc-danger-ink hover:underline dark:text-pcc-dark-danger-ink"
                       >
                         Remove Thread
                       </button>
@@ -387,13 +387,13 @@ export const ThreadsPromisesWorkspaceV6: React.FC<ThreadsPromisesWorkspaceV6Prop
               <button
                 type="submit"
                 disabled={!newTitle.trim()}
-                className="w-full rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-45"
+                className="w-full rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-pcc-action-contrast hover:bg-pcc-action-hover disabled:opacity-45 dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast dark:hover:bg-pcc-dark-action-hover"
               >
                 Add Thread Record
               </button>
             </form>
           ) : (
-            <p className="rounded border border-amber-400/40 bg-amber-50/60 p-2 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            <p className="rounded border border-pcc-stale-ink/35 bg-pcc-stale p-2 text-[11px] text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink">
               Thread authoring is disabled while Reader Perspective filtering is active.
             </p>
           )}

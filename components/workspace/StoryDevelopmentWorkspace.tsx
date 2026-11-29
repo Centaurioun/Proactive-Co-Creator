@@ -25,6 +25,13 @@ import {
   type ReaderScopedProjection,
 } from '../../lib/narrative/readerScope';
 import type { WorkspaceDisclosureMode } from '../../lib/workspacePreference';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SELECT,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 export interface PassageFocusAnchor {
   sectionId: string;
@@ -330,7 +337,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
       className="flex h-full min-h-0 flex-1 flex-col overflow-y-auto bg-pcc-canvas p-4 text-xs text-pcc-ink dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink space-y-4"
     >
       {/* Header */}
-      <header className="pcc-canon-surface flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+      <header className="pcc-canon-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-lg font-bold tracking-tight">Story Development</h1>
@@ -338,7 +345,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
               5 Craft Lenses · Preservation Policy · Bounded Hunk Review
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-pcc-muted dark:text-pcc-dark-muted">
+          <p className="mt-0.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
             Develop passages, scenes, chapters, characters, or bounded whole-story plans against E3 Locks and stage validated hunks without unapproved edits.
           </p>
         </div>
@@ -348,7 +355,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
             <button
               type="button"
               onClick={onOpenContextInspector}
-              className="whitespace-nowrap rounded-lg border border-pcc-line bg-pcc-surface px-3 py-1.5 font-medium hover:bg-pcc-canvas dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+              className={ATELIER_BTN_SECONDARY}
             >
               Context Inspector
             </button>
@@ -356,7 +363,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
           <button
             type="button"
             onClick={onOpenCreativeLocks}
-            className="whitespace-nowrap rounded-lg border border-amber-500/40 bg-amber-950/10 px-3 py-1.5 font-semibold text-amber-800 hover:bg-amber-950/20 dark:text-amber-300"
+            className="inline-flex min-h-9 items-center whitespace-nowrap rounded-md border border-pcc-stale-ink/40 bg-pcc-stale/60 px-3 py-1.5 font-semibold text-pcc-stale-ink transition-colors hover:bg-pcc-stale dark:border-pcc-dark-stale-ink/40 dark:bg-pcc-dark-stale/45 dark:text-pcc-dark-stale-ink"
           >
             Hard Locks ({hardLocks.length})
           </button>
@@ -364,7 +371,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
             type="button"
             data-testid="story-dev-new-session-btn"
             onClick={handleCreateNewSession}
-            className="whitespace-nowrap rounded-lg bg-pcc-action px-3 py-1.5 font-semibold text-white hover:bg-pcc-action-hover"
+            className={ATELIER_BTN_PRIMARY}
           >
             + New Dev Session
           </button>
@@ -393,8 +400,8 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     onClick={() => handleSelectLensFamily(fam.id)}
                     className={`w-full rounded-lg border p-2.5 text-left transition-colors ${
                       isSelected
-                        ? 'border-pcc-action bg-pcc-surface text-pcc-ink dark:border-blue-500 dark:bg-pcc-dark-surface'
-                        : 'border-pcc-line bg-pcc-canvas text-pcc-muted hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-canvas'
+                        ? 'border-pcc-action bg-pcc-surface text-pcc-ink ring-1 ring-pcc-action/30 dark:border-pcc-dark-action dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:ring-pcc-dark-action/30'
+                        : 'border-pcc-line bg-pcc-mat/70 text-pcc-secondary hover:bg-pcc-surface hover:text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-mat/70 dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-surface dark:hover:text-pcc-dark-ink'
                     }`}
                   >
                     <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
@@ -409,12 +416,12 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
             </div>
           </div>
 
-          <div className="pcc-canon-surface rounded-xl border p-3.5 space-y-2">
-            <h2 className="text-xs font-bold uppercase tracking-wide text-pcc-muted">
+          <div className="pcc-canon-surface rounded-xl p-3.5 space-y-2">
+            <h2 className="text-xs font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
               Saved Dev Sessions ({savedSessions.length})
             </h2>
             {savedSessions.length === 0 ? (
-              <p className="text-[11px] text-pcc-muted">
+              <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                 Run local guidance or Live AI to save this session durably.
               </p>
             ) : (
@@ -432,12 +439,12 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     }}
                     className={`w-full rounded-lg border px-2.5 py-2 text-left transition-colors ${
                       activeSession.id === sess.id
-                        ? 'border-pcc-action bg-pcc-surface'
-                        : 'border-pcc-line bg-pcc-canvas hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-canvas'
+                        ? 'border-pcc-action bg-pcc-surface dark:border-pcc-dark-action dark:bg-pcc-dark-surface'
+                        : 'border-pcc-line bg-pcc-mat/60 hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-mat/60 dark:hover:bg-pcc-dark-surface'
                     }`}
                   >
                     <div className="truncate font-semibold">{sess.title}</div>
-                    <div className="text-[11px] text-pcc-muted tabular-nums">
+                    <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted tabular-nums">
                       {sess.scopeKind} · {sess.versions.length} ver · r{sess.baseRevision}
                     </div>
                   </button>
@@ -449,10 +456,10 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
 
         {/* Center Column: Scope Selector, Subaction, Policy, Explicit Actions, Output */}
         <div className="min-w-0 space-y-4">
-          <div className="pcc-canon-surface rounded-xl border p-4 space-y-4">
+          <div className="pcc-canon-surface rounded-xl p-4 space-y-4">
             {/* Subaction segmented picker inside selected lens family */}
             <div>
-              <div className="text-[11px] font-bold uppercase tracking-wide text-pcc-muted">
+              <div className="text-[11px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                 Sub-Action ({currentLensMeta.label})
               </div>
               <div className="mt-1.5 flex flex-wrap gap-1.5" role="group" aria-label="Craft sub-action">
@@ -472,8 +479,8 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                       }
                       className={`whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                         active
-                          ? 'border-pcc-action bg-pcc-action text-white'
-                          : 'border-pcc-line bg-pcc-canvas text-pcc-ink hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink'
+                          ? 'border-pcc-action bg-pcc-action text-pcc-action-contrast dark:border-pcc-dark-action dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast'
+                          : 'border-pcc-line bg-pcc-mat text-pcc-ink hover:bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-mat dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-surface'
                       }`}
                     >
                       {sub.label}
@@ -481,7 +488,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                   );
                 })}
               </div>
-              <p className="mt-1.5 text-[11px] text-pcc-muted">
+              <p className="mt-1.5 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                 {currentLensMeta.subActions.find((s) => s.id === activeSession.subAction)?.description}
               </p>
             </div>
@@ -489,7 +496,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
             {/* Scope Selector */}
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
+                <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                   Development Scope
                 </label>
                 <select
@@ -499,7 +506,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                   onChange={(e) =>
                     handleScopeChange(e.target.value as StoryDevelopmentSession['scopeKind'])
                   }
-                  className="mt-1 w-full rounded-md border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  className={`${ATELIER_SELECT} mt-1 w-full`}
                 >
                   <option value="passage" disabled={!activeSession.passageExcerpt}>
                     Selected Passage {activeSession.passageExcerpt ? `(${activeSession.passageExcerpt.length} chars)` : '(Select prose in Write)'}
@@ -514,7 +521,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
 
               {activeSession.scopeKind === 'entity' ? (
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
+                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                     Target Character / Entity
                   </label>
                   <select
@@ -526,7 +533,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                         entityId: e.target.value,
                       })
                     }
-                    className="mt-1 w-full rounded-md border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                    className={`${ATELIER_SELECT} mt-1 w-full`}
                   >
                     {entities.map((ent) => (
                       <option key={ent.id ?? ent.name} value={ent.id ?? ent.name}>
@@ -537,7 +544,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                 </div>
               ) : (
                 <div>
-                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
+                  <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                     Target Scene / Section
                   </label>
                   <div className="mt-1 flex items-center gap-2">
@@ -554,7 +561,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                           passageEndOffset: undefined,
                         })
                       }
-                      className="w-full rounded-md border border-pcc-line bg-pcc-canvas px-2.5 py-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                      className={`${ATELIER_SELECT} w-full`}
                     >
                       {sections.length === 0 ? (
                         <option value="">No manuscript scenes yet</option>
@@ -570,7 +577,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                       <button
                         type="button"
                         onClick={() => onJumpToSection(primarySection.id)}
-                        className="shrink-0 whitespace-nowrap rounded-md border border-pcc-line px-2.5 py-1.5 font-medium hover:bg-pcc-surface dark:border-pcc-dark-line"
+                        className={ATELIER_BTN_SECONDARY}
                       >
                         Open in Write
                       </button>
@@ -583,14 +590,14 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
             {activeSession.scopeKind === 'whole-story' && !wholeStoryGuard.allowed && (
               <div
                 role="alert"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-500/40 bg-amber-950/15 px-3 py-2 text-amber-900 dark:text-amber-200"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-stale-ink/40 bg-pcc-stale/60 px-3 py-2 text-pcc-stale-ink dark:border-pcc-dark-stale-ink/40 dark:bg-pcc-dark-stale/45 dark:text-pcc-dark-stale-ink"
               >
                 <span>{wholeStoryGuard.reason}</span>
                 {onResetReaderBoundary && (
                   <button
                     type="button"
                     onClick={onResetReaderBoundary}
-                    className="whitespace-nowrap rounded border border-amber-500/50 bg-pcc-surface px-2.5 py-1 text-[11px] font-semibold"
+                    className={ATELIER_BTN_SECONDARY}
                   >
                     Switch to Author Mode
                   </button>
@@ -658,7 +665,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                         type="button"
                         disabled={!aiConfigured || pendingMode !== null || !wholeStoryGuard.allowed}
                         onClick={() => void handleRunRemoteAi(seg)}
-                        className="whitespace-nowrap rounded bg-pcc-action px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-pcc-action-hover disabled:opacity-45"
+                        className={ATELIER_BTN_PRIMARY}
                       >
                         Draft Segment {seg.segmentIndex + 1} (AI)
                       </button>
@@ -670,7 +677,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
 
             {/* Specific Craft Goal */}
             <div>
-              <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
+              <label className="block text-[10px] font-bold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
                 Specific Craft Instruction
               </label>
               <textarea
@@ -684,7 +691,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                   })
                 }
                 placeholder="e.g. Tighten dialogue subtext and preserve the lantern clue verbatim..."
-                className="mt-1 w-full rounded-md border border-pcc-line bg-pcc-canvas px-2.5 py-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                className={`${ATELIER_INPUT} mt-1`}
               />
             </div>
 
@@ -794,7 +801,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                               },
                             })
                           }
-                          className="text-pcc-muted hover:text-rose-600"
+                          className="text-pcc-muted hover:text-pcc-danger-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-danger-ink"
                         >
                           ×
                         </button>
@@ -813,7 +820,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                   data-testid="story-dev-run-local-btn"
                   disabled={pendingMode !== null}
                   onClick={handleRunLocalCraft}
-                  className="whitespace-nowrap rounded-lg border border-pcc-line bg-pcc-surface px-3.5 py-2 font-semibold hover:bg-pcc-canvas disabled:opacity-45 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                  className={ATELIER_BTN_SECONDARY}
                 >
                   {pendingMode === 'local' ? 'Inspecting…' : 'Run Local Craft Guidance'}
                 </button>
@@ -826,13 +833,13 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     (activeSession.scopeKind === 'whole-story' && !wholeStoryGuard.allowed)
                   }
                   onClick={() => void handleRunRemoteAi()}
-                  className="whitespace-nowrap rounded-lg bg-pcc-action px-3.5 py-2 font-semibold text-white hover:bg-pcc-action-hover disabled:opacity-45"
+                  className={ATELIER_BTN_PRIMARY}
                 >
                   {pendingMode === 'ai' ? 'Generating Draft…' : 'Generate with Live AI'}
                 </button>
               </div>
               {!aiConfigured && (
-                <span className="text-[11px] text-pcc-muted">
+                <span className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                   AI provider not configured — Local Craft Guidance works offline without synthetic prose.
                 </span>
               )}
@@ -842,7 +849,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
               <div
                 role="alert"
                 data-testid="story-dev-ai-error-banner"
-                className="rounded-lg border border-rose-500/40 bg-rose-950/15 p-3 text-rose-800 dark:text-rose-200"
+                className="rounded-lg border border-pcc-danger-ink/40 bg-pcc-danger/60 p-3 text-pcc-danger-ink dark:border-pcc-dark-danger-ink/40 dark:bg-pcc-dark-danger/45 dark:text-pcc-dark-danger-ink"
               >
                 <div className="font-semibold">Live AI Story Development Failed (D-14)</div>
                 <p className="mt-0.5 text-[11px]">{aiError}</p>
@@ -927,7 +934,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                       value={activeVersion.proposedProse}
                       onChange={(e) => handleEditVersionProse(e.target.value)}
                       placeholder="Author draft or AI-proposed prose..."
-                      className="mt-1.5 w-full rounded border border-pcc-line bg-pcc-canvas p-2 font-serif text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                      className={`${ATELIER_INPUT} mt-1.5 font-serif text-xs`}
                     />
                   </div>
                 </div>
@@ -952,25 +959,22 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                             ? ` [${op.startOffset}..${op.endOffset}]`
                             : ''}
                         </span>
-                        <span
-                          className={`font-semibold ${
-                            op.compatible ? 'text-emerald-700 dark:text-emerald-300' : 'text-amber-700 dark:text-amber-300'
-                          }`}
-                        >
-                          {op.compatible ? 'Compatible with E3' : 'Draft Review Needed'}
-                        </span>
+                        <AtelierStatusBadge
+                          tone={op.compatible ? 'canon' : 'belief'}
+                          label={op.compatible ? 'Compatible with E3' : 'Draft Review Needed'}
+                        />
                       </div>
                       {op.incompatibilityReason && (
-                        <p className="text-[11px] text-amber-800 dark:text-amber-300">
+                        <p className="text-[11px] text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                           {op.incompatibilityReason}
                         </p>
                       )}
                       {op.beforeText && (
-                        <div className="text-[11px] text-pcc-muted line-through">
+                        <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted line-through">
                           {op.beforeText.slice(0, 180)}
                         </div>
                       )}
-                      <div className="font-serif text-xs whitespace-pre-wrap">
+                      <div className="font-serif text-xs whitespace-pre-wrap leading-relaxed">
                         {op.afterText}
                       </div>
                     </div>
@@ -991,7 +995,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     );
                     if (proposal) onReviewUnifiedProposal(proposal);
                   }}
-                  className="whitespace-nowrap rounded-lg bg-emerald-600 px-3.5 py-2 font-bold text-white hover:bg-emerald-500 disabled:opacity-45"
+                  className={ATELIER_BTN_PRIMARY}
                 >
                   Stage {compatibleHunkCount} Compatible Hunk(s) in E3 →
                 </button>
@@ -1007,7 +1011,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                       );
                       onOpenInCreativeStudio(studioSess);
                     }}
-                    className="whitespace-nowrap rounded-lg border border-pcc-line bg-pcc-surface px-3.5 py-2 font-semibold hover:bg-pcc-canvas dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                    className={ATELIER_BTN_SECONDARY}
                   >
                     Send to Creative Studio
                   </button>
@@ -1020,8 +1024,8 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
         {/* Right Column: Canonical Source Reference + Hard Structural Locks */}
         <aside className="space-y-3">
           {activeSession.passageExcerpt ? (
-            <div className="pcc-reference-surface rounded-xl border p-3.5 space-y-2">
-              <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-evidence-ink dark:text-emerald-300">
+            <div className="pcc-reference-surface rounded-xl p-3.5 space-y-2">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
                 Selected Passage Reference ([{activeSession.passageStartOffset ?? 0}..{activeSession.passageEndOffset ?? 0}])
               </div>
               <div className="max-h-56 overflow-y-auto whitespace-pre-wrap font-serif text-xs leading-relaxed">
@@ -1029,27 +1033,27 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
               </div>
             </div>
           ) : primarySection ? (
-            <div className="pcc-reference-surface rounded-xl border p-3.5 space-y-2">
-              <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-evidence-ink dark:text-emerald-300">
+            <div className="pcc-reference-surface rounded-xl p-3.5 space-y-2">
+              <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
                 Canonical Scene Reference (Read-Only)
               </div>
               <div className="font-semibold">{primarySection.title || 'Untitled Scene'}</div>
-              <div className="max-h-60 overflow-y-auto whitespace-pre-wrap font-serif text-xs leading-relaxed text-pcc-muted">
+              <div className="max-h-60 overflow-y-auto whitespace-pre-wrap font-serif text-xs leading-relaxed text-pcc-secondary dark:text-pcc-dark-secondary">
                 {primarySection.text || '(Empty scene)'}
               </div>
             </div>
           ) : null}
 
-          <div className="pcc-canon-surface rounded-xl border p-3.5 space-y-2">
+          <div className="pcc-canon-surface rounded-xl p-3.5 space-y-2">
             <div className="font-bold">Active Tier-1 Hard Locks ({hardLocks.length})</div>
             {hardLocks.length === 0 ? (
-              <p className="text-[11px] text-pcc-muted">
+              <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                 No Tier-1 Hard Structural Locks enabled. Only editable Preservation Policy constraints apply.
               </p>
             ) : (
               <ul className="space-y-1 text-[11px]">
                 {hardLocks.slice(0, 8).map((lock) => (
-                  <li key={lock.id} className="rounded border border-amber-500/30 bg-amber-950/10 px-2 py-1">
+                  <li key={lock.id} className="rounded border border-pcc-stale-ink/35 bg-pcc-stale/50 px-2 py-1 text-pcc-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale/35 dark:text-pcc-dark-ink">
                     <strong>{lock.targetLabel}</strong>: {lock.ruleText}
                   </li>
                 ))}

@@ -6,6 +6,13 @@
 import React, { useState } from 'react';
 import AttributeEditor from '../AttributeEditor';
 import type { Entity, Relationship } from '../../shared/types';
+import {
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SELECT,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 export function canAddCustomAttribute(name: string, value: string): boolean {
   return Boolean(name.trim() && value.trim());
@@ -44,9 +51,9 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-start justify-between gap-2 border-b border-gray-200 dark:border-gray-800 pb-3">
+      <div className="flex items-start justify-between gap-2 border-b border-pcc-line dark:border-pcc-dark-line pb-3">
         <div>
-          <div className="text-[11px] text-gray-500 dark:text-gray-400 mb-0.5">
+          <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted mb-0.5">
             <span className="capitalize">{selectedEntity.category ?? 'entity'}</span>
             <span aria-hidden="true"> · </span>
             <span>
@@ -55,11 +62,11 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
             <span aria-hidden="true"> · </span>
             <span className="capitalize">{selectedEntity.status ?? 'confirmed'}</span>
           </div>
-          <h3 className="font-display text-base font-bold text-gray-900 dark:text-gray-100">
+          <h3 className="font-display text-base font-bold text-pcc-ink dark:text-pcc-dark-ink">
             {selectedEntity.name}
           </h3>
           {selectedEntity.description && (
-            <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">
+            <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary mt-1">
               {selectedEntity.description}
             </p>
           )}
@@ -67,7 +74,7 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
         <button
           type="button"
           onClick={() => onSelectEntity(null)}
-          className="text-xs text-gray-500 hover:text-gray-900 dark:hover:text-white px-2 py-1 rounded border border-gray-200 dark:border-gray-700 whitespace-nowrap"
+          className={`${ATELIER_BTN_SECONDARY} !min-h-7 !px-2 !py-1 !text-xs`}
         >
           All Entities
         </button>
@@ -90,12 +97,12 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
           onChange={(e) => setRenameDraft(e.target.value)}
           placeholder={`Rename "${selectedEntity.name}"...`}
           aria-label={`Rename ${selectedEntity.name}`}
-          className="flex-1 min-w-0 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2.5 py-1.5 text-gray-900 dark:text-gray-100"
+          className={`${ATELIER_INPUT} flex-1 min-w-0 !px-2.5 !py-1.5 !text-xs`}
         />
         <button
           type="submit"
           disabled={!renameDraft.trim()}
-          className="px-2.5 py-1.5 text-xs font-semibold bg-gray-900 dark:bg-gray-700 text-white rounded disabled:opacity-40 whitespace-nowrap"
+          className={`${ATELIER_BTN_SECONDARY} !min-h-8 !px-2.5 !py-1.5 !text-xs`}
         >
           Rename
         </button>
@@ -103,10 +110,10 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
 
       {/* Attributes List */}
       <div>
-        <h4 className="text-xs font-semibold text-gray-800 dark:text-gray-200 mb-2">
+        <h4 className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink mb-2">
           Attributes &amp; Existence
         </h4>
-        <div className="divide-y divide-gray-100 dark:divide-gray-800 border border-gray-200 dark:border-gray-800 rounded-md px-2">
+        <div className="divide-y divide-pcc-line dark:divide-pcc-dark-line border border-pcc-line dark:border-pcc-dark-line rounded-md bg-pcc-surface dark:bg-pcc-dark-surface px-2">
           {selectedEntity.attributes.map((attr) => (
             <AttributeEditor
               key={attr.id ?? attr.name}
@@ -141,7 +148,7 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
             onChange={(e) => setNewAttrName(e.target.value)}
             placeholder="New attribute (e.g. outfit)"
             aria-label="New attribute name"
-            className="w-1/2 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-1.5 text-gray-900 dark:text-gray-100"
+            className={`${ATELIER_INPUT} w-1/2 !px-2 !py-1.5 !text-xs`}
           />
           <input
             type="text"
@@ -149,12 +156,12 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
             onChange={(e) => setNewAttrValue(e.target.value)}
             placeholder="Value (e.g. velvet vest)"
             aria-label="New attribute value"
-            className="w-1/2 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-1.5 text-gray-900 dark:text-gray-100"
+            className={`${ATELIER_INPUT} w-1/2 !px-2 !py-1.5 !text-xs`}
           />
           <button
             type="submit"
             disabled={!canAddCustomAttribute(newAttrName, newAttrValue)}
-            className="px-2.5 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded disabled:opacity-40 whitespace-nowrap"
+            className={`${ATELIER_BTN_PRIMARY} !min-h-8 !px-2.5 !py-1.5 !text-xs`}
           >
             Add
           </button>
@@ -163,7 +170,7 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
 
       {/* Connected Relationships */}
       <div>
-        <h4 className="text-xs font-semibold text-gray-800 dark:text-gray-200 mb-2">
+        <h4 className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink mb-2">
           Connected Relationships ({entityRelationships.length})
         </h4>
         {entityRelationships.length > 0 ? (
@@ -171,7 +178,7 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
             {entityRelationships.map((rel) => (
               <div
                 key={rel.id ?? `${rel.source}-${rel.target}-${rel.label}`}
-                className="flex items-center justify-between gap-2 text-xs p-2 rounded border border-gray-200 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/40"
+                className="flex items-center justify-between gap-2 text-xs p-2 rounded border border-pcc-line dark:border-pcc-dark-line bg-pcc-mat/50 dark:bg-pcc-dark-mat/50"
               >
                 <button
                   type="button"
@@ -179,22 +186,24 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
                     onSelectEntity(null);
                     onSelectRelationship(rel);
                   }}
-                  className="truncate text-left flex-1 hover:text-blue-600 dark:hover:text-blue-400"
+                  className="truncate text-left flex-1 hover:text-pcc-action dark:hover:text-pcc-dark-action focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus rounded"
                   title="Inspect & edit this directed relationship"
                 >
-                  <span className="font-semibold text-gray-900 dark:text-gray-100">
+                  <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     {rel.source}
                   </span>{' '}
-                  <span className="text-blue-600 dark:text-blue-400 font-medium">
+                  <span className="text-pcc-action dark:text-pcc-dark-action font-medium">
                     {rel.label}
                   </span>{' '}
-                  <span className="font-semibold text-gray-900 dark:text-gray-100">
+                  <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     {rel.target}
                   </span>
                   {rel.status === 'pending' && (
-                    <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-                      pending
-                    </span>
+                    <AtelierStatusBadge
+                      tone="belief"
+                      label="pending"
+                      className="ml-1.5 text-[10px]"
+                    />
                   )}
                 </button>
                 <div className="flex items-center gap-1 shrink-0">
@@ -204,7 +213,7 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
                       onSelectEntity(null);
                       onSelectRelationship(rel);
                     }}
-                    className="text-blue-600 dark:text-blue-400 hover:underline text-xs px-1"
+                    className="text-pcc-action dark:text-pcc-dark-action hover:underline text-xs px-1 font-medium"
                   >
                     Edit
                   </button>
@@ -215,7 +224,7 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
                         ? onRemoveRelationship(rel.id)
                         : onRemoveRelationship(rel.source, rel.target)
                     }
-                    className="text-gray-400 hover:text-red-600 text-xs px-1"
+                    className="text-pcc-muted hover:text-pcc-danger-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-danger-ink text-xs px-1"
                     aria-label={`Remove relationship ${rel.source} ${rel.label} ${rel.target}`}
                   >
                     Remove
@@ -225,7 +234,7 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
             ))}
           </div>
         ) : (
-          <p className="text-xs text-gray-500">No relationships linked yet.</p>
+          <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">No relationships linked yet.</p>
         )}
 
         <form
@@ -242,7 +251,7 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
             aria-label="Target entity for relationship"
             value={newRelTarget}
             onChange={(e) => setNewRelTarget(e.target.value)}
-            className="w-2/5 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-1.5 text-gray-900 dark:text-gray-100"
+            className={`${ATELIER_SELECT} w-2/5 !min-h-8 !px-2 !py-1.5 !text-xs`}
           >
             <option value="">Target entity...</option>
             {objectEntities
@@ -259,12 +268,12 @@ const EntityDetailInspector: React.FC<EntityDetailInspectorProps> = ({
             onChange={(e) => setNewRelLabel(e.target.value)}
             placeholder="Relationship (e.g. seated beside)"
             aria-label="Relationship label"
-            className="flex-1 min-w-0 text-xs bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2 py-1.5 text-gray-900 dark:text-gray-100"
+            className={`${ATELIER_INPUT} flex-1 min-w-0 !px-2 !py-1.5 !text-xs`}
           />
           <button
             type="submit"
             disabled={!newRelTarget || !newRelLabel.trim()}
-            className="px-2.5 py-1.5 text-xs font-semibold bg-blue-600 text-white rounded disabled:opacity-40 whitespace-nowrap"
+            className={`${ATELIER_BTN_PRIMARY} !min-h-8 !px-2.5 !py-1.5 !text-xs`}
           >
             Link
           </button>

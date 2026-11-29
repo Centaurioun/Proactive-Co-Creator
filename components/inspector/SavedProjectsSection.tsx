@@ -5,6 +5,11 @@
 
 import React, { useState } from 'react';
 import type { CreativeProject } from '../../shared/types';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_INPUT,
+} from '../ui/AtelierPrimitives';
 
 interface SavedProjectsSectionProps {
   currentProjectId: string;
@@ -28,12 +33,12 @@ const SavedProjectsSection: React.FC<SavedProjectsSectionProps> = ({
     <div
       id="project-management"
       tabIndex={-1}
-      className="space-y-2 border-t border-gray-200 dark:border-gray-800 pt-4"
+      className="space-y-2 border-t border-pcc-line pt-4 dark:border-pcc-dark-line"
     >
-      <h3 className="font-display text-sm font-bold text-gray-900 dark:text-gray-100">
+      <h3 className="font-display text-sm font-bold text-pcc-ink dark:text-pcc-dark-ink">
         Saved Local Projects ({savedProjects.length})
       </h3>
-      <p className="text-[11px] text-gray-500 dark:text-gray-400">
+      <p className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
         Automatically saved in browser storage (IndexedDB + localStorage).
       </p>
       <div className="space-y-1.5">
@@ -42,21 +47,21 @@ const SavedProjectsSection: React.FC<SavedProjectsSectionProps> = ({
           return (
             <div
               key={proj.id}
-              className={`flex items-center justify-between gap-2 p-2 rounded border text-xs ${
+              className={`flex items-center justify-between gap-2 rounded-lg border p-2 text-xs transition-colors ${
                 isCurrent
-                  ? 'border-blue-500 bg-blue-50/40 dark:bg-blue-950/30'
-                  : 'border-gray-200 dark:border-gray-800'
+                  ? 'border-pcc-action bg-pcc-action-tint/50 dark:border-pcc-dark-action dark:bg-pcc-dark-action-tint/35'
+                  : 'border-pcc-line bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-surface'
               }`}
             >
               <button
                 type="button"
                 onClick={() => onSwitchProject(proj.id)}
-                className="text-left flex-1 min-w-0"
+                className="min-w-0 flex-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus"
               >
-                <div className="font-semibold text-gray-900 dark:text-gray-100 truncate">
+                <div className="truncate font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                   {proj.name}
                 </div>
-                <div className="text-[11px] text-gray-500 tabular-nums">
+                <div className="pcc-tabular text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                   {proj.revisions.length} revisions · {proj.snapshot.mode} mode
                 </div>
               </button>
@@ -64,7 +69,7 @@ const SavedProjectsSection: React.FC<SavedProjectsSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => onDeleteProject(proj.id)}
-                  className="text-gray-400 hover:text-red-600 px-1.5 py-0.5 text-xs"
+                  className={`${ATELIER_BTN_DANGER} min-h-7 px-2 py-0.5 text-xs`}
                   aria-label={`Delete project ${proj.name}`}
                 >
                   Delete
@@ -84,7 +89,7 @@ const SavedProjectsSection: React.FC<SavedProjectsSectionProps> = ({
             setNewProjIdea('');
           }
         }}
-        className="pt-2 space-y-1.5"
+        className="space-y-1.5 pt-2"
       >
         <input
           type="text"
@@ -92,7 +97,7 @@ const SavedProjectsSection: React.FC<SavedProjectsSectionProps> = ({
           onChange={(e) => setNewProjName(e.target.value)}
           placeholder="New project title..."
           aria-label="New project title"
-          className="w-full text-xs bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2.5 py-1.5 text-gray-900 dark:text-gray-100"
+          className={`${ATELIER_INPUT} py-1.5 text-xs`}
         />
         <input
           type="text"
@@ -100,12 +105,12 @@ const SavedProjectsSection: React.FC<SavedProjectsSectionProps> = ({
           onChange={(e) => setNewProjIdea(e.target.value)}
           placeholder="Initial story or scene idea..."
           aria-label="New project initial prompt"
-          className="w-full text-xs bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded px-2.5 py-1.5 text-gray-900 dark:text-gray-100"
+          className={`${ATELIER_INPUT} py-1.5 text-xs`}
         />
         <button
           type="submit"
           disabled={!newProjName.trim() || !newProjIdea.trim()}
-          className="w-full py-1.5 text-xs font-semibold bg-gray-900 dark:bg-gray-700 text-white rounded disabled:opacity-40"
+          className={`${ATELIER_BTN_PRIMARY} w-full`}
         >
           Create Project
         </button>

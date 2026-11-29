@@ -13,6 +13,7 @@ import type {
 import { BatchEditSection } from './workspace/inbox/BatchEditSection';
 import { DecisionFilterBar, type DecisionGroupFilter } from './workspace/inbox/DecisionFilterBar';
 import { DecisionListItem } from './workspace/inbox/DecisionListItem';
+import { ATELIER_BTN_SECONDARY } from './ui/AtelierPrimitives';
 
 interface DecisionInboxPanelProps {
   decisions: DecisionItem[];
@@ -201,14 +202,14 @@ const DecisionInboxPanel: React.FC<DecisionInboxPanelProps> = ({
   return (
     <section
       aria-label="Creative Decisions and Batch Editor"
-      className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-lg flex flex-col h-full min-h-0 overflow-hidden"
+      className="bg-pcc-surface dark:bg-pcc-dark-surface border border-pcc-line dark:border-pcc-dark-line rounded-xl flex flex-col h-full min-h-0 overflow-hidden"
     >
-      <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between gap-2 flex-shrink-0">
+      <div className="px-4 py-3 border-b border-pcc-line dark:border-pcc-dark-line flex items-center justify-between gap-2 flex-shrink-0">
         <div>
-          <h2 className="font-display text-sm font-bold text-gray-900 dark:text-gray-100">
+          <h2 className="font-display text-sm font-bold text-pcc-ink dark:text-pcc-dark-ink">
             Decision Inbox
           </h2>
-          <p className="text-xs text-gray-500 dark:text-gray-400 tabular-nums">
+          <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary tabular-nums">
             {pendingCount} pending · {decisions.filter((d) => d.status === 'accepted').length} confirmed
           </p>
         </div>
@@ -217,7 +218,7 @@ const DecisionInboxPanel: React.FC<DecisionInboxPanelProps> = ({
           type="button"
           onClick={() => onRefreshClarifications(draftValues)}
           disabled={isClarificationsLoading}
-          className="px-3 py-1.5 min-h-[36px] text-xs font-semibold rounded-md bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 border border-gray-200 dark:border-gray-700 transition-colors whitespace-nowrap shrink-0 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className={ATELIER_BTN_SECONDARY}
         >
           {isClarificationsLoading ? 'Asking AI...' : 'More Questions'}
         </button>
@@ -262,20 +263,23 @@ const DecisionInboxPanel: React.FC<DecisionInboxPanelProps> = ({
       />
 
       {clarificationError && (
-        <div className="px-3 py-2 bg-red-50 dark:bg-red-950/40 border-b border-red-200 dark:border-red-900 text-xs text-red-700 dark:text-red-300">
+        <div
+          role="alert"
+          className="px-3 py-2 bg-pcc-danger dark:bg-pcc-dark-danger border-b border-pcc-danger-ink/30 dark:border-pcc-dark-danger-ink/30 text-xs text-pcc-danger-ink dark:text-pcc-dark-danger-ink"
+        >
           {clarificationError}
         </div>
       )}
 
-      <div className="flex-1 overflow-y-auto divide-y divide-gray-200 dark:divide-gray-800 min-h-0">
+      <div className="flex-1 overflow-y-auto divide-y divide-pcc-line dark:divide-pcc-dark-line min-h-0">
         {filteredDecisions.length === 0 ? (
-          <div className="p-8 text-center text-gray-500 dark:text-gray-400 space-y-2">
-            <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+          <div className="p-8 text-center text-pcc-secondary dark:text-pcc-dark-secondary space-y-2">
+            <p className="text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">
               {statusFilter === 'pending'
                 ? 'All visible creative decisions are resolved.'
                 : 'No decisions match your current filter.'}
             </p>
-            <p className="text-xs">
+            <p className="text-xs text-pcc-muted dark:text-pcc-dark-muted">
               Click &ldquo;More Questions&rdquo; to explore additional story angles or switch the status filter above.
             </p>
           </div>

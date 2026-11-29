@@ -25,67 +25,235 @@
   font-display: swap;
 }
 
+/*
+ * Atelier Linen & Indigo Hybrid — Single Coherent Design System (UID2-01 / WP07 F1)
+ * - Atelier Linen & Indigo: Principal surface & archival indigo-teal accent system
+ * - Warm Literary Press: Literata prose ergonomics, quiet margins, zero texture behind text
+ * - Quiet Ink & Monograph: Crisp hairline structure, tabular figures, analytical diff clarity
+ */
+:root {
+  color-scheme: light;
+  --bg-canvas: #f5f2ea;
+  --bg-sheet: #fefcf7;
+  --bg-mat: #ece8dc;
+  --bg-draft: #eef3f1;
+
+  --text-primary: #1d2124;
+  --text-secondary: #485056;
+  --text-muted: #5a636a;
+
+  --border-hairline: #dcd6c8;
+  --border-control: #858278;
+
+  --accent-primary: #1e4d5c;
+  --accent-primary-hover: #173c48;
+  --accent-primary-contrast: #ffffff;
+  --accent-primary-tint: #e3eff2;
+
+  --accent-canon: #1e5a46;
+  --accent-canon-tint: #e7f3ee;
+  --accent-belief: #824e0e;
+  --accent-belief-tint: #fbf2e1;
+  --accent-inference: #6b3f6b;
+  --accent-inference-tint: #f3ebf3;
+  --accent-danger: #9c2d2b;
+  --accent-danger-tint: #fcecec;
+
+  --selection-bg: #cce2e6;
+  --focus-ring: #1e4d5c;
+  --shadow-elevated: 0 10px 28px -10px rgba(29, 33, 36, 0.16), 0 2px 6px -1px rgba(29, 33, 36, 0.08);
+
+  --pcc-prose-font: "Literata", Georgia, Cambria, "Times New Roman", serif;
+  --pcc-prose-size: 17px;
+  --pcc-prose-lh: 1.7;
+  --pcc-prose-measure: 70ch;
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #151717;
+  --bg-sheet: #1e2121;
+  --bg-mat: #111313;
+  --bg-draft: #1b2729;
+
+  --text-primary: #efece5;
+  --text-secondary: #b5bebe;
+  --text-muted: #9aa4a4;
+
+  --border-hairline: #2f3535;
+  --border-control: #7d8888;
+
+  --accent-primary: #7dc0ce;
+  --accent-primary-hover: #96ced9;
+  --accent-primary-contrast: #121718;
+  --accent-primary-tint: #1b3137;
+
+  --accent-canon: #79c2a6;
+  --accent-canon-tint: #172b24;
+  --accent-belief: #e4b15b;
+  --accent-belief-tint: #2b2214;
+  --accent-inference: #d2a1d2;
+  --accent-inference-tint: #291e2a;
+  --accent-danger: #ee8886;
+  --accent-danger-tint: #301a1b;
+
+  --selection-bg: #264b54;
+  --focus-ring: #7dc0ce;
+  --shadow-elevated: 0 14px 34px -10px rgba(0, 0, 0, 0.55), 0 2px 8px -1px rgba(0, 0, 0, 0.35);
+}
+
 @theme {
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-editorial: "Literata", Georgia, serif;
-  --font-serif: "Literata", Georgia, serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-pcc-canvas: #f8f7f3;
-  --color-pcc-surface: #fffefa;
-  --color-pcc-ink: #282629;
-  --color-pcc-muted: #706c72;
-  --color-pcc-line: #dedbd7;
-  --color-pcc-action: #62445e;
-  --color-pcc-action-hover: #51374e;
-  --color-pcc-focus: #80627d;
-  --color-pcc-stale: #f5ebd8;
-  --color-pcc-stale-ink: #805318;
-  --color-pcc-evidence: #e5f0ea;
-  --color-pcc-evidence-ink: #2d6b55;
-  --color-pcc-dark-canvas: #1b191c;
-  --color-pcc-dark-surface: #242125;
-  --color-pcc-dark-ink: #f3eff2;
-  --color-pcc-dark-muted: #b9b0b9;
-  --color-pcc-dark-line: #48424a;
-  --color-blue-50: #f4eff3;
-  --color-blue-100: #e9dde7;
-  --color-blue-200: #d6c0d3;
-  --color-blue-300: #c0a0bb;
-  --color-blue-400: #9d7697;
-  --color-blue-500: #805e7b;
-  --color-blue-600: #62445e;
-  --color-blue-700: #51374e;
-  --color-blue-800: #422d40;
-  --color-blue-900: #332433;
-  --color-blue-950: #241a23;
-  --color-gray-50: #f8f7f3;
-  --color-gray-100: #f1efeb;
-  --color-gray-200: #dedbd7;
-  --color-gray-300: #cbc7c3;
-  --color-gray-400: #aaa5aa;
-  --color-gray-500: #827d83;
-  --color-gray-600: #706c72;
-  --color-gray-700: #514d53;
-  --color-gray-800: #373239;
-  --color-gray-900: #282629;
-  --color-gray-950: #1b191c;
-  --color-gray-850: #1f2937;
+  --font-editorial: "Literata", Georgia, Cambria, serif;
+  --font-serif: "Literata", Georgia, Cambria, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Light Atelier tokens mapped to semantic pcc utilities */
+  --color-pcc-canvas: #f5f2ea;
+  --color-pcc-surface: #fefcf7;
+  --color-pcc-mat: #ece8dc;
+  --color-pcc-draft: #eef3f1;
+  --color-pcc-ink: #1d2124;
+  --color-pcc-secondary: #485056;
+  --color-pcc-muted: #5a636a;
+  --color-pcc-line: #dcd6c8;
+  --color-pcc-control: #858278;
+  --color-pcc-action: #1e4d5c;
+  --color-pcc-action-hover: #173c48;
+  --color-pcc-action-contrast: #ffffff;
+  --color-pcc-focus: #1e4d5c;
+  --color-pcc-stale: #fbf2e1;
+  --color-pcc-stale-ink: #824e0e;
+  --color-pcc-evidence: #e7f3ee;
+  --color-pcc-evidence-ink: #1e5a46;
+  --color-pcc-inference: #f3ebf3;
+  --color-pcc-inference-ink: #6b3f6b;
+  --color-pcc-danger: #fcecec;
+  --color-pcc-danger-ink: #9c2d2b;
+
+  /* Dark Atelier tokens mapped to pcc-dark-* utilities */
+  --color-pcc-dark-canvas: #151717;
+  --color-pcc-dark-surface: #1e2121;
+  --color-pcc-dark-mat: #111313;
+  --color-pcc-dark-draft: #1b2729;
+  --color-pcc-dark-ink: #efece5;
+  --color-pcc-dark-secondary: #b5bebe;
+  --color-pcc-dark-muted: #9aa4a4;
+  --color-pcc-dark-line: #2f3535;
+  --color-pcc-dark-control: #7d8888;
+  --color-pcc-dark-action: #7dc0ce;
+  --color-pcc-dark-action-hover: #96ced9;
+  --color-pcc-dark-action-contrast: #121718;
+  --color-pcc-dark-focus: #7dc0ce;
+  --color-pcc-dark-stale: #2b2214;
+  --color-pcc-dark-stale-ink: #e4b15b;
+  --color-pcc-dark-evidence: #172b24;
+  --color-pcc-dark-evidence-ink: #79c2a6;
+  --color-pcc-dark-inference: #291e2a;
+  --color-pcc-dark-inference-ink: #d2a1d2;
+  --color-pcc-dark-danger: #301a1b;
+  --color-pcc-dark-danger-ink: #ee8886;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    text-rendering: optimizeLegibility;
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
+  }
+
+  ::selection {
+    background-color: var(--selection-bg);
+    color: var(--text-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
 }
 
 .pcc-shell {
-  background: var(--color-pcc-canvas);
-  color: var(--color-pcc-ink);
-}
-
-.dark .pcc-shell {
-  background: var(--color-pcc-dark-canvas);
-  color: var(--color-pcc-dark-ink);
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
 }
 
 .pcc-editorial {
-  font-family: var(--font-editorial);
+  font-family: var(--pcc-prose-font);
   font-optical-sizing: auto;
+}
+
+.pcc-prose-measure {
+  font-family: var(--pcc-prose-font);
+  font-size: var(--pcc-prose-size);
+  line-height: var(--pcc-prose-lh);
+  max-width: var(--pcc-prose-measure);
+  font-optical-sizing: auto;
+}
+
+.pcc-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.pcc-headline-balance {
+  text-wrap: balance;
+}
+
+/* M6 Semantic Epistemic Surface Geometry (UID2-01 — distinct by geometry, surface tone & label, zero border-l-4) */
+.pcc-canon-surface,
+.pcc-sheet {
+  background-color: var(--bg-sheet);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+}
+
+.pcc-reference-surface,
+.pcc-mat {
+  background-color: var(--bg-mat);
+  color: var(--text-primary);
+  border: 1px solid var(--border-hairline);
+  box-shadow: inset 0 1px 0 rgba(29, 33, 36, 0.04);
+}
+.dark .pcc-reference-surface,
+.dark .pcc-mat {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+.pcc-draft-surface,
+.pcc-draft-tray {
+  background-color: var(--bg-draft);
+  color: var(--text-primary);
+  border: 1.5px dashed var(--accent-primary);
+}
+
+.pcc-control-border {
+  border-color: var(--border-control);
+}
+
+.pcc-btn-primary {
+  background-color: var(--accent-primary);
+  color: var(--accent-primary-contrast);
+  border: 1px solid var(--accent-primary);
+}
+.pcc-btn-primary:hover:not(:disabled) {
+  background-color: var(--accent-primary-hover);
+  border-color: var(--accent-primary-hover);
+}
+
+.pcc-btn-secondary {
+  background-color: var(--bg-sheet);
+  color: var(--text-primary);
+  border: 1px solid var(--border-control);
+}
+.pcc-btn-secondary:hover:not(:disabled) {
+  background-color: var(--bg-mat);
 }
 
 @keyframes fade-in-up {
@@ -122,18 +290,24 @@
 }
 
 .animate-fade-in-up {
-  animation: fade-in-up 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fade-in-up 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-fade-in-down {
-  animation: fade-in-down 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fade-in-down 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-fade-in {
-  animation: fade-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fade-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   .animate-fade-in-up,
   .animate-fade-in-down,
   .animate-fade-in,
@@ -143,34 +317,3 @@
     animation-iteration-count: 1 !important;
   }
 }
-
-/* M6 Semantic Epistemic Surface Tokens (UID2-01) */
-.pcc-canon-surface {
-  background-color: var(--color-pcc-surface);
-  border-color: var(--color-pcc-line);
-}
-.dark .pcc-canon-surface {
-  background-color: var(--color-pcc-dark-surface);
-  border-color: var(--color-pcc-dark-line);
-}
-
-.pcc-reference-surface {
-  background-color: var(--color-pcc-canvas);
-  border-color: var(--color-pcc-line);
-  border-left: 3px solid var(--color-pcc-evidence-ink);
-}
-.dark .pcc-reference-surface {
-  background-color: var(--color-pcc-dark-canvas);
-  border-color: var(--color-pcc-dark-line);
-  border-left: 3px solid #34d399;
-}
-
-.pcc-draft-surface {
-  background-color: #fbf7ee;
-  border: 1.5px dashed #c79a4b;
-}
-.dark .pcc-draft-surface {
-  background-color: #292219;
-  border: 1.5px dashed #b4853b;
-}
-

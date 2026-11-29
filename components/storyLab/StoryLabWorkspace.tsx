@@ -1,6 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle,
   Archive,
   BookOpen,
   FlaskConical,
@@ -38,6 +37,17 @@ import {
 import { manuscriptSections } from '../../lib/narrative/manuscriptModel';
 import { guardActionUnderReaderScope, type ReaderPerspectiveState } from '../../lib/narrative/readerScope';
 import { isAbortError, requestStoryLabSimulation } from '../../services/apiClient';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+  AtelierAsyncBanner,
+  AtelierEmptyState,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 interface StoryLabWorkspaceProps {
   project: CreativeProject;
@@ -140,27 +150,17 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
 
   if (!readerGuard.allowed) {
     return (
-      <div
-        className="rounded-xl border border-amber-300 bg-amber-50 p-6 text-amber-950"
-        data-testid="story-lab-reader-mode-gate"
-      >
-        <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-          <div className="space-y-3">
-            <h3 className="text-sm font-semibold">
-              Reader Mode Active — Story Lab Sandbox Requires Author Mode
-            </h3>
-            <p className="text-xs leading-relaxed text-amber-900">{readerGuard.reason}</p>
-            <button
-              type="button"
-              onClick={onExitReaderMode}
-              className="rounded-lg bg-amber-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-amber-800"
-            >
-              Exit Reader Mode
-            </button>
-          </div>
-        </div>
-      </div>
+      <AtelierAsyncBanner
+        tone="belief"
+        phaseLabel="Reader Mode Active — Story Lab Sandbox Requires Author Mode"
+        detail={readerGuard.reason}
+        actions={
+          <button type="button" onClick={onExitReaderMode} className={ATELIER_BTN_PRIMARY}>
+            Exit Reader Mode
+          </button>
+        }
+        className="p-5"
+      />
     );
   }
 
@@ -318,16 +318,16 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
   };
 
   return (
-    <div className="space-y-5" data-testid="story-lab-workspace">
+    <div className="space-y-5 text-pcc-ink dark:text-pcc-dark-ink" data-testid="story-lab-workspace">
       {/* Header & Original Safety Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-xs">
+      <div className="pcc-canon-surface flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
         <div className="flex items-start gap-2.5">
-          <FlaskConical className="mt-0.5 h-5 w-5 text-amber-700" />
+          <FlaskConical className="mt-0.5 h-5 w-5 text-pcc-action dark:text-pcc-dark-action" />
           <div>
-            <h2 className="text-sm font-semibold text-stone-900">
+            <h2 className="font-display text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
               Story Lab — Non-Destructive Creative Sandbox
             </h2>
-            <p className="text-xs text-stone-600">
+            <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
               Explore What-Ifs, Butterfly Effects, Scene Simulations, Alternative Endings, and
               Reverse Plotting without mutating your original project (r{project.revision}).
             </p>
@@ -337,7 +337,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
           <button
             type="button"
             onClick={onOpenOriginalCompanion}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-stone-50 px-3 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-100"
+            className={ATELIER_BTN_SECONDARY}
           >
             <BookOpen className="h-3.5 w-3.5" /> Open Original Story Side-by-Side
           </button>
@@ -349,8 +349,8 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
         <div
           className={`rounded-xl border p-4 text-xs ${
             altResult.ok
-              ? 'border-teal-300 bg-teal-50 text-teal-950'
-              : 'border-rose-300 bg-rose-50 text-rose-950'
+              ? 'border-pcc-evidence-ink/40 bg-pcc-evidence text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/40 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink'
+              : 'border-pcc-danger-ink/40 bg-pcc-danger text-pcc-danger-ink dark:border-pcc-dark-danger-ink/40 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink'
           }`}
           data-testid="story-lab-alternative-created-banner"
         >
@@ -360,7 +360,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                 <p className="font-semibold">
                   Independent Alternative Project Created: “{altResult.alternativeProjectName}”
                 </p>
-                <p className="mt-0.5 text-teal-800">
+                <p className="mt-0.5 opacity-90">
                   Your workspace stayed safely on “{project.name}” (no automatic switch). Original
                   locks and source files remain intact.
                 </p>
@@ -369,7 +369,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                 <button
                   type="button"
                   onClick={() => setAltResult(null)}
-                  className="rounded-lg bg-teal-900 px-3 py-1.5 font-medium text-white hover:bg-teal-800"
+                  className={ATELIER_BTN_PRIMARY}
                 >
                   Continue Current Project
                 </button>
@@ -377,7 +377,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenAlternativeProject(altResult.alternativeProjectId!)}
-                    className="rounded-lg border border-teal-700 bg-white px-3 py-1.5 font-medium text-teal-900 hover:bg-teal-100"
+                    className={ATELIER_BTN_SECONDARY}
                   >
                     Open Alternative
                   </button>
@@ -391,11 +391,14 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
       )}
 
       {/* New Sandbox Launcher */}
-      <section className="rounded-xl border border-stone-200 bg-white p-4">
-        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-stone-600">
-          Start a New Story Lab Sandbox
-        </h3>
-        <div className="mb-3 flex flex-wrap gap-1.5">
+      <section className="pcc-draft-surface rounded-xl p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-pcc-secondary dark:text-pcc-dark-secondary">
+            Start a New Story Lab Sandbox
+          </h3>
+          <AtelierStatusBadge tone="inference" label="Non-Canonical Draft Space" />
+        </div>
+        <div className={`${ATELIER_SEGMENT_GROUP} mb-3 w-full overflow-x-auto`}>
           {WORKFLOW_KINDS.map((kind) => {
             const active = newWorkflowKind === kind;
             return (
@@ -407,11 +410,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                   setNewPremise(STORY_LAB_WORKFLOW_META[kind].examplePremise);
                 }}
                 aria-pressed={active}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium ${
-                  active
-                    ? 'border-stone-900 bg-stone-900 text-white'
-                    : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-white'
-                }`}
+                className={ATELIER_SEGMENT_TAB(active)}
               >
                 {STORY_LAB_WORKFLOW_META[kind].label}
               </button>
@@ -419,7 +418,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
           })}
         </div>
 
-        <p className="mb-2 text-xs text-stone-500">
+        <p className="mb-2 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
           {STORY_LAB_WORKFLOW_META[newWorkflowKind].shortDescription}
         </p>
 
@@ -430,7 +429,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="Sandbox title (optional)"
             aria-label="New sandbox title"
-            className="rounded-lg border border-stone-200 px-3 py-2 text-xs md:col-span-4"
+            className={`${ATELIER_INPUT} py-1.5 text-xs md:col-span-4`}
           />
           <input
             type="text"
@@ -438,12 +437,12 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
             onChange={(e) => setNewPremise(e.target.value)}
             placeholder="What-If premise or question..."
             aria-label="New sandbox premise"
-            className="rounded-lg border border-stone-200 px-3 py-2 text-xs md:col-span-6"
+            className={`${ATELIER_INPUT} py-1.5 text-xs md:col-span-6`}
           />
           <button
             type="button"
             onClick={handleCreateSandbox}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-700 px-3.5 py-2 text-xs font-medium text-white hover:bg-amber-800 md:col-span-2"
+            className={`${ATELIER_BTN_PRIMARY} md:col-span-2`}
           >
             <Plus className="h-3.5 w-3.5" /> Create Sandbox
           </button>
@@ -454,11 +453,11 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
       <div className="grid gap-4 lg:grid-cols-12">
         {/* Left: Durable Sandboxes List */}
         <aside className="space-y-2 lg:col-span-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-500">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
             Active Sandboxes ({activeSandboxes.length})
           </h3>
           {activeSandboxes.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-stone-300 p-4 text-xs text-stone-500">
+            <p className="rounded-xl border border-dashed border-pcc-control p-4 text-xs text-pcc-muted dark:border-pcc-dark-control dark:text-pcc-dark-muted">
               No active sandboxes yet. Launch one above to experiment safely.
             </p>
           ) : (
@@ -471,22 +470,22 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                   onClick={() => setSelectedSandboxId(sb.id)}
                   className={`w-full rounded-xl border p-3 text-left transition ${
                     selected
-                      ? 'border-amber-600 bg-amber-50/70'
-                      : 'border-stone-200 bg-white hover:bg-stone-50'
+                      ? 'border-pcc-action bg-pcc-action/10 dark:border-pcc-dark-action dark:bg-pcc-dark-action/15'
+                      : 'border-pcc-line bg-pcc-surface hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:hover:bg-pcc-dark-mat'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate text-xs font-semibold text-stone-900">
+                    <span className="truncate text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                       {sb.title}
                     </span>
-                    <span className="shrink-0 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] text-stone-600">
+                    <span className="shrink-0 rounded bg-pcc-mat px-1.5 py-0.5 font-mono text-[10px] text-pcc-secondary dark:bg-pcc-dark-mat dark:text-pcc-dark-secondary">
                       r{sb.baseRevision} · v{sb.versions.length}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] text-stone-500">
+                  <p className="mt-1 text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                     {STORY_LAB_WORKFLOW_META[sb.workflowKind].label}
                     {sb.relaxedLocks.length > 0 && (
-                      <span className="ml-1.5 font-semibold text-amber-800">
+                      <span className="ml-1.5 font-semibold text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                         · {sb.relaxedLocks.length} relaxed lock(s)
                       </span>
                     )}
@@ -500,26 +499,27 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
         {/* Right: Active Sandbox Detail */}
         <div className="space-y-4 lg:col-span-8">
           {!selectedSandbox || !evaluation ? (
-            <div className="rounded-xl border border-dashed border-stone-300 bg-white p-8 text-center text-xs text-stone-500">
-              Select or create a Story Lab sandbox to test scenarios, inspect relaxed-lock rules,
-              and compare outcomes.
-            </div>
+            <AtelierEmptyState
+              surface="draft"
+              title="No sandbox selected"
+              description="Select or create a Story Lab sandbox to test scenarios, inspect relaxed-lock rules, and compare outcomes."
+            />
           ) : (
             <>
               {/* UIC-05 Sandbox-Only Lock Relaxation Banner */}
               {selectedSandbox.relaxedLocks.length > 0 && (
                 <div
-                  className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3.5 text-xs text-amber-950"
+                  className="rounded-xl border border-pcc-stale-ink/50 bg-pcc-stale p-3.5 text-xs text-pcc-stale-ink dark:border-pcc-dark-stale-ink/50 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink"
                   data-testid="uic05-lock-relaxation-banner"
                 >
                   <div className="flex items-start gap-2.5">
-                    <LockOpen className="mt-0.5 h-4 w-4 shrink-0 text-amber-800" />
+                    <LockOpen className="mt-0.5 h-4 w-4 shrink-0" />
                     <div>
                       <p className="font-semibold">
                         Sandbox Lock Relaxation Active ({selectedSandbox.relaxedLocks.length}) —
                         Original Project Locks Untouched
                       </p>
-                      <p className="mt-0.5 text-amber-900">
+                      <p className="mt-0.5 opacity-90">
                         Relaxed locks apply ONLY inside this sandbox exploration. Canonical{' '}
                         <strong>Apply to Current Project</strong> remains strictly blocked if any
                         original hard lock is violated. You may still save this divergent branch as
@@ -532,12 +532,12 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
 
               {/* Stale Base Warning (never silent rebase!) */}
               {!evaluation.freshness.isFresh && (
-                <div className="rounded-xl border border-rose-300 bg-rose-50 p-3.5 text-xs text-rose-900">
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="font-semibold">Stale Sandbox Base Detected</p>
-                      <p className="mt-0.5">{evaluation.freshness.reason}</p>
-                    </div>
+                <AtelierAsyncBanner
+                  tone="danger"
+                  role="alert"
+                  phaseLabel="Stale Sandbox Base Detected"
+                  detail={evaluation.freshness.reason}
+                  actions={
                     <button
                       type="button"
                       onClick={() => {
@@ -549,23 +549,25 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                         onSaveSandboxes([freshBranch, ...sandboxes]);
                         setSelectedSandboxId(freshBranch.id);
                       }}
-                      className="shrink-0 rounded-md bg-rose-800 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-rose-900"
+                      className={ATELIER_BTN_DANGER}
                     >
                       Branch Fresh at r{project.revision}
                     </button>
-                  </div>
-                </div>
+                  }
+                />
               )}
 
               {/* Active Sandbox Card */}
-              <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-xs">
-                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-stone-100 pb-3">
+              <div className="pcc-draft-surface rounded-xl p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2 border-b border-pcc-line pb-3 dark:border-pcc-dark-line">
                   <div>
-                    <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-stone-700">
-                      {STORY_LAB_WORKFLOW_META[selectedSandbox.workflowKind].label} · Base r
-                      {selectedSandbox.baseRevision}
-                    </span>
-                    <h3 className="mt-1 text-base font-semibold text-stone-900">
+                    <AtelierStatusBadge
+                      tone="inference"
+                      hideGlyph
+                      label={`${STORY_LAB_WORKFLOW_META[selectedSandbox.workflowKind].label} · Base r${selectedSandbox.baseRevision}`}
+                      className="uppercase"
+                    />
+                    <h3 className="mt-1.5 font-display text-base font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                       {selectedSandbox.title}
                     </h3>
                   </div>
@@ -582,7 +584,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                         onSaveSandboxes([branched, ...sandboxes]);
                         setSelectedSandboxId(branched.id);
                       }}
-                      className="inline-flex items-center gap-1 rounded-md border border-stone-300 px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-50"
+                      className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
                     >
                       <GitBranch className="h-3 w-3" /> Branch
                     </button>
@@ -591,7 +593,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                       onClick={() =>
                         replaceSandbox(setStoryLabSandboxStatus(selectedSandbox, 'archived'))
                       }
-                      className="inline-flex items-center gap-1 rounded-md border border-stone-200 px-2.5 py-1 text-[11px] text-stone-600 hover:bg-stone-50"
+                      className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2.5 py-1 text-[11px]`}
                     >
                       <Archive className="h-3 w-3" /> Archive
                     </button>
@@ -600,7 +602,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
 
                 {/* Version Selector */}
                 <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <History className="h-3.5 w-3.5 text-stone-500" />
+                  <History className="h-3.5 w-3.5 text-pcc-muted dark:text-pcc-dark-muted" />
                   {selectedSandbox.versions.map((v) => {
                     const active = v.versionId === selectedSandbox.activeVersionId;
                     return (
@@ -612,8 +614,8 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                         }
                         className={`rounded-md border px-2 py-0.5 text-[11px] font-medium ${
                           active
-                            ? 'border-stone-900 bg-stone-900 text-white'
-                            : 'border-stone-200 text-stone-600 hover:bg-stone-50'
+                            ? 'border-pcc-action bg-pcc-action text-pcc-action-contrast dark:border-pcc-dark-action dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast'
+                            : 'border-pcc-line bg-pcc-surface text-pcc-secondary hover:bg-pcc-mat dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary dark:hover:bg-pcc-dark-mat'
                         }`}
                       >
                         {v.label}
@@ -627,17 +629,19 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                   const ver = getActiveSandboxVersion(selectedSandbox);
                   return (
                     <div className="mt-3 space-y-3">
-                      <div className="rounded-lg bg-stone-50 p-3 text-xs">
-                        <p className="font-semibold text-stone-800">Premise</p>
-                        <p className="mt-0.5 text-stone-700">{ver.premise}</p>
-                        <p className="mt-2 font-semibold text-stone-800">
+                      <div className="rounded-lg border border-pcc-line bg-pcc-mat p-3 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-mat">
+                        <p className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">Premise</p>
+                        <p className="mt-0.5 text-pcc-secondary dark:text-pcc-dark-secondary">
+                          {ver.premise}
+                        </p>
+                        <p className="mt-2 font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                           Sandbox Hypothesis (Non-Canonical)
                         </p>
-                        <p className="mt-0.5 whitespace-pre-wrap text-stone-700">
+                        <p className="mt-0.5 whitespace-pre-wrap text-pcc-secondary dark:text-pcc-dark-secondary">
                           {ver.hypothesisSummary}
                         </p>
                         {ver.branchDecisions.length > 0 && (
-                          <ul className="mt-2 list-disc space-y-0.5 pl-4 text-stone-600">
+                          <ul className="mt-2 list-disc space-y-0.5 pl-4 text-pcc-muted dark:text-pcc-dark-muted">
                             {ver.branchDecisions.map((d, idx) => (
                               <li key={idx}>{d}</li>
                             ))}
@@ -646,8 +650,8 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                       </div>
 
                       {/* Iterate manually or invoke explicit Remote AI simulation */}
-                      <div className="space-y-2 rounded-lg border border-stone-200 p-3">
-                        <label className="block text-xs font-medium text-stone-700">
+                      <div className="space-y-2 rounded-lg border border-pcc-line bg-pcc-surface p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
+                        <label className="block text-xs font-medium text-pcc-secondary dark:text-pcc-dark-secondary">
                           Add Sandbox Iteration Note / Alternate Beat
                         </label>
                         <textarea
@@ -655,7 +659,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                           onChange={(e) => setDraftIterationSummary(e.target.value)}
                           rows={2}
                           placeholder="Draft an alternate scene consequence or twist hypothesis..."
-                          className="w-full rounded-md border border-stone-200 px-2.5 py-1.5 text-xs"
+                          className={`${ATELIER_INPUT} py-1.5 text-xs`}
                         />
                         <div className="flex flex-wrap gap-2">
                           <input
@@ -664,12 +668,12 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                             onChange={(e) => setDraftDecisionLine(e.target.value)}
                             placeholder="Optional branch decision..."
                             aria-label="Branch decision"
-                            className="flex-1 rounded-md border border-stone-200 px-2.5 py-1.5 text-xs"
+                            className={`${ATELIER_INPUT} flex-1 py-1.5 text-xs`}
                           />
                           <button
                             type="button"
                             onClick={handleSaveManualIteration}
-                            className="rounded-md bg-stone-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-stone-800"
+                            className={ATELIER_BTN_PRIMARY}
                           >
                             Save Iteration
                           </button>
@@ -677,7 +681,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                             <button
                               type="button"
                               onClick={() => abortRef.current?.abort()}
-                              className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-800"
+                              className={ATELIER_BTN_DANGER}
                             >
                               <XCircle className="h-3.5 w-3.5" /> Cancel AI Simulation
                             </button>
@@ -685,23 +689,27 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                             <button
                               type="button"
                               onClick={handleRunRemoteAiSimulation}
-                              className="inline-flex items-center gap-1 rounded-md border border-amber-600 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100"
+                              className={ATELIER_BTN_SECONDARY}
                             >
                               <Sparkles className="h-3.5 w-3.5" /> Run AI Simulation
                             </button>
                           )}
                         </div>
                         {aiError && (
-                          <div className="flex items-center justify-between gap-2 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[11px] text-rose-900">
-                            <span>{aiError}</span>
-                            <button
-                              type="button"
-                              onClick={handleRunRemoteAiSimulation}
-                              className="inline-flex shrink-0 items-center gap-1 font-semibold underline"
-                            >
-                              <RefreshCw className="h-3 w-3" /> Retry
-                            </button>
-                          </div>
+                          <AtelierAsyncBanner
+                            tone="danger"
+                            role="alert"
+                            phaseLabel={aiError}
+                            actions={
+                              <button
+                                type="button"
+                                onClick={handleRunRemoteAiSimulation}
+                                className="inline-flex shrink-0 items-center gap-1 font-semibold underline"
+                              >
+                                <RefreshCw className="h-3 w-3" /> Retry
+                              </button>
+                            }
+                          />
                         )}
                       </div>
                     </div>
@@ -709,13 +717,13 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                 })()}
 
                 {/* UIC-05 Canonical Hard Locks vs Sandbox-Only Relaxation Controls */}
-                <div className="mt-4 rounded-lg border border-stone-200 bg-stone-50/70 p-3">
-                  <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-stone-800">
-                    <Lock className="h-3.5 w-3.5 text-stone-700" />
+                <div className="mt-4 rounded-lg border border-pcc-line bg-pcc-mat p-3 dark:border-pcc-dark-line dark:bg-pcc-dark-mat">
+                  <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                    <Lock className="h-3.5 w-3.5 text-pcc-secondary dark:text-pcc-dark-secondary" />
                     Canonical Hard Locks ({canonicalHardLocks.length}) — Sandbox-Only Relaxation
                   </div>
                   {canonicalHardLocks.length === 0 ? (
-                    <p className="text-[11px] text-stone-500">
+                    <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                       No active Hard Structural Locks on this project. Promote any rule in Creative
                       Compass to protect canonical constraints.
                     </p>
@@ -726,7 +734,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                         value={relaxReason}
                         onChange={(e) => setRelaxReason(e.target.value)}
                         aria-label="Reason for sandbox-only lock relaxation"
-                        className="w-full rounded border border-stone-200 bg-white px-2.5 py-1 text-[11px]"
+                        className={`${ATELIER_INPUT} py-1 text-[11px]`}
                         placeholder="Reason for relaxing lock inside sandbox..."
                       />
                       {canonicalHardLocks.map((lock) => {
@@ -736,13 +744,13 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                         return (
                           <div
                             key={lock.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-stone-200 bg-white px-2.5 py-2 text-xs"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-pcc-line bg-pcc-surface px-2.5 py-2 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
                           >
                             <div>
-                              <span className="font-semibold text-stone-900">
+                              <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                                 {lock.targetLabel}
                               </span>
-                              <span className="ml-2 text-[11px] text-stone-600">
+                              <span className="ml-2 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                                 {lock.ruleText}
                               </span>
                             </div>
@@ -752,7 +760,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                                 onClick={() =>
                                   replaceSandbox(restoreLockInSandbox(selectedSandbox, lock.id))
                                 }
-                                className="rounded border border-teal-300 bg-teal-50 px-2 py-1 text-[11px] font-medium text-teal-900"
+                                className={`${ATELIER_BTN_SECONDARY} min-h-7 px-2 py-0.5 text-[11px] text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink`}
                               >
                                 Restore Lock in Sandbox
                               </button>
@@ -764,7 +772,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                                     relaxLockInSandbox(selectedSandbox, lock, relaxReason)
                                   )
                                 }
-                                className="rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-900 hover:bg-amber-100"
+                                className="min-h-7 rounded-md border border-pcc-stale-ink/40 bg-pcc-stale px-2 py-0.5 text-[11px] font-medium text-pcc-stale-ink hover:opacity-90 dark:border-pcc-dark-stale-ink/40 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink"
                               >
                                 Relax in Sandbox Only
                               </button>
@@ -777,21 +785,21 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                 </div>
 
                 {/* Outcomes Bar: E3 Preview (Canonical Apply blocked on lock violation) OR Save as Alternative Project */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3">
-                  <div className="text-[11px] text-stone-600">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-pcc-line pt-3 dark:border-pcc-dark-line">
+                  <div className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                     {evaluation.relaxedLockViolationsBlockingCanonicalApply.length > 0 ? (
-                      <span className="inline-flex items-center gap-1 font-semibold text-rose-800">
+                      <span className="inline-flex items-center gap-1 font-semibold text-pcc-danger-ink dark:text-pcc-dark-danger-ink">
                         <ShieldAlert className="h-3.5 w-3.5" />
                         Canonical Apply blocked by original Hard Lock (Save as Alternative Project
                         allowed).
                       </span>
                     ) : evaluation.canApplyToCurrentProject ? (
-                      <span className="text-teal-800">
+                      <span className="font-medium text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
                         Clean against all canonical locks — ready for E3 Review or Alternative
                         Project branching.
                       </span>
                     ) : (
-                      <span className="text-amber-800">
+                      <span className="font-medium text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                         Review diagnostics in E3 Preview before applying.
                       </span>
                     )}
@@ -801,7 +809,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                     <button
                       type="button"
                       onClick={() => onStageProposalForReview(evaluation.proposal)}
-                      className="rounded-lg bg-stone-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-stone-800"
+                      className={ATELIER_BTN_PRIMARY}
                     >
                       Review in E3 Preview Modal
                     </button>
@@ -812,7 +820,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                         setAltProjectName(`${project.name} — ${selectedSandbox.title}`);
                         setAltModalOpen(true);
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-teal-50 px-3.5 py-2 text-xs font-medium text-teal-900 hover:bg-teal-100 disabled:opacity-40"
+                      className={ATELIER_BTN_SECONDARY}
                     >
                       <GitFork className="h-3.5 w-3.5" /> Save as Alternative Project
                     </button>
@@ -821,11 +829,11 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
 
                 {/* Inline Alternative Project Name Confirmation */}
                 {altModalOpen && (
-                  <div className="mt-3 rounded-lg border border-teal-300 bg-teal-50/70 p-3">
-                    <label className="block text-xs font-semibold text-teal-950">
+                  <div className="mt-3 rounded-lg border border-pcc-evidence-ink/35 bg-pcc-evidence p-3 dark:border-pcc-dark-evidence-ink/35 dark:bg-pcc-dark-evidence">
+                    <label className="block text-xs font-semibold text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
                       Name Your New Independent Alternative Project
                     </label>
-                    <p className="mt-0.5 text-[11px] text-teal-800">
+                    <p className="mt-0.5 text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary">
                       Creates a completely independent project with remapped IDs and preserved
                       original source bytes. Your workspace will stay on “{project.name}” unless you
                       explicitly choose Open Alternative.
@@ -836,12 +844,12 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                         value={altProjectName}
                         onChange={(e) => setAltProjectName(e.target.value)}
                         aria-label="Alternative project name"
-                        className="flex-1 rounded-md border border-teal-300 bg-white px-2.5 py-1.5 text-xs"
+                        className={`${ATELIER_INPUT} flex-1 py-1.5 text-xs`}
                       />
                       <button
                         type="button"
                         onClick={() => setAltModalOpen(false)}
-                        className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs text-stone-700"
+                        className={ATELIER_BTN_SECONDARY}
                       >
                         Cancel
                       </button>
@@ -849,7 +857,7 @@ export const StoryLabWorkspace: React.FC<StoryLabWorkspaceProps> = ({
                         type="button"
                         disabled={altSaving}
                         onClick={handleConfirmSaveAsAlternative}
-                        className="rounded-md bg-teal-800 px-3 py-1.5 text-xs font-medium text-white hover:bg-teal-900 disabled:opacity-50"
+                        className={ATELIER_BTN_PRIMARY}
                       >
                         {altSaving ? 'Creating...' : 'Create Alternative Project'}
                       </button>

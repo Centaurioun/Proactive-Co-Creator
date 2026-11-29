@@ -48,22 +48,22 @@ const GraphToolbar: React.FC<GraphToolbarProps> = ({
   onChangeDisplayMode,
 }) => {
   return (
-    <div className="px-3 py-2 border-b border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-950/60 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
+    <div className="px-3 py-2 border-b border-pcc-line dark:border-pcc-dark-line bg-pcc-mat/70 dark:bg-pcc-dark-mat/70 flex flex-wrap items-center justify-between gap-2 flex-shrink-0">
       <div className="flex items-center gap-2 flex-1 min-w-[200px]">
         <input
           type="search"
           value={searchQuery}
           onChange={(e) => onChangeSearchQuery(e.target.value)}
-          placeholder="Search entities, traits, or relationships..."
+          placeholder="Search entities or traits…"
           aria-label="Search belief graph"
-          className="w-48 sm:w-56 text-xs bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-md px-2.5 py-1.5 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="w-full min-w-[11rem] max-w-[15rem] sm:w-56 text-xs bg-pcc-surface dark:bg-pcc-dark-surface border border-pcc-control/70 dark:border-pcc-dark-control/70 rounded-md px-2.5 py-1.5 text-pcc-ink dark:text-pcc-dark-ink placeholder:text-pcc-muted dark:placeholder:text-pcc-dark-muted focus:outline-none focus:ring-2 focus:ring-pcc-focus dark:focus:ring-pcc-dark-focus"
         />
 
         <select
           aria-label="Filter graph by entity category"
           value={categoryFilter}
           onChange={(e) => onChangeCategoryFilter(e.target.value as 'all' | EntityCategory)}
-          className="text-xs bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-md px-2 py-1.5 text-gray-800 dark:text-gray-200"
+          className="text-xs bg-pcc-surface dark:bg-pcc-dark-surface border border-pcc-control/70 dark:border-pcc-dark-control/70 rounded-md px-2 py-1.5 text-pcc-ink dark:text-pcc-dark-ink focus:outline-none focus:ring-2 focus:ring-pcc-focus dark:focus:ring-pcc-dark-focus"
         >
           <option value="all">All Types ({totalEntityCount})</option>
           <option value="character">Characters</option>
@@ -79,7 +79,7 @@ const GraphToolbar: React.FC<GraphToolbarProps> = ({
           <button
             type="button"
             onClick={() => onFocusSelectedEntity(selectedEntity)}
-            className="px-2.5 py-1 text-xs font-medium rounded border border-blue-300 dark:border-blue-800 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 hover:bg-blue-100 whitespace-nowrap"
+            className="px-2.5 py-1 text-xs font-medium rounded border border-pcc-action/45 dark:border-pcc-dark-action/45 bg-pcc-draft dark:bg-pcc-dark-draft text-pcc-action dark:text-pcc-dark-action hover:opacity-90 whitespace-nowrap"
           >
             Focus &ldquo;{selectedEntity.name}&rdquo;
           </button>
@@ -91,8 +91,8 @@ const GraphToolbar: React.FC<GraphToolbarProps> = ({
           aria-pressed={highlightConnections}
           className={`px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
             highlightConnections
-              ? 'border-gray-400 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100'
-              : 'border-gray-200 dark:border-gray-800 text-gray-500'
+              ? 'border-pcc-control dark:border-pcc-dark-control bg-pcc-surface dark:bg-pcc-dark-surface text-pcc-ink dark:text-pcc-dark-ink'
+              : 'border-pcc-line dark:border-pcc-dark-line text-pcc-muted dark:text-pcc-dark-muted'
           }`}
         >
           Highlight Links
@@ -104,8 +104,8 @@ const GraphToolbar: React.FC<GraphToolbarProps> = ({
           aria-pressed={showInferred}
           className={`px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
             showInferred
-              ? 'border-gray-400 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100'
-              : 'border-gray-200 dark:border-gray-800 text-gray-500'
+              ? 'border-pcc-control dark:border-pcc-dark-control bg-pcc-surface dark:bg-pcc-dark-surface text-pcc-ink dark:text-pcc-dark-ink'
+              : 'border-pcc-line dark:border-pcc-dark-line text-pcc-muted dark:text-pcc-dark-muted'
           }`}
         >
           {showInferred ? 'Inferred: Shown' : 'Inferred: Hidden'}
@@ -117,8 +117,8 @@ const GraphToolbar: React.FC<GraphToolbarProps> = ({
           aria-pressed={collapseGuestGroup}
           className={`px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
             collapseGuestGroup
-              ? 'border-blue-500 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300'
-              : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300'
+              ? 'border-pcc-action dark:border-pcc-dark-action bg-pcc-draft dark:bg-pcc-dark-draft text-pcc-action dark:text-pcc-dark-action'
+              : 'border-pcc-line dark:border-pcc-dark-line bg-pcc-surface dark:bg-pcc-dark-surface text-pcc-secondary dark:text-pcc-dark-secondary'
           }`}
         >
           {collapseGuestGroup ? 'Expand Group' : 'Cluster Group'}
@@ -130,8 +130,8 @@ const GraphToolbar: React.FC<GraphToolbarProps> = ({
           aria-pressed={showExcluded}
           className={`px-2 py-1 text-xs font-medium rounded border transition-colors whitespace-nowrap ${
             showExcluded
-              ? 'border-amber-500 bg-amber-50 dark:bg-amber-950 text-amber-800 dark:text-amber-300'
-              : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-400'
+              ? 'border-pcc-stale-ink/60 dark:border-pcc-dark-stale-ink/60 bg-pcc-stale dark:bg-pcc-dark-stale text-pcc-stale-ink dark:text-pcc-dark-stale-ink'
+              : 'border-pcc-line dark:border-pcc-dark-line bg-pcc-surface dark:bg-pcc-dark-surface text-pcc-secondary dark:text-pcc-dark-secondary'
           }`}
         >
           Excluded
@@ -141,7 +141,7 @@ const GraphToolbar: React.FC<GraphToolbarProps> = ({
         <div
           role="group"
           aria-label="Graph display mode"
-          className="flex flex-wrap bg-gray-200/70 dark:bg-gray-800 p-0.5 rounded-md"
+          className="flex flex-wrap border border-pcc-line dark:border-pcc-dark-line bg-pcc-canvas dark:bg-pcc-dark-canvas p-0.5 rounded-md"
         >
           {(
             [
@@ -158,8 +158,8 @@ const GraphToolbar: React.FC<GraphToolbarProps> = ({
               aria-pressed={displayMode === modeKey}
               className={`px-2 py-1 text-xs font-semibold rounded transition-colors whitespace-nowrap ${
                 displayMode === modeKey
-                  ? 'bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 shadow-xs'
-                  : 'text-gray-600 dark:text-gray-400'
+                  ? 'bg-pcc-surface dark:bg-pcc-dark-surface text-pcc-action dark:text-pcc-dark-action shadow-xs'
+                  : 'text-pcc-muted dark:text-pcc-dark-muted hover:text-pcc-ink dark:hover:text-pcc-dark-ink'
               }`}
             >
               {modeLabel}

@@ -175,7 +175,7 @@ const BeliefGraph: React.FC<BeliefGraphProps> = ({
   };
 
   return (
-    <div className="bg-white dark:bg-gray-900 rounded-lg border border-gray-200 dark:border-gray-800 w-full flex flex-col flex-1 min-h-0 relative transition-colors duration-150 overflow-hidden">
+    <div className="pcc-canon-surface rounded-lg w-full flex flex-col flex-1 min-h-0 relative transition-colors duration-150 overflow-hidden">
       <GraphToolbar
         totalEntityCount={rawObjectEntities.length}
         searchQuery={searchQuery}
@@ -198,7 +198,7 @@ const BeliefGraph: React.FC<BeliefGraphProps> = ({
 
       {error && !isLoading && (
         <div
-          className="border-b border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-800 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-200"
+          className="border-b border-pcc-danger-ink/35 bg-pcc-danger px-3 py-2 text-xs font-medium text-pcc-danger-ink dark:border-pcc-dark-danger-ink/35 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink"
           role="alert"
         >
           {error}
@@ -207,11 +207,11 @@ const BeliefGraph: React.FC<BeliefGraphProps> = ({
 
       {isLoading && (
         <div
-          className="absolute inset-0 bg-white/80 dark:bg-gray-900/80 backdrop-blur-xs flex items-center justify-center z-50"
+          className="absolute inset-0 bg-pcc-canvas/80 dark:bg-pcc-dark-canvas/85 backdrop-blur-xs flex items-center justify-center z-50"
           role="status"
           aria-live="polite"
         >
-          <div className="px-5 py-4 bg-white dark:bg-gray-800 rounded-lg shadow-md border border-gray-200 dark:border-gray-700 text-xs font-semibold text-gray-800 dark:text-gray-100">
+          <div className="pcc-canon-surface px-5 py-4 rounded-lg shadow-md text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
             Analyzing story entities and relationships...
           </div>
         </div>

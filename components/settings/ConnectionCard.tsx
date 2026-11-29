@@ -15,6 +15,12 @@ import type {
   AiModelDescriptor,
 } from '../../server/providers/contracts';
 
+import {
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
+
 export const CONNECTION_LABELS: Record<AiConnectionId, string> = {
   'gemini-managed': 'Gemini managed',
   'gemini-personal': 'Gemini API key',
@@ -22,8 +28,8 @@ export const CONNECTION_LABELS: Record<AiConnectionId, string> = {
   'openai-api': 'OpenAI API key',
 };
 
-export const SETTINGS_BUTTON_CLASS = 'rounded border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:text-gray-100 dark:hover:bg-gray-800';
-export const SETTINGS_INPUT_CLASS = 'w-full rounded border border-gray-300 bg-white px-2.5 py-2 text-sm text-gray-900 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100';
+export const SETTINGS_BUTTON_CLASS = ATELIER_BTN_SECONDARY;
+export const SETTINGS_INPUT_CLASS = ATELIER_INPUT;
 
 type AnyCapability = AiCapability<boolean | number | readonly string[]> & { evidence?: AiCapabilityEvidence[] };
 
@@ -34,10 +40,10 @@ function stateLabel(state: AiConnectionState): string {
 function EvidenceLine({ proof }: { proof: AiCapabilityEvidence }) {
   const href = safeEvidenceHref(proof.reference);
   return (
-    <span className="block text-gray-600 dark:text-gray-300">
+    <span className="block text-pcc-secondary dark:text-pcc-dark-secondary">
       {proof.source} · {proof.transport} · {proof.modelSlug} · checked {proof.checkedAt} ·{' '}
       {href
-        ? <a className="underline" href={href} target="_blank" rel="noreferrer">evidence</a>
+        ? <a className="text-pcc-action underline dark:text-pcc-dark-action" href={href} target="_blank" rel="noreferrer">evidence</a>
         : <span>{proof.reference}</span>}
     </span>
   );
@@ -100,9 +106,9 @@ function SessionKeyForm({
   busy,
 }: SessionKeyFormProps) {
   return (
-    <div className="mt-3 space-y-2 border-t border-gray-200 pt-3 dark:border-gray-700">
+    <div className="mt-3 space-y-2 border-t border-pcc-line pt-3 dark:border-pcc-dark-line">
       <form onSubmit={onSubmit} className="space-y-2">
-        <label htmlFor={inputId} className="block text-sm font-medium text-gray-800 dark:text-gray-100">{label}</label>
+        <label htmlFor={inputId} className="block text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">{label}</label>
         <input
           id={inputId}
           type="password"
@@ -112,7 +118,7 @@ function SessionKeyForm({
           className={SETTINGS_INPUT_CLASS}
           disabled={busy}
         />
-        <p className="text-xs text-gray-600 dark:text-gray-300">{helpText}</p>
+        <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">{helpText}</p>
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={SETTINGS_BUTTON_CLASS} disabled={busy || !value.trim()}>{saveLabel}</button>
           <button type="button" className={SETTINGS_BUTTON_CLASS} disabled={busy} onClick={onRemove}>{removeLabel}</button>
@@ -167,19 +173,21 @@ export function ConnectionCard({
   const catalogLabel = catalogStateLabel(connection.state, connection.models.length, catalogPhase);
 
   return (
-    <article className="rounded border border-gray-200 p-3 dark:border-gray-700">
+    <article className="pcc-canon-surface rounded-xl p-3.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{CONNECTION_LABELS[connection.id]}</h4>
-          <p className="mt-1 text-xs capitalize text-gray-600 dark:text-gray-300">
-            Status: <span className="font-medium">{stateLabel(connection.state)}</span>
+          <h4 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">{CONNECTION_LABELS[connection.id]}</h4>
+          <p className="mt-1 text-xs capitalize text-pcc-secondary dark:text-pcc-dark-secondary">
+            Status: <span className="font-medium text-pcc-ink dark:text-pcc-dark-ink">{stateLabel(connection.state)}</span>
             {connection.lastCheckedAt && <> · checked {new Date(connection.lastCheckedAt).toLocaleString()}</>}
           </p>
         </div>
-        {selected && <span className="rounded bg-blue-50 px-2 py-1 text-xs font-medium text-blue-900 dark:bg-blue-950 dark:text-blue-200">Default</span>}
+        {selected && <AtelierStatusBadge tone="action" label="Default" />}
       </div>
-      {connection.message && <p className="mt-2 text-sm text-gray-700 dark:text-gray-200">{connection.message}</p>}
-      <p className="mt-2 text-xs text-gray-600 dark:text-gray-300">Observed requests: {typeof observedCount === 'number' ? observedCount : 'Not available'}</p>
+      {connection.message && <p className="mt-2 text-sm text-pcc-ink dark:text-pcc-dark-ink">{connection.message}</p>}
+      <p className="mt-2 text-xs text-pcc-secondary dark:text-pcc-dark-secondary pcc-tabular">
+        Observed requests: {typeof observedCount === 'number' ? observedCount : 'Not available'}
+      </p>
       <button
         type="button"
         className={`${SETTINGS_BUTTON_CLASS} mt-2`}
@@ -189,28 +197,30 @@ export function ConnectionCard({
         Refresh model catalog
       </button>
 
-      <details className="mt-3 space-y-2 rounded border border-gray-200 p-2 dark:border-gray-700">
-        <summary className="cursor-pointer text-sm font-medium">Model catalog ({connection.models.length}) · {catalogLabel}</summary>
+      <details className="mt-3 space-y-2 rounded-lg border border-pcc-line bg-pcc-canvas/55 p-2.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/55">
+        <summary className="cursor-pointer text-sm font-medium text-pcc-ink dark:text-pcc-dark-ink">
+          Model catalog ({connection.models.length}) · {catalogLabel}
+        </summary>
         {!isAvailableOrConnected && (
-          <p className="text-xs text-gray-600 dark:text-gray-300">
+          <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
             This connection is {stateLabel(connection.state)}. Catalog entries are retained for inspection and cannot be selected until the connection is available.
           </p>
         )}
         {connection.models.length === 0 ? (
-          <p className="text-xs text-gray-600 dark:text-gray-300">
+          <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
             {catalogLabel === 'refreshed; empty catalog' ? 'The latest account catalog is empty.' : 'No models are cached for this connection.'}
           </p>
         ) : (
           <ul aria-label={`${CONNECTION_LABELS[connection.id]} model catalog`} className="max-h-80 space-y-2 overflow-y-auto">
             {connection.models.map(model => (
-              <li key={model.id} className="rounded border border-gray-200 p-2 text-xs dark:border-gray-700">
+              <li key={model.id} className="rounded-lg border border-pcc-line bg-pcc-surface p-2.5 text-xs text-pcc-ink dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink">
                 <p className="break-words text-sm font-medium">{model.displayName}</p>
-                <p className="break-all text-gray-600 dark:text-gray-300">{model.id}</p>
+                <p className="break-all font-mono text-[11px] text-pcc-muted dark:text-pcc-dark-muted">{model.id}</p>
                 <p>Catalog availability: {model.availability.state}</p>
                 <p>Text operation eligibility: {isEligibleTextModel(model) ? 'At least one supported PCC operation' : 'Unavailable for active PCC text routing'}</p>
                 <p>Reasoning registry: {model.reasoning.state === 'supported' ? supportedReasoningLevels(model.reasoning).join(', ') : 'Default only (explicit reasoning unverified or unsupported)'}</p>
                 {connection.id === 'chatgpt-plan' && (
-                  <p className="text-gray-600 dark:text-gray-300">
+                  <p className="text-pcc-secondary dark:text-pcc-dark-secondary">
                     Verified ChatGPT plan models support PCC text and structured narrative operations (single-attempt, local token preflight). Image generation remains Gemini Managed only.
                   </p>
                 )}
@@ -252,11 +262,11 @@ export function ConnectionCard({
       )}
 
       {connection.id === 'chatgpt-plan' && (
-        <div className="mt-3 space-y-2 border-t border-gray-200 pt-3 dark:border-gray-700">
-          <p className="text-xs text-gray-700 dark:text-gray-200">
+        <div className="mt-3 space-y-2 border-t border-pcc-line pt-3 dark:border-pcc-dark-line">
+          <p className="text-xs text-pcc-ink dark:text-pcc-dark-ink">
             ChatGPT plan access uses your existing ChatGPT plan and is subject to OpenAI’s plan limits and terms. It is separate from OpenAI API billing; this app does not promise unlimited usage.
           </p>
-          <p className="text-xs text-gray-600 dark:text-gray-300">
+          <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
             Verified account models support text and structured narrative operations with documented reasoning levels, no automatic retries, and no cross-provider billing fallback. Image generation remains Gemini Managed only.
           </p>
           {connection.state === 'connected' ? (

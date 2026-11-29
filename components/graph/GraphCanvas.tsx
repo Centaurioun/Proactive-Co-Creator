@@ -216,14 +216,14 @@ const GraphCanvas: React.FC<GraphCanvasProps> = ({
     >
       <div
         ref={containerElementRef}
-        className="relative bg-gray-50/50 dark:bg-gray-950/60 w-full flex-1 min-h-[260px] lg:min-h-0 overflow-hidden"
+        className="relative bg-pcc-canvas/70 dark:bg-pcc-dark-canvas/70 w-full flex-1 min-h-[260px] lg:min-h-0 overflow-hidden"
       >
         {data && (
           <div className="absolute top-2.5 right-3 flex items-center gap-1 z-30">
             <button
               type="button"
               onClick={zoomIn}
-              className="bg-white/95 dark:bg-gray-800/95 min-w-[30px] min-h-[30px] px-2 py-1 rounded border border-gray-200 dark:border-gray-700 shadow-xs text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 flex items-center justify-center text-xs font-bold"
+              className="bg-pcc-surface/95 dark:bg-pcc-dark-surface/95 min-w-[30px] min-h-[30px] px-2 py-1 rounded border border-pcc-control/70 dark:border-pcc-dark-control/70 shadow-xs text-pcc-ink dark:text-pcc-dark-ink hover:bg-pcc-mat dark:hover:bg-pcc-dark-mat focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus flex items-center justify-center text-xs font-bold"
               title="Zoom In"
               aria-label="Zoom in belief graph"
             >
@@ -232,7 +232,7 @@ const GraphCanvas: React.FC<GraphCanvasProps> = ({
             <button
               type="button"
               onClick={zoomOut}
-              className="bg-white/95 dark:bg-gray-800/95 min-w-[30px] min-h-[30px] px-2 py-1 rounded border border-gray-200 dark:border-gray-700 shadow-xs text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 flex items-center justify-center text-xs font-bold"
+              className="bg-pcc-surface/95 dark:bg-pcc-dark-surface/95 min-w-[30px] min-h-[30px] px-2 py-1 rounded border border-pcc-control/70 dark:border-pcc-dark-control/70 shadow-xs text-pcc-ink dark:text-pcc-dark-ink hover:bg-pcc-mat dark:hover:bg-pcc-dark-mat focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus flex items-center justify-center text-xs font-bold"
               title="Zoom Out"
               aria-label="Zoom out belief graph"
             >
@@ -241,7 +241,7 @@ const GraphCanvas: React.FC<GraphCanvasProps> = ({
             <button
               type="button"
               onClick={resetView}
-              className="bg-white/95 dark:bg-gray-800/95 min-w-[34px] min-h-[30px] px-2 py-1 rounded border border-gray-200 dark:border-gray-700 shadow-xs text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 flex items-center justify-center text-[11px] font-semibold"
+              className="bg-pcc-surface/95 dark:bg-pcc-dark-surface/95 min-w-[34px] min-h-[30px] px-2 py-1 rounded border border-pcc-control/70 dark:border-pcc-dark-control/70 shadow-xs text-pcc-ink dark:text-pcc-dark-ink hover:bg-pcc-mat dark:hover:bg-pcc-dark-mat focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus flex items-center justify-center text-[11px] font-semibold"
               title="Fit to View"
               aria-label="Fit belief graph to view"
             >
@@ -251,16 +251,16 @@ const GraphCanvas: React.FC<GraphCanvasProps> = ({
         )}
 
         {/* Graph Legend */}
-        <div className="absolute bottom-2 left-3 z-20 pointer-events-none text-[11px] text-gray-500 dark:text-gray-400 bg-white/85 dark:bg-gray-900/85 px-2.5 py-0.5 rounded border border-gray-200 dark:border-gray-800">
-          <span>Solid border: Explicit</span>
+        <div className="absolute bottom-2 left-3 z-20 pointer-events-none text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary bg-pcc-surface/90 dark:bg-pcc-dark-surface/90 px-2.5 py-0.5 rounded border border-pcc-line dark:border-pcc-dark-line">
+          <span>Solid ●: Explicit</span>
           <span aria-hidden="true"> · </span>
-          <span>Dashed: AI Inferred</span>
+          <span>Dashed ◌: AI Inferred</span>
           <span aria-hidden="true"> · </span>
-          <span>Blue: Confirmed edits</span>
+          <span>Indigo: Confirmed edits</span>
         </div>
 
         {error && !data && !isLoading && (
-          <div className="p-6 text-center text-xs text-red-600 dark:text-red-400" role="alert">
+          <div className="p-6 text-center text-xs text-pcc-danger-ink dark:text-pcc-dark-danger-ink" role="alert">
             {error}
           </div>
         )}
@@ -286,7 +286,7 @@ const GraphCanvas: React.FC<GraphCanvasProps> = ({
               >
                 <path
                   d="M 0 0 L 10 5 L 0 10 z"
-                  className="fill-slate-400 dark:fill-slate-500"
+                  fill="var(--border-control)"
                 />
               </marker>
             </defs>

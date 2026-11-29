@@ -49,8 +49,8 @@ const AttributeEditor: React.FC<AttributeEditorProps> = ({
   if (isExistence) {
     const isPresent = currentValue === 'true';
     return (
-      <div className="grid grid-cols-[110px_1fr] sm:grid-cols-[130px_1fr] gap-3 items-center py-2.5 border-b border-gray-100 dark:border-gray-700 last:border-0 px-2 rounded-lg">
-        <span className="text-gray-700 dark:text-gray-300 font-medium text-xs sm:text-sm">
+      <div className="grid grid-cols-[110px_1fr] sm:grid-cols-[130px_1fr] gap-3 items-center py-2.5 border-b border-pcc-line/60 dark:border-pcc-dark-line/60 last:border-0 px-2 rounded-lg">
+        <span className="text-pcc-secondary dark:text-pcc-dark-secondary font-medium text-xs sm:text-sm">
           Existence
         </span>
         <div
@@ -58,8 +58,8 @@ const AttributeEditor: React.FC<AttributeEditorProps> = ({
           aria-label={`${entity.name} existence`}
           className={`flex rounded-md border overflow-hidden w-full ${
             isModified
-              ? 'border-blue-500 ring-1 ring-blue-300 dark:ring-blue-800'
-              : 'border-gray-300 dark:border-gray-600'
+              ? 'border-pcc-action ring-1 ring-pcc-action/30 dark:border-pcc-dark-action dark:ring-pcc-dark-action/30'
+              : 'border-pcc-control/70 dark:border-pcc-dark-control/70'
           }`}
         >
           <button
@@ -67,10 +67,10 @@ const AttributeEditor: React.FC<AttributeEditorProps> = ({
             onClick={() => onChange(entity.name, attribute.name, 'true')}
             disabled={isLoading}
             aria-pressed={isPresent}
-            className={`w-1/2 text-xs font-semibold py-2 px-2 transition-colors truncate disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${
+            className={`w-1/2 text-xs font-semibold py-2 px-2 transition-colors truncate disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus ${
               isPresent
-                ? 'bg-emerald-600 text-white'
-                : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700'
+                ? 'bg-pcc-evidence-ink text-white dark:bg-pcc-dark-evidence-ink dark:text-pcc-dark-canvas'
+                : 'bg-pcc-surface dark:bg-pcc-dark-surface text-pcc-secondary dark:text-pcc-dark-secondary hover:bg-pcc-mat dark:hover:bg-pcc-dark-mat'
             }`}
           >
             Present
@@ -80,10 +80,10 @@ const AttributeEditor: React.FC<AttributeEditorProps> = ({
             onClick={() => onChange(entity.name, attribute.name, 'false')}
             disabled={isLoading}
             aria-pressed={!isPresent}
-            className={`w-1/2 text-xs font-semibold py-2 px-2 transition-colors truncate disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${
+            className={`w-1/2 text-xs font-semibold py-2 px-2 transition-colors truncate disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pcc-focus dark:focus-visible:ring-pcc-dark-focus ${
               !isPresent
-                ? 'bg-red-600 text-white'
-                : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700'
+                ? 'bg-pcc-danger-ink text-white dark:bg-pcc-dark-danger-ink dark:text-pcc-dark-canvas'
+                : 'bg-pcc-surface dark:bg-pcc-dark-surface text-pcc-secondary dark:text-pcc-dark-secondary hover:bg-pcc-mat dark:hover:bg-pcc-dark-mat'
             }`}
           >
             Absent
@@ -94,14 +94,14 @@ const AttributeEditor: React.FC<AttributeEditorProps> = ({
   }
 
   return (
-    <div className="grid grid-cols-[110px_1fr] sm:grid-cols-[130px_1fr] gap-3 items-center py-2.5 border-b border-gray-100 dark:border-gray-700 last:border-0 px-2 rounded-lg">
+    <div className="grid grid-cols-[110px_1fr] sm:grid-cols-[130px_1fr] gap-3 items-center py-2.5 border-b border-pcc-line/60 dark:border-pcc-dark-line/60 last:border-0 px-2 rounded-lg">
       <label
         htmlFor={controlId}
-        className="text-gray-700 dark:text-gray-300 font-medium text-xs sm:text-sm capitalize leading-tight flex flex-col"
+        className="text-pcc-secondary dark:text-pcc-dark-secondary font-medium text-xs sm:text-sm capitalize leading-tight flex flex-col"
       >
         <span>{attribute.name.replace(/_/g, ' ')}</span>
         {isModified && (
-          <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 normal-case">
+          <span className="text-[11px] font-semibold text-pcc-action dark:text-pcc-dark-action normal-case">
             Edited
           </span>
         )}
@@ -117,7 +117,7 @@ const AttributeEditor: React.FC<AttributeEditorProps> = ({
               value={customValue}
               onChange={(e) => setCustomDraft({ attr: attribute, value: e.target.value })}
               placeholder="Type value..."
-              className="w-full bg-white dark:bg-gray-700 border border-blue-500 text-gray-900 dark:text-gray-100 text-sm rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full bg-pcc-surface dark:bg-pcc-dark-surface border border-pcc-action dark:border-pcc-dark-action text-pcc-ink dark:text-pcc-dark-ink text-sm rounded-md px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-pcc-focus dark:focus:ring-pcc-dark-focus"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && customValue.trim()) {
                   onChange(entity.name, attribute.name, customValue.trim());
@@ -137,14 +137,14 @@ const AttributeEditor: React.FC<AttributeEditorProps> = ({
                 }
               }}
               disabled={isLoading || !customValue.trim()}
-              className="bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold px-2.5 py-2 rounded-md disabled:bg-gray-300 dark:disabled:bg-gray-600 whitespace-nowrap"
+              className="bg-pcc-action text-pcc-action-contrast hover:bg-pcc-action-hover dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast dark:hover:bg-pcc-dark-action-hover text-xs font-semibold px-2.5 py-2 rounded-md disabled:opacity-45 whitespace-nowrap"
             >
               Save
             </button>
             <button
               type="button"
               onClick={() => setCustomDraft(null)}
-              className="text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100 px-2 py-1.5 rounded-md text-sm"
+              className="text-pcc-muted hover:text-pcc-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-ink px-2 py-1.5 rounded-md text-sm"
               aria-label="Cancel custom value"
               disabled={isLoading}
             >
@@ -164,10 +164,10 @@ const AttributeEditor: React.FC<AttributeEditorProps> = ({
                 }
               }}
               disabled={isLoading}
-              className={`w-full text-gray-900 dark:text-gray-100 text-sm rounded-md px-3 py-2 pr-8 appearance-none focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer transition-colors ${
+              className={`w-full text-pcc-ink dark:text-pcc-dark-ink text-sm rounded-md px-3 py-2 pr-8 appearance-none focus:outline-none focus:ring-2 focus:ring-pcc-focus dark:focus:ring-pcc-dark-focus cursor-pointer transition-colors ${
                 isModified
-                  ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/30 border'
-                  : 'border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 border hover:border-gray-400 dark:hover:border-gray-500'
+                  ? 'border-pcc-action bg-pcc-draft dark:border-pcc-dark-action dark:bg-pcc-dark-draft border'
+                  : 'border-pcc-control/70 dark:border-pcc-dark-control/70 bg-pcc-surface dark:bg-pcc-dark-surface border hover:border-pcc-action/60 dark:hover:border-pcc-dark-action/60'
               }`}
             >
               <option value="Unknown" disabled={currentValue !== 'Unknown'}>
@@ -185,12 +185,12 @@ const AttributeEditor: React.FC<AttributeEditorProps> = ({
                 )}
               <option
                 value="__custom__"
-                className="font-semibold text-blue-600 dark:text-blue-400 bg-gray-50 dark:bg-gray-800"
+                className="font-semibold text-pcc-action dark:text-pcc-dark-action bg-pcc-mat dark:bg-pcc-dark-mat"
               >
                 + Type custom...
               </option>
             </select>
-            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-gray-500 dark:text-gray-400">
+            <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center px-2 text-pcc-muted dark:text-pcc-dark-muted">
               <svg
                 className="h-4 w-4"
                 fill="none"

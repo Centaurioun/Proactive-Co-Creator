@@ -182,7 +182,7 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
         <div
           role="alert"
           data-testid="temporal-conflict-alert"
-          className="rounded-lg border border-red-400/60 bg-red-50 px-3 py-2 text-xs text-red-900 dark:border-red-700 dark:bg-red-950/50 dark:text-red-200"
+          className="rounded-lg border border-pcc-danger-ink/50 bg-pcc-danger px-3 py-2 text-xs text-pcc-danger-ink dark:border-pcc-dark-danger-ink/50 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink"
         >
           <strong>Chronology Conflict(s):</strong>{' '}
           {projection.conflicts.map((c) => c.description).join(' ')}
@@ -237,12 +237,12 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                     key={node.recordId}
                     className={`min-h-[62px] rounded-lg border p-2 text-xs ${
                       editingSectionId === node.sectionId
-                        ? 'border-indigo-500 bg-indigo-50/40 dark:bg-indigo-950/30'
+                        ? 'border-pcc-action bg-pcc-draft dark:border-pcc-dark-action dark:bg-pcc-dark-draft'
                         : 'border-pcc-line bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-surface'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-mono text-[10px] font-bold tabular-nums text-indigo-600 dark:text-indigo-300">
+                      <span className="font-mono text-[10px] font-bold tabular-nums text-pcc-action dark:text-pcc-dark-action">
                         #{node.presentationIndex}
                       </span>
                       <span className="truncate font-semibold">{node.sectionTitle}</span>
@@ -250,7 +250,7 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                         <button
                           type="button"
                           onClick={() => onJumpToSection(node.sectionId)}
-                          className="text-[10px] text-indigo-600 hover:underline dark:text-indigo-300"
+                          className="text-[10px] text-pcc-action hover:underline dark:text-pcc-dark-action"
                         >
                           Edit
                         </button>
@@ -281,7 +281,7 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                       key={link.id}
                       d={`M 2 ${y1} C 28 ${y1}, 28 ${y2}, 54 ${y2}`}
                       fill="none"
-                      stroke={link.kind === 'flashback' ? '#d97706' : '#0284c7'}
+                      stroke={link.kind === 'flashback' ? 'var(--accent-belief)' : 'var(--accent-primary)'}
                       strokeWidth={1.8}
                       strokeDasharray="4 3"
                     />
@@ -304,12 +304,12 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                       key={node.recordId}
                       className={`min-h-[62px] rounded-lg border p-2 text-xs ${
                         node.inConflictCycle
-                          ? 'border-red-500 bg-red-50/40 dark:bg-red-950/30'
+                          ? 'border-pcc-danger-ink bg-pcc-danger dark:border-pcc-dark-danger-ink dark:bg-pcc-dark-danger'
                           : 'border-pcc-line bg-pcc-surface dark:border-pcc-dark-line dark:bg-pcc-dark-surface'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="font-mono text-[10px] font-bold tabular-nums text-emerald-700 dark:text-emerald-300">
+                        <span className="font-mono text-[10px] font-bold tabular-nums text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
                           W#{node.worldOrderRank}
                         </span>
                         <span className="truncate font-semibold">{node.sectionTitle}</span>
@@ -330,7 +330,7 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
           {/* Undated / Ambiguous Lane */}
           {projection.undatedOrAmbiguousLane.length > 0 && (
             <div className="rounded-lg border border-pcc-line bg-pcc-surface p-2.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-surface">
-              <div className="mb-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+              <div className="mb-1.5 text-[11px] font-semibold text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                 Undated / Ambiguous Timeline Lane ({projection.undatedOrAmbiguousLane.length})
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -361,7 +361,7 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                   aria-label="Select scene to date"
                   value={activeSection.id}
                   onChange={(e) => setEditingSectionId(e.target.value)}
-                  className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  className="w-full rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
                 >
                   {sections.map((s, idx) => (
                     <option key={s.id} value={s.id}>
@@ -371,8 +371,8 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                 </select>
 
                 {dateCandidates.length > 0 && (
-                  <div className="space-y-1 rounded border border-indigo-400/30 bg-indigo-50/40 p-2 dark:bg-indigo-950/30">
-                    <div className="text-[10px] font-semibold uppercase tracking-wide text-indigo-800 dark:text-indigo-200">
+                  <div className="space-y-1 rounded border border-pcc-action/35 bg-pcc-draft p-2 dark:border-pcc-dark-action/35 dark:bg-pcc-dark-draft">
+                    <div className="text-[10px] font-semibold uppercase tracking-wide text-pcc-action dark:text-pcc-dark-action">
                       Detected Date/Time Cues in Prose ({dateCandidates.length})
                     </div>
                     <div className="flex flex-wrap gap-1">
@@ -382,7 +382,7 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                           type="button"
                           onClick={() => applyCandidateToForm(cand)}
                           title={cand.ambiguityNote || cand.suggestedIsoStart || cand.suggestedDisplayLabel}
-                          className="rounded border border-indigo-400/40 bg-pcc-surface px-1.5 py-0.5 text-[10px] hover:bg-indigo-100 dark:bg-pcc-dark-surface dark:hover:bg-indigo-900/50"
+                          className="rounded border border-pcc-action/35 bg-pcc-surface px-1.5 py-0.5 text-[10px] hover:border-pcc-action dark:border-pcc-dark-action/35 dark:bg-pcc-dark-surface"
                         >
                           “{cand.matchedText}” ({cand.suggestedPrecision})
                         </button>
@@ -470,7 +470,7 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
 
                 <button
                   type="submit"
-                  className="w-full rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+                  className="w-full rounded bg-pcc-action px-3 py-1.5 text-xs font-semibold text-pcc-action-contrast hover:bg-pcc-action-hover dark:bg-pcc-dark-action dark:text-pcc-dark-action-contrast dark:hover:bg-pcc-dark-action-hover"
                 >
                   Confirm &amp; Save Scene Time
                 </button>
@@ -482,7 +482,7 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                   aria-label="Earlier or source event"
                   value={relSourceId}
                   onChange={(e) => setRelSourceId(e.target.value)}
-                  className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  className="w-full rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
                 >
                   <option value="">Select first scene…</option>
                   {allNodes.map((n) => (
@@ -497,7 +497,7 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                   onChange={(e) =>
                     setRelRelation(e.target.value as RelativeTemporalEdge['relation'])
                   }
-                  className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  className="w-full rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
                 >
                   <option value="before">occurs BEFORE</option>
                   <option value="after">occurs AFTER</option>
@@ -508,7 +508,7 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                   aria-label="Target scene"
                   value={relTargetId}
                   onChange={(e) => setRelTargetId(e.target.value)}
-                  className="w-full rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  className="w-full rounded border border-pcc-control/70 bg-pcc-canvas px-2 py-1 text-[11px] dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas"
                 >
                   <option value="">Select second scene…</option>
                   {allNodes.map((n) => (
@@ -520,14 +520,14 @@ export const DualTrackTimelineV4: React.FC<DualTrackTimelineV4Props> = ({
                 <button
                   type="submit"
                   disabled={!relSourceId || !relTargetId || relSourceId === relTargetId}
-                  className="w-full rounded border border-pcc-line bg-pcc-canvas px-3 py-1.5 text-xs font-semibold hover:bg-pcc-surface disabled:opacity-45 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
+                  className="w-full rounded border border-pcc-control/70 bg-pcc-canvas px-3 py-1.5 text-xs font-semibold hover:bg-pcc-mat disabled:opacity-45 dark:border-pcc-dark-control/70 dark:bg-pcc-dark-canvas dark:hover:bg-pcc-dark-mat"
                 >
                   Save Relative Order Link
                 </button>
               </form>
             </>
           ) : (
-            <p className="rounded border border-amber-400/40 bg-amber-50/60 p-2 text-[11px] text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            <p className="rounded border border-pcc-stale-ink/35 bg-pcc-stale p-2 text-[11px] text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink">
               Chronology editing is paused under the active Reader Boundary.
             </p>
           )}

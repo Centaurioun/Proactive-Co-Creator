@@ -10,6 +10,11 @@ import type { OpportunityProposalInput } from '../../lib/narrative/opportunityPr
 import { buildClientBudgetDisclosure } from '../../lib/narrative/aiBudgetClient';
 import { validateExploredOpportunities } from '../../lib/narrative/projections/kinshipProjection';
 import { requestCreativeOpportunities } from '../../services/apiClient';
+import {
+  ATELIER_BTN_PRIMARY,
+  AtelierAsyncBanner,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 const OPPORTUNITY_CATEGORIES = [
   'character arc',
@@ -200,18 +205,26 @@ const AiOpportunityExplorer: React.FC<AiOpportunityExplorerProps> = ({
   };
 
   return (
-    <section aria-labelledby="explore-ai-heading" className="space-y-2.5 rounded border border-blue-200 bg-blue-50/30 p-3 dark:border-blue-900/60 dark:bg-blue-950/20">
-      <h4 id="explore-ai-heading" className="text-xs font-semibold text-gray-900 dark:text-gray-100">
-        Explore Improvements (AI)
-      </h4>
+    <section
+      aria-labelledby="explore-ai-heading"
+      className="pcc-draft-surface space-y-3 rounded-xl p-3.5"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 id="explore-ai-heading" className="text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+          Explore Improvements (AI)
+        </h4>
+        <AtelierStatusBadge tone="inference" label="Draft Exploration" />
+      </div>
       {!aiConfigured && (
-        <p role="status" className="rounded border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
-          AI exploration is unavailable because no AI provider is currently connected. Configure a provider in AI Settings; you can still record, stage, and review manual ideas below.
-        </p>
+        <AtelierAsyncBanner
+          tone="belief"
+          phaseLabel="No AI provider connected"
+          detail="Configure a provider in AI Settings to run AI exploration; you can still record, stage, and review manual ideas below."
+        />
       )}
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 text-xs text-pcc-ink dark:text-pcc-dark-ink">
         <label className="space-y-1">
-          <span className="font-medium">Scope</span>
+          <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Scope</span>
           <select
             value={exploreScope}
             onChange={(e) => {
@@ -227,7 +240,7 @@ const AiOpportunityExplorer: React.FC<AiOpportunityExplorerProps> = ({
         </label>
         {exploreScope === 'scene' && (
           <label className="space-y-1">
-            <span className="font-medium">Target Scene</span>
+            <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Target Scene</span>
             <select value={exploreTargetId} onChange={(e) => setExploreTargetId(e.target.value)} className={fieldClass}>
               <option value="">Choose scene…</option>
               {sections.map((s) => (
@@ -238,7 +251,7 @@ const AiOpportunityExplorer: React.FC<AiOpportunityExplorerProps> = ({
         )}
         {exploreScope === 'character' && (
           <label className="space-y-1">
-            <span className="font-medium">Target Character</span>
+            <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Target Character</span>
             <select value={exploreTargetId} onChange={(e) => setExploreTargetId(e.target.value)} className={fieldClass}>
               <option value="">Choose character…</option>
               {characters.map((c) => (
@@ -248,13 +261,20 @@ const AiOpportunityExplorer: React.FC<AiOpportunityExplorerProps> = ({
           </label>
         )}
       </div>
-      <fieldset className="space-y-1">
-        <legend className="text-[11px] font-medium text-gray-700 dark:text-gray-300">Categories</legend>
+      <fieldset className="space-y-1.5">
+        <legend className="text-[11px] font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Categories</legend>
         <div className="flex flex-wrap gap-1.5">
           {OPPORTUNITY_CATEGORIES.map((cat) => {
             const checked = selectedCategories.includes(cat);
             return (
-              <label key={cat} className="flex items-center gap-1 rounded border border-gray-200 bg-white px-2 py-0.5 text-[11px] dark:border-gray-700 dark:bg-gray-900">
+              <label
+                key={cat}
+                className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-[11px] transition-colors ${
+                  checked
+                    ? 'border-pcc-action bg-pcc-action/10 font-medium text-pcc-ink dark:border-pcc-dark-action dark:bg-pcc-dark-action/15 dark:text-pcc-dark-ink'
+                    : 'border-pcc-line bg-pcc-surface text-pcc-secondary dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-secondary'
+                }`}
+              >
                 <input
                   type="checkbox"
                   checked={checked}
@@ -271,7 +291,7 @@ const AiOpportunityExplorer: React.FC<AiOpportunityExplorerProps> = ({
         </div>
       </fieldset>
       <label className="block space-y-1 text-xs">
-        <span className="font-medium">Optional focus goal</span>
+        <span className="font-medium text-pcc-secondary dark:text-pcc-dark-secondary">Optional focus goal</span>
         <input
           type="text"
           maxLength={500}
@@ -281,10 +301,14 @@ const AiOpportunityExplorer: React.FC<AiOpportunityExplorerProps> = ({
           className={fieldClass}
         />
       </label>
-      <p className="text-[11px] text-gray-600 dark:text-gray-400 tabular-nums">
+      <p className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted tabular-nums">
         Preflight: {budgetDisclosure.inputChars.toLocaleString()} / {budgetDisclosure.maxInputChars.toLocaleString()} chars · ~{budgetDisclosure.estimatedInputTokens.toLocaleString()} / {budgetDisclosure.maxInputTokens.toLocaleString()} est. tokens.
       </p>
-      {budgetDisclosure.warning && <p role="alert" className="text-[11px] text-amber-800 dark:text-amber-300">{budgetDisclosure.warning}</p>}
+      {budgetDisclosure.warning && (
+        <p role="alert" className="text-[11px] font-medium text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
+          {budgetDisclosure.warning}
+        </p>
+      )}
       <button
         type="button"
         disabled={
@@ -295,12 +319,20 @@ const AiOpportunityExplorer: React.FC<AiOpportunityExplorerProps> = ({
           (exploreScope !== 'project' && !exploreTargetId)
         }
         onClick={() => void handleExplore()}
-        className="rounded bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-45"
+        className={ATELIER_BTN_PRIMARY}
       >
         {exploring ? 'Exploring ideas…' : 'Explore Improvements with AI'}
       </button>
-      {exploreError && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{exploreError}</p>}
-      {exploreStatus && <p role="status" className="text-xs text-emerald-700 dark:text-emerald-300">{exploreStatus}</p>}
+      {exploreError && (
+        <p role="alert" className="text-xs font-medium text-pcc-danger-ink dark:text-pcc-dark-danger-ink">
+          {exploreError}
+        </p>
+      )}
+      {exploreStatus && (
+        <p role="status" className="text-xs font-medium text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
+          {exploreStatus}
+        </p>
+      )}
     </section>
   );
 };

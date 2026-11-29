@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CreativeProject } from '../../shared/types';
 import {
   CreativeLock,
@@ -26,6 +26,17 @@ import {
 } from '../../lib/narrative/impact/impactAndRevertEngine';
 import { isAbortError, requestSpeculativeImpactAnalysis } from '../../services/apiClient';
 import type { SpeculativeImpactItem } from '../../shared/narrativeAiSchemas';
+import {
+  ATELIER_BTN_DANGER,
+  ATELIER_BTN_PRIMARY,
+  ATELIER_BTN_SECONDARY,
+  ATELIER_INPUT,
+  ATELIER_SEGMENT_GROUP,
+  ATELIER_SEGMENT_TAB,
+  ATELIER_SELECT,
+  AtelierAsyncBanner,
+  AtelierStatusBadge,
+} from '../ui/AtelierPrimitives';
 
 interface UnifiedProposalReviewModalProps {
   isOpen: boolean;
@@ -50,6 +61,12 @@ interface UnifiedProposalReviewModalProps {
   initialTab?: 'diff' | 'changemap' | 'locks' | 'receipts';
 }
 
+function formatChangeMapSvgLabel(text: string, maxChars = 24): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= maxChars) return trimmed;
+  return `${trimmed.slice(0, maxChars - 1)}…`;
+}
+
 function diffStateColor(state: ChangeMapDiffState): {
   stroke: string;
   fill: string;
@@ -57,29 +74,29 @@ function diffStateColor(state: ChangeMapDiffState): {
 } {
   if (state === 'added') {
     return {
-      stroke: '#34d399',
-      fill: '#064e3b',
-      badge: 'bg-emerald-950/80 text-emerald-300 border-emerald-500/40',
+      stroke: 'var(--accent-canon)',
+      fill: 'var(--accent-canon-tint)',
+      badge: 'border-pcc-evidence-ink/40 bg-pcc-evidence text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/40 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink',
     };
   }
   if (state === 'modified') {
     return {
-      stroke: '#fbbf24',
-      fill: '#78350f',
-      badge: 'bg-amber-950/80 text-amber-300 border-amber-500/40',
+      stroke: 'var(--accent-belief)',
+      fill: 'var(--accent-belief-tint)',
+      badge: 'border-pcc-stale-ink/40 bg-pcc-stale text-pcc-stale-ink dark:border-pcc-dark-stale-ink/40 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink',
     };
   }
   if (state === 'removed') {
     return {
-      stroke: '#f87171',
-      fill: '#7f1d1d',
-      badge: 'bg-rose-950/80 text-rose-300 border-rose-500/40',
+      stroke: 'var(--accent-danger)',
+      fill: 'var(--accent-danger-tint)',
+      badge: 'border-pcc-danger-ink/40 bg-pcc-danger text-pcc-danger-ink dark:border-pcc-dark-danger-ink/40 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink',
     };
   }
   return {
-    stroke: '#64748b',
-    fill: '#1e293b',
-    badge: 'bg-slate-800 text-slate-300 border-slate-700',
+    stroke: 'var(--border-control)',
+    fill: 'var(--bg-mat)',
+    badge: 'border-pcc-line bg-pcc-mat text-pcc-secondary dark:border-pcc-dark-line dark:bg-pcc-dark-mat dark:text-pcc-dark-secondary',
   };
 }
 
@@ -171,6 +188,26 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
     if (!workingProposal) return null;
     return buildNarrativeImpactAnalysis(project, workingProposal);
   }, [project, workingProposal]);
+
+  const modalContainerRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !applying) {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      previousFocusRef.current?.focus();
+    };
+  }, [isOpen, applying, onClose]);
 
   if (!isOpen) return null;
 
@@ -362,29 +399,37 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-pcc-ink/55 p-4 backdrop-blur-xs dark:bg-pcc-dark-mat/80"
       role="dialog"
       aria-modal="true"
       aria-labelledby="unified-proposal-modal-title"
       data-testid="unified-proposal-review-modal"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !applying) {
+          onClose();
+        }
+      }}
     >
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl">
+      <div
+        ref={modalContainerRef}
+        className="pcc-canon-surface flex max-h-[92vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl shadow-2xl"
+      >
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-pcc-line px-6 py-4 dark:border-pcc-dark-line">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 id="unified-proposal-modal-title" className="text-lg font-bold text-white">
+              <h2 id="unified-proposal-modal-title" className="pcc-editorial text-lg font-bold text-pcc-ink dark:text-pcc-dark-ink">
                 {workingProposal ? workingProposal.title : 'Creative Locks & Unified Proposal Engine (E3)'}
               </h2>
               {workingProposal && (
-                <span className="rounded border border-indigo-500/40 bg-indigo-950/70 px-2 py-0.5 font-mono text-[11px] text-indigo-300">
+                <span className="rounded border border-pcc-line bg-pcc-mat px-2 py-0.5 font-mono text-[11px] text-pcc-action pcc-tabular dark:border-pcc-dark-line dark:bg-pcc-dark-mat dark:text-pcc-dark-action">
                   Base r{workingProposal.baseRevision} · Patch {compiledPreview?.patchDigest.slice(0, 8)}
                 </span>
               )}
               {targetProjectLabel && (
                 <span
                   data-testid="e3-target-project-badge"
-                  className="rounded border border-sky-500/40 bg-sky-950/70 px-2 py-0.5 font-mono text-[11px] text-sky-200"
+                  className="rounded border border-pcc-action/40 bg-pcc-draft px-2 py-0.5 font-mono text-[11px] text-pcc-action dark:border-pcc-dark-action/40 dark:bg-pcc-dark-draft dark:text-pcc-dark-action"
                 >
                   Target Project: {targetProjectLabel}
                 </span>
@@ -392,13 +437,13 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               {workingProposal?.provenance?.sessionId && (
                 <span
                   data-testid="e3-provenance-badge"
-                  className="rounded border border-emerald-500/40 bg-emerald-950/70 px-2 py-0.5 font-mono text-[11px] text-emerald-300"
+                  className="rounded border border-pcc-evidence-ink/40 bg-pcc-evidence px-2 py-0.5 font-mono text-[11px] text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/40 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink"
                 >
                   Origin: {workingProposal.originOperation} · Session {workingProposal.provenance.sessionId.slice(0, 12)}
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
               {workingProposal
                 ? workingProposal.rationale
                 : 'Manage Hard Structural Locks and Soft Advisory Constraints, or undo the last applied proposal.'}
@@ -461,7 +506,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                 setActiveTab('diff');
                 setFeedback(null);
               }}
-              className="rounded-lg border border-indigo-500/40 bg-indigo-950/60 px-3 py-1.5 text-xs font-semibold text-indigo-200 hover:bg-indigo-900/60 disabled:opacity-50"
+              className={ATELIER_BTN_SECONDARY}
             >
               Stage Sample Proposal
             </button>
@@ -471,7 +516,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                 data-testid="e3-undo-last-proposal-btn"
                 disabled={applying}
                 onClick={() => void handleApplySelected(lastUndoProposal)}
-                className="rounded-lg border border-amber-500/40 bg-amber-950/50 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-900/60 disabled:opacity-50"
+                className={ATELIER_BTN_SECONDARY}
               >
                 Undo Last Applied Proposal
               </button>
@@ -480,7 +525,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               type="button"
               data-testid="close-unified-proposal-modal-btn"
               onClick={onClose}
-              className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+              className={ATELIER_BTN_SECONDARY}
             >
               Close
             </button>
@@ -488,19 +533,15 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-950/60 px-6 py-2.5 text-xs">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-pcc-line bg-pcc-mat/60 px-6 py-2.5 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-mat/60">
+          <div className={`${ATELIER_SEGMENT_GROUP} flex-wrap`}>
             {workingProposal && (
               <>
                 <button
                   type="button"
                   data-testid="e3-tab-diff"
                   onClick={() => setActiveTab('diff')}
-                  className={`rounded-lg px-3 py-1.5 font-semibold ${
-                    activeTab === 'diff'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                  }`}
+                  className={ATELIER_SEGMENT_TAB(activeTab === 'diff')}
                 >
                   Exact Before / After Diff ({compiledPreview?.selectedHunkCount ?? 0} Hunks,{' '}
                   {compiledPreview?.selectedModelOpCount ?? 0} Model Ops)
@@ -509,11 +550,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                   type="button"
                   data-testid="e3-tab-changemap"
                   onClick={() => setActiveTab('changemap')}
-                  className={`rounded-lg px-3 py-1.5 font-semibold ${
-                    activeTab === 'changemap'
-                      ? 'bg-indigo-600 text-white'
-                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                  }`}
+                  className={ATELIER_SEGMENT_TAB(activeTab === 'changemap')}
                 >
                   Visual Change Map (V7) ({changeMap?.nodes.length ?? 0} Nodes, {changeMap?.edges.length ?? 0} Edges)
                 </button>
@@ -523,11 +560,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               type="button"
               data-testid="e3-tab-locks"
               onClick={() => setActiveTab('locks')}
-              className={`rounded-lg px-3 py-1.5 font-semibold ${
-                activeTab === 'locks' || (!workingProposal && activeTab !== 'receipts')
-                  ? 'bg-amber-600 text-white'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-              }`}
+              className={ATELIER_SEGMENT_TAB(activeTab === 'locks' || (!workingProposal && activeTab !== 'receipts'))}
             >
               Creative Locks ({activeLocks.filter((l) => l.active).length} Active)
             </button>
@@ -535,11 +568,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               type="button"
               data-testid="e3-tab-receipts"
               onClick={() => setActiveTab('receipts')}
-              className={`rounded-lg px-3 py-1.5 font-semibold ${
-                activeTab === 'receipts'
-                  ? 'bg-sky-600 text-white'
-                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-              }`}
+              className={ATELIER_SEGMENT_TAB(activeTab === 'receipts')}
             >
               Applied Receipts &amp; Selective Revert ({appliedReceipts.length})
             </button>
@@ -547,29 +576,26 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
 
           {workingProposal?.status === 'applied' ? (
             <div className="flex items-center gap-2">
-              <span
-                data-testid="e3-applied-badge"
-                className="rounded border border-emerald-500/40 bg-emerald-950/70 px-2.5 py-1 font-semibold text-emerald-200"
-              >
-                Applied Atomically
+              <span data-testid="e3-applied-badge">
+                <AtelierStatusBadge tone="canon" label="Applied Atomically" />
               </span>
             </div>
           ) : (
             compiledPreview && (
               <div className="flex items-center gap-2">
                 {compiledPreview.hardBlockCount > 0 ? (
-                  <span
-                    data-testid="e3-hard-block-badge"
-                    className="rounded border border-rose-500/40 bg-rose-950/70 px-2.5 py-1 font-semibold text-rose-200"
-                  >
-                    {compiledPreview.hardBlockCount} Hard Block(s) — Apply Disabled
+                  <span data-testid="e3-hard-block-badge">
+                    <AtelierStatusBadge
+                      tone="danger"
+                      label={`${compiledPreview.hardBlockCount} Hard Block(s) — Apply Disabled`}
+                    />
                   </span>
                 ) : (
-                  <span
-                    data-testid="e3-ready-badge"
-                    className="rounded border border-emerald-500/40 bg-emerald-950/70 px-2.5 py-1 font-semibold text-emerald-200"
-                  >
-                    Validated &amp; Ready to Apply
+                  <span data-testid="e3-ready-badge">
+                    <AtelierStatusBadge
+                      tone="canon"
+                      label="Validated & Ready to Apply"
+                    />
                   </span>
                 )}
               </div>
@@ -579,15 +605,12 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
 
         {/* Feedback & Conflict Diagnostics */}
         {feedback && (
-          <div
-            data-testid="e3-feedback-banner"
-            className={`mx-6 mt-3 rounded-lg border px-3.5 py-2 text-xs ${
-              feedback.type === 'ok'
-                ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200'
-                : 'border-rose-500/40 bg-rose-950/40 text-rose-200'
-            }`}
-          >
-            {feedback.text}
+          <div data-testid="e3-feedback-banner" className="mx-6 mt-3">
+            <AtelierAsyncBanner
+              tone={feedback.type === 'ok' ? 'canon' : 'danger'}
+              role={feedback.type === 'ok' ? 'status' : 'alert'}
+              phaseLabel={feedback.text}
+            />
           </div>
         )}
 
@@ -596,7 +619,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
           workingProposal?.status !== 'applied' && (
           <div
             data-testid="e3-diagnostics-list"
-            className="mx-6 mt-3 space-y-1.5 rounded-xl border border-slate-800 bg-slate-950/80 p-3 text-xs"
+            className="mx-6 mt-3 space-y-1.5 rounded-xl border border-pcc-line bg-pcc-canvas/70 p-3 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/70"
           >
             {compiledPreview.diagnostics.map((diag) => (
               <div
@@ -604,11 +627,11 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                 data-testid={`e3-diagnostic-${diag.code}`}
                 className={`flex items-start gap-2 rounded-lg border px-3 py-2 ${
                   diag.severity === 'hard-block'
-                    ? 'border-rose-500/40 bg-rose-950/40 text-rose-200'
-                    : 'border-amber-500/40 bg-amber-950/30 text-amber-200'
+                    ? 'border-pcc-danger-ink/35 bg-pcc-danger text-pcc-danger-ink dark:border-pcc-dark-danger-ink/35 dark:bg-pcc-dark-danger dark:text-pcc-dark-danger-ink'
+                    : 'border-pcc-stale-ink/35 bg-pcc-stale text-pcc-stale-ink dark:border-pcc-dark-stale-ink/35 dark:bg-pcc-dark-stale dark:text-pcc-dark-stale-ink'
                 }`}
               >
-                <span className="rounded bg-black/40 px-1.5 py-0.5 font-mono text-[10px] uppercase">
+                <span className="rounded border border-current/25 bg-pcc-surface/70 px-1.5 py-0.5 font-mono text-[10px] uppercase dark:bg-pcc-dark-surface/70">
                   {diag.severity} · {diag.code}
                 </span>
                 <span>{diag.message}</span>
@@ -625,7 +648,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               {/* Manuscript Hunks */}
               {workingProposal.manuscriptHunks.length > 0 && (
                 <div className="space-y-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-pcc-muted dark:text-pcc-dark-muted">
                     Manuscript Diff Hunks ({workingProposal.manuscriptHunks.length})
                   </h3>
                   {workingProposal.manuscriptHunks.map((hunk) => {
@@ -635,22 +658,22 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                       <div
                         key={hunk.id}
                         data-testid={`e3-manuscript-hunk-${hunk.id}`}
-                        className={`rounded-xl border p-4 space-y-3 ${
+                        className={`rounded-xl border p-4 space-y-3 transition-opacity ${
                           isSelected
-                            ? 'border-indigo-500/40 bg-slate-950/80'
-                            : 'border-slate-800 bg-slate-950/40 opacity-60'
+                            ? 'border-pcc-action/45 bg-pcc-canvas/55 dark:border-pcc-dark-action/45 dark:bg-pcc-dark-canvas/55'
+                            : 'border-pcc-line bg-pcc-mat/40 opacity-65 dark:border-pcc-dark-line dark:bg-pcc-dark-mat/40'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-white">
+                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                             <input
                               type="checkbox"
                               data-testid={`e3-select-hunk-${hunk.id}`}
                               checked={isSelected}
                               onChange={() => handleToggleItemSelection(hunk.id)}
-                              className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-600"
+                              className="h-4 w-4 rounded border-pcc-control dark:border-pcc-dark-control"
                             />
-                            <span>
+                            <span className="pcc-tabular">
                               {hunk.sectionTitle} · {hunk.operation.toUpperCase()} UTF-16 [{hunk.startOffset}..
                               {hunk.endOffset}]
                             </span>
@@ -659,26 +682,26 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                             type="button"
                             data-testid={`e3-inline-edit-hunk-btn-${hunk.id}`}
                             onClick={() => setEditingHunkId(isEditing ? null : hunk.id)}
-                            className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700"
+                            className={ATELIER_BTN_SECONDARY}
                           >
                             {isEditing ? 'Done Editing' : 'Edit Staged Text'}
                           </button>
                         </div>
 
-                        <p className="text-xs text-slate-400">{hunk.rationale}</p>
+                        <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">{hunk.rationale}</p>
 
-                        <div className="grid gap-3 sm:grid-cols-2 text-xs">
-                          <div className="rounded-lg border border-rose-500/30 bg-rose-950/20 p-3">
-                            <div className="text-[10px] font-semibold uppercase text-rose-300">
+                        <div className="grid gap-3 text-xs sm:grid-cols-2">
+                          <div className="rounded-lg border border-pcc-danger-ink/30 bg-pcc-danger p-3 dark:border-pcc-dark-danger-ink/30 dark:bg-pcc-dark-danger">
+                            <div className="text-[10px] font-semibold uppercase tracking-wide text-pcc-danger-ink dark:text-pcc-dark-danger-ink pcc-tabular">
                               Before (Base r{workingProposal.baseRevision})
                             </div>
-                            <div className="mt-1.5 font-serif text-slate-200 whitespace-pre-wrap">
+                            <div className="pcc-editorial mt-1.5 whitespace-pre-wrap text-sm text-pcc-ink dark:text-pcc-dark-ink">
                               {hunk.expectedText || '(Insertion point — empty span)'}
                             </div>
                           </div>
 
-                          <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3">
-                            <div className="text-[10px] font-semibold uppercase text-emerald-300">
+                          <div className="rounded-lg border border-pcc-evidence-ink/30 bg-pcc-evidence p-3 dark:border-pcc-dark-evidence-ink/30 dark:bg-pcc-dark-evidence">
+                            <div className="text-[10px] font-semibold uppercase tracking-wide text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
                               After (Staged Replacement)
                             </div>
                             {isEditing ? (
@@ -687,10 +710,10 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                                 value={hunk.replacementText}
                                 onChange={(e) => handleInlineEditHunkReplacement(hunk.id, e.target.value)}
                                 rows={4}
-                                className="mt-1.5 w-full rounded border border-emerald-500/50 bg-slate-950 p-2 font-serif text-xs text-white"
+                                className={`${ATELIER_INPUT} pcc-editorial mt-1.5 w-full text-sm`}
                               />
                             ) : (
-                              <div className="mt-1.5 font-serif text-slate-100 whitespace-pre-wrap">
+                              <div className="pcc-editorial mt-1.5 whitespace-pre-wrap text-sm text-pcc-ink dark:text-pcc-dark-ink">
                                 {hunk.replacementText || '(Deleted span)'}
                               </div>
                             )}
@@ -705,7 +728,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               {/* Story Model Operations */}
               {workingProposal.modelOperations.length > 0 && (
                 <div className="space-y-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-pcc-muted dark:text-pcc-dark-muted">
                     Canonical Story Model Operations ({workingProposal.modelOperations.length})
                   </h3>
                   {workingProposal.modelOperations.map((op) => {
@@ -715,24 +738,22 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                       <div
                         key={op.id}
                         data-testid={`e3-model-op-${op.id}`}
-                        className={`rounded-xl border p-4 space-y-2.5 ${
+                        className={`rounded-xl border p-4 space-y-2.5 transition-opacity ${
                           isSelected
-                            ? 'border-indigo-500/40 bg-slate-950/80'
-                            : 'border-slate-800 bg-slate-950/40 opacity-60'
+                            ? 'border-pcc-action/45 bg-pcc-canvas/55 dark:border-pcc-dark-action/45 dark:bg-pcc-dark-canvas/55'
+                            : 'border-pcc-line bg-pcc-mat/40 opacity-65 dark:border-pcc-dark-line dark:bg-pcc-dark-mat/40'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-white">
+                          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                             <input
                               type="checkbox"
                               data-testid={`e3-select-op-${op.id}`}
                               checked={isSelected}
                               onChange={() => handleToggleItemSelection(op.id)}
-                              className="h-4 w-4 rounded border-slate-600 bg-slate-900 text-indigo-600"
+                              className="h-4 w-4 rounded border-pcc-control dark:border-pcc-dark-control"
                             />
-                            <span className="rounded bg-slate-800 px-2 py-0.5 font-mono text-[10px] uppercase text-indigo-300">
-                              {op.action} {op.targetType}
-                            </span>
+                            <AtelierStatusBadge tone="action" label={`${op.action} ${op.targetType}`} />
                             <span>
                               {op.targetLabel}
                               {op.field ? ` · ${op.field}` : ''}
@@ -740,7 +761,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                           </label>
                           <div className="flex items-center gap-2">
                             {op.dependencyIds.length > 0 && (
-                              <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-400">
+                              <span className="rounded border border-pcc-line bg-pcc-mat px-2 py-0.5 text-[10px] text-pcc-muted dark:border-pcc-dark-line dark:bg-pcc-dark-mat dark:text-pcc-dark-muted">
                                 Depends on: {op.dependencyIds.join(', ')}
                               </span>
                             )}
@@ -749,7 +770,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                                 type="button"
                                 data-testid={`e3-inline-edit-op-btn-${op.id}`}
                                 onClick={() => setEditingModelOpId(isEditing ? null : op.id)}
-                                className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-700"
+                                className={ATELIER_BTN_SECONDARY}
                               >
                                 {isEditing ? 'Done Editing' : 'Edit Value'}
                               </button>
@@ -757,25 +778,31 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                           </div>
                         </div>
 
-                        <p className="text-xs text-slate-400">{op.rationale}</p>
+                        <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">{op.rationale}</p>
 
-                        <div className="grid gap-3 sm:grid-cols-2 text-xs">
-                          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5">
-                            <div className="text-[10px] uppercase text-slate-500">Before Value</div>
-                            <div className="mt-1 text-slate-300">{op.beforeValue || '(None)'}</div>
+                        <div className="grid gap-3 text-xs sm:grid-cols-2">
+                          <div className="pcc-reference-surface rounded-lg p-2.5">
+                            <div className="text-[10px] uppercase tracking-wide text-pcc-muted dark:text-pcc-dark-muted">
+                              Before Value
+                            </div>
+                            <div className="mt-1 text-pcc-secondary dark:text-pcc-dark-secondary">
+                              {op.beforeValue || '(None)'}
+                            </div>
                           </div>
-                          <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-2.5">
-                            <div className="text-[10px] uppercase text-emerald-300">Proposed Value</div>
+                          <div className="rounded-lg border border-pcc-evidence-ink/30 bg-pcc-evidence p-2.5 dark:border-pcc-dark-evidence-ink/30 dark:bg-pcc-dark-evidence">
+                            <div className="text-[10px] uppercase tracking-wide text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
+                              Proposed Value
+                            </div>
                             {isEditing ? (
                               <input
                                 type="text"
                                 data-testid={`e3-op-input-${op.id}`}
                                 value={op.afterValue ?? ''}
                                 onChange={(e) => handleInlineEditModelOpValue(op.id, e.target.value)}
-                                className="mt-1 w-full rounded border border-emerald-500/50 bg-slate-950 px-2 py-1 text-xs text-white"
+                                className={`${ATELIER_INPUT} mt-1 w-full py-1 text-xs`}
                               />
                             ) : (
-                              <div className="mt-1 font-medium text-emerald-100">
+                              <div className="mt-1 font-medium text-pcc-ink dark:text-pcc-dark-ink">
                                 {op.afterValue || (op.action === 'delete' ? '(Deleted / Excluded)' : '(Empty)')}
                               </div>
                             )}
@@ -790,17 +817,15 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               {workingProposal.speculativeImpacts && workingProposal.speculativeImpacts.length > 0 && (
                 <div
                   data-testid="e3-speculative-impacts-panel"
-                  className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-4 space-y-2 text-xs"
+                  className="pcc-draft-surface space-y-2 rounded-xl p-4 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-bold uppercase tracking-wider text-amber-200">
+                    <span className="font-bold uppercase tracking-wider text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                       Speculative Creative Consequences (Non-Binding · Author Review)
                     </span>
-                    <span className="rounded bg-amber-900/50 px-2 py-0.5 text-[10px] text-amber-200">
-                      Does not mutate canon directly
-                    </span>
+                    <AtelierStatusBadge tone="belief" label="Does not mutate canon directly" />
                   </div>
-                  <ul className="space-y-1 text-amber-100/90 list-disc pl-5">
+                  <ul className="list-disc space-y-1 pl-5 text-pcc-ink dark:text-pcc-dark-ink">
                     {workingProposal.speculativeImpacts.map((impact) => (
                       <li key={impact.id}>
                         <strong>{impact.targetLabel}</strong> ({impact.targetKind}): {impact.summary}
@@ -817,49 +842,48 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
             <div className="space-y-4" data-testid="v7-visual-change-map">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold text-white">
+                  <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                     Deterministic Visual Change Map (V7)
                   </h3>
-                  <p className="text-xs text-slate-400">
-                    Computed strictly from <code className="text-slate-200">base + validated patch + current selection</code>. Toggle any operation in the Diff tab to watch this projection re-compile live.
+                  <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
+                    Computed strictly from <code className="font-mono text-pcc-ink dark:text-pcc-dark-ink">base + validated patch + current selection</code>. Toggle any operation in the Diff tab to watch this projection re-compile live.
                   </p>
                 </div>
-                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                    <div className="inline-flex rounded-lg border border-slate-700 bg-slate-900 p-0.5">
-                      {([
-                        ['before', 'Before'],
-                        ['after', 'After'],
-                        ['changes-only', 'Changes-Only'],
-                      ] as const).map(([mKey, mLabel]) => (
-                        <button
-                          key={mKey}
-                          type="button"
-                          data-testid={`v7-mode-${mKey}`}
-                          onClick={() => setChangeMapMode(mKey)}
-                          className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                            changeMapMode === mKey
-                              ? 'bg-indigo-600 text-white'
-                              : 'text-slate-300 hover:text-white'
-                          }`}
-                        >
-                          {mLabel}
-                        </button>
-                      ))}
-                    </div>
-                    <span className="rounded border border-emerald-500/40 bg-emerald-950/60 px-2 py-0.5 text-emerald-300">
-                      +{changeMap.summaryCounts.addedNodes} Nodes / +{changeMap.summaryCounts.addedEdges} Edges
-                    </span>
-                    <span className="rounded border border-amber-500/40 bg-amber-950/60 px-2 py-0.5 text-amber-300">
-                      ~{changeMap.summaryCounts.modifiedNodes} Nodes / ~{changeMap.summaryCounts.modifiedEdges} Edges
-                    </span>
-                    <span className="rounded border border-rose-500/40 bg-rose-950/60 px-2 py-0.5 text-rose-300">
-                      -{changeMap.summaryCounts.removedNodes} Nodes / -{changeMap.summaryCounts.removedEdges} Edges
-                    </span>
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <div className={ATELIER_SEGMENT_GROUP}>
+                    {([
+                      ['before', 'Before'],
+                      ['after', 'After'],
+                      ['changes-only', 'Changes-Only'],
+                    ] as const).map(([mKey, mLabel]) => (
+                      <button
+                        key={mKey}
+                        type="button"
+                        data-testid={`v7-mode-${mKey}`}
+                        onClick={() => setChangeMapMode(mKey)}
+                        className={ATELIER_SEGMENT_TAB(changeMapMode === mKey)}
+                      >
+                        {mLabel}
+                      </button>
+                    ))}
                   </div>
+                  <AtelierStatusBadge
+                    tone="canon"
+                    label={`+${changeMap.summaryCounts.addedNodes} Nodes / +${changeMap.summaryCounts.addedEdges} Edges`}
+                  />
+                  <AtelierStatusBadge
+                    tone="belief"
+                    label={`~${changeMap.summaryCounts.modifiedNodes} Nodes / ~${changeMap.summaryCounts.modifiedEdges} Edges`}
+                  />
+                  <AtelierStatusBadge
+                    tone="danger"
+                    label={`-${changeMap.summaryCounts.removedNodes} Nodes / -${changeMap.summaryCounts.removedEdges} Edges`}
+                  />
                 </div>
+              </div>
 
-                {/* SVG Graph Projection */}
-                <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950 p-4">
+              {/* SVG Graph Projection */}
+              <div className="overflow-x-auto rounded-xl border border-pcc-line bg-pcc-canvas p-4 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
                 {(() => {
                   const visibleNodes = changeMap.nodes.filter((n) => {
                     if (changeMapMode === 'changes-only') return n.diffState !== 'unchanged';
@@ -874,113 +898,115 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     return e.diffState !== 'removed';
                   });
                   return (
-                <svg
-                  viewBox="0 0 680 320"
-                  className="mx-auto h-72 w-full max-w-[680px]"
-                  role="img"
-                  aria-label="Visual Change Map SVG projection of affected narrative nodes and relationships"
-                  data-testid="v7-change-map-svg"
-                >
-                  {/* Directed Edges */}
-                  {visibleEdges.map((edge) => {
-                    const src = nodeMap.get(edge.sourceNodeId);
-                    const tgt = nodeMap.get(edge.targetNodeId);
-                    if (!src || !tgt) return null;
-                    const colors = diffStateColor(edge.diffState);
-                    const midX = (src.x + tgt.x) / 2;
-                    const midY = (src.y + tgt.y) / 2;
-                    return (
-                      <g key={edge.id}>
-                        <line
-                          x1={src.x}
-                          y1={src.y}
-                          x2={tgt.x}
-                          y2={tgt.y}
-                          stroke={colors.stroke}
-                          strokeWidth={2.5}
-                          strokeDasharray={edge.diffState === 'removed' ? '6 4' : undefined}
-                        />
-                        <rect
-                          x={midX - 58}
-                          y={midY - 11}
-                          width={116}
-                          height={20}
-                          rx={5}
-                          fill="#0f172a"
-                          stroke={colors.stroke}
-                          strokeWidth={1}
-                        />
-                        <text
-                          x={midX}
-                          y={midY + 3}
-                          textAnchor="middle"
-                          fill="#e2e8f0"
-                          fontSize={10}
-                        >
-                          {edge.label.slice(0, 18)}
-                        </text>
-                      </g>
-                    );
-                  })}
+                    <svg
+                      viewBox="0 0 680 320"
+                      className="mx-auto h-72 w-full max-w-[680px]"
+                      role="img"
+                      aria-label="Visual Change Map SVG projection of affected narrative nodes and relationships"
+                      data-testid="v7-change-map-svg"
+                    >
+                      {/* Directed Edges */}
+                      {visibleEdges.map((edge) => {
+                        const src = nodeMap.get(edge.sourceNodeId);
+                        const tgt = nodeMap.get(edge.targetNodeId);
+                        if (!src || !tgt) return null;
+                        const colors = diffStateColor(edge.diffState);
+                        const midX = (src.x + tgt.x) / 2;
+                        const midY = (src.y + tgt.y) / 2;
+                        return (
+                          <g key={edge.id}>
+                            <title>{edge.label}</title>
+                            <line
+                              x1={src.x}
+                              y1={src.y}
+                              x2={tgt.x}
+                              y2={tgt.y}
+                              stroke={colors.stroke}
+                              strokeWidth={2.5}
+                              strokeDasharray={edge.diffState === 'removed' ? '6 4' : undefined}
+                            />
+                            <rect
+                              x={midX - 78}
+                              y={midY - 11}
+                              width={156}
+                              height={20}
+                              rx={5}
+                              fill="var(--bg-sheet)"
+                              stroke={colors.stroke}
+                              strokeWidth={1}
+                            />
+                            <text
+                              x={midX}
+                              y={midY + 3}
+                              textAnchor="middle"
+                              fill="var(--text-primary)"
+                              fontSize={10}
+                            >
+                              {formatChangeMapSvgLabel(edge.label, 24)}
+                            </text>
+                          </g>
+                        );
+                      })}
 
-                  {/* Nodes */}
-                  {visibleNodes.map((node) => {
-                    const colors = diffStateColor(node.diffState);
-                    return (
-                      <g key={node.id} transform={`translate(${node.x}, ${node.y})`}>
-                        <rect
-                          x={-72}
-                          y={-22}
-                          width={144}
-                          height={44}
-                          rx={10}
-                          fill={colors.fill}
-                          stroke={colors.stroke}
-                          strokeWidth={2}
-                        />
-                        <text
-                          x={0}
-                          y={-4}
-                          textAnchor="middle"
-                          fill="#ffffff"
-                          fontSize={11}
-                          fontWeight="bold"
-                        >
-                          {node.label.slice(0, 18)}
-                        </text>
-                        <text
-                          x={0}
-                          y={12}
-                          textAnchor="middle"
-                          fill="#cbd5e1"
-                          fontSize={9}
-                        >
-                          {node.diffState.toUpperCase()} · {node.category}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
+                      {/* Nodes */}
+                      {visibleNodes.map((node) => {
+                        const colors = diffStateColor(node.diffState);
+                        return (
+                          <g key={node.id} transform={`translate(${node.x}, ${node.y})`}>
+                            <title>{node.label}</title>
+                            <rect
+                              x={-92}
+                              y={-22}
+                              width={184}
+                              height={44}
+                              rx={10}
+                              fill={colors.fill}
+                              stroke={colors.stroke}
+                              strokeWidth={2}
+                            />
+                            <text
+                              x={0}
+                              y={-4}
+                              textAnchor="middle"
+                              fill="var(--text-primary)"
+                              fontSize={11}
+                              fontWeight="bold"
+                            >
+                              {formatChangeMapSvgLabel(node.label, 26)}
+                            </text>
+                            <text
+                              x={0}
+                              y={12}
+                              textAnchor="middle"
+                              fill="var(--text-secondary)"
+                              fontSize={9}
+                            >
+                              {node.diffState.toUpperCase()} · {node.category}
+                            </text>
+                          </g>
+                        );
+                      })}
+                    </svg>
                   );
                 })()}
               </div>
 
               {/* Accessible Tabular Fallback */}
-              <div className="overflow-x-auto rounded-xl border border-slate-800 bg-slate-950/70">
+              <div className="overflow-x-auto rounded-xl border border-pcc-line bg-pcc-canvas/50 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/50">
                 <table
                   data-testid="v7-change-map-table"
-                  className="w-full text-left text-xs text-slate-200"
+                  className="w-full text-left text-xs text-pcc-ink dark:text-pcc-dark-ink"
                 >
-                  <thead className="border-b border-slate-800 bg-slate-900/80 text-[10px] uppercase text-slate-400">
+                  <thead className="border-b border-pcc-line bg-pcc-mat text-[10px] uppercase text-pcc-secondary dark:border-pcc-dark-line dark:bg-pcc-dark-mat dark:text-pcc-dark-secondary">
                     <tr>
-                      <th className="px-3.5 py-2">Target</th>
-                      <th className="px-3.5 py-2">Kind</th>
-                      <th className="px-3.5 py-2">Diff State</th>
-                      <th className="px-3.5 py-2">Before</th>
-                      <th className="px-3.5 py-2">After</th>
+                      <th className="px-3.5 py-2 font-semibold">Target</th>
+                      <th className="px-3.5 py-2 font-semibold">Kind</th>
+                      <th className="px-3.5 py-2 font-semibold">Diff State</th>
+                      <th className="px-3.5 py-2 font-semibold">Before</th>
+                      <th className="px-3.5 py-2 font-semibold">After</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/70">
+                  <tbody className="divide-y divide-pcc-line/70 dark:divide-pcc-dark-line/70">
                     {changeMap.nodes
                       .filter((n) =>
                         changeMapMode === 'changes-only'
@@ -991,15 +1017,15 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                       )
                       .map((n) => (
                       <tr key={n.id}>
-                        <td className="px-3.5 py-2 font-semibold text-white">{n.label}</td>
-                        <td className="px-3.5 py-2 text-slate-400">{n.category}</td>
+                        <td className="px-3.5 py-2 font-semibold text-pcc-ink dark:text-pcc-dark-ink">{n.label}</td>
+                        <td className="px-3.5 py-2 text-pcc-muted dark:text-pcc-dark-muted">{n.category}</td>
                         <td className="px-3.5 py-2">
-                          <span className={`rounded border px-2 py-0.5 text-[10px] uppercase ${diffStateColor(n.diffState).badge}`}>
+                          <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase ${diffStateColor(n.diffState).badge}`}>
                             {n.diffState}
                           </span>
                         </td>
-                        <td className="px-3.5 py-2 text-slate-400">{n.beforeSummary}</td>
-                        <td className="px-3.5 py-2 text-slate-200">{n.afterSummary}</td>
+                        <td className="px-3.5 py-2 text-pcc-secondary dark:text-pcc-dark-secondary">{n.beforeSummary}</td>
+                        <td className="px-3.5 py-2 text-pcc-ink dark:text-pcc-dark-ink">{n.afterSummary}</td>
                       </tr>
                     ))}
                     {changeMap.edges
@@ -1012,17 +1038,17 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                       )
                       .map((e) => (
                       <tr key={e.id}>
-                        <td className="px-3.5 py-2 font-semibold text-white">
+                        <td className="px-3.5 py-2 font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                           {e.sourceLabel} → {e.targetLabel}
                         </td>
-                        <td className="px-3.5 py-2 text-slate-400">relationship</td>
+                        <td className="px-3.5 py-2 text-pcc-muted dark:text-pcc-dark-muted">relationship</td>
                         <td className="px-3.5 py-2">
-                          <span className={`rounded border px-2 py-0.5 text-[10px] uppercase ${diffStateColor(e.diffState).badge}`}>
+                          <span className={`rounded border px-2 py-0.5 text-[10px] font-semibold uppercase ${diffStateColor(e.diffState).badge}`}>
                             {e.diffState}
                           </span>
                         </td>
-                        <td className="px-3.5 py-2 text-slate-400">{e.beforeLabel || '(None)'}</td>
-                        <td className="px-3.5 py-2 text-slate-200">{e.afterLabel || '(Removed)'}</td>
+                        <td className="px-3.5 py-2 text-pcc-secondary dark:text-pcc-dark-secondary">{e.beforeLabel || '(None)'}</td>
+                        <td className="px-3.5 py-2 text-pcc-ink dark:text-pcc-dark-ink">{e.afterLabel || '(Removed)'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1033,14 +1059,14 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               {impactReport && (
                 <div
                   data-testid="v7-structural-impact-panel"
-                  className="rounded-xl border border-indigo-500/35 bg-indigo-950/20 p-4 space-y-2.5 text-xs"
+                  className="pcc-reference-surface rounded-xl p-4 space-y-2.5 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="font-semibold text-indigo-200">
+                      <div className="font-semibold text-pcc-action dark:text-pcc-dark-action">
                         Deterministic Narrative Impact Analysis (Direct vs. Structurally Affected)
                       </div>
-                      <p className="text-[11px] text-slate-400">
+                      <p className="text-[11px] text-pcc-secondary dark:text-pcc-dark-secondary pcc-tabular">
                         Direct changes:{' '}
                         {impactReport.directChanges.manuscriptHunks.length +
                           impactReport.directChanges.modelOperations.length}{' '}
@@ -1053,7 +1079,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                         <button
                           type="button"
                           onClick={() => speculativeAbortRef.current?.abort()}
-                          className="rounded border border-rose-500/40 bg-rose-950/40 px-2.5 py-1 text-[11px] font-semibold text-rose-200"
+                          className={ATELIER_BTN_DANGER}
                         >
                           Cancel AI Check
                         </button>
@@ -1062,7 +1088,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                           type="button"
                           data-testid="v7-run-ai-speculative-btn"
                           onClick={() => void handleRunSpeculativeImpact()}
-                          className="rounded border border-amber-500/40 bg-amber-950/40 px-2.5 py-1 text-[11px] font-semibold text-amber-200 hover:bg-amber-900/40"
+                          className={ATELIER_BTN_SECONDARY}
                         >
                           Run AI Speculative Ripple Check
                         </button>
@@ -1071,7 +1097,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                   </div>
 
                   {impactReport.structurallyAffectedReferences.length === 0 ? (
-                    <div className="text-[11px] text-slate-400">
+                    <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted">
                       No unmodified scenes, relationships, threads, or epistemic records reference the selected targets.
                     </div>
                   ) : (
@@ -1079,46 +1105,48 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                       {impactReport.structurallyAffectedReferences.slice(0, 12).map((ref) => (
                         <div
                           key={ref.id}
-                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5 text-[11px]"
+                          className="pcc-canon-surface flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-1.5 text-[11px]"
                         >
                           <div>
-                            <span className="font-semibold text-slate-100">{ref.targetLabel}</span>{' '}
-                            <span className="text-slate-400">({ref.referenceKind})</span> — {ref.reason}
+                            <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">{ref.targetLabel}</span>{' '}
+                            <span className="text-pcc-muted dark:text-pcc-dark-muted">({ref.referenceKind})</span> —{' '}
+                            <span className="text-pcc-secondary dark:text-pcc-dark-secondary">{ref.reason}</span>
                           </div>
-                          <span className="rounded bg-indigo-950 px-1.5 py-0.5 font-mono text-[10px] text-indigo-300">
-                            {ref.linkedChangeLabel}
-                          </span>
+                          <AtelierStatusBadge tone="action" label={ref.linkedChangeLabel} />
                         </div>
                       ))}
                     </div>
                   )}
 
                   {speculativeError && (
-                    <div
-                      data-testid="v7-speculative-error"
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2 text-[11px] text-rose-200"
-                    >
-                      <span>{speculativeError}</span>
-                      <button
-                        type="button"
-                        onClick={() => void handleRunSpeculativeImpact()}
-                        className="rounded border border-rose-400/50 px-2 py-0.5 font-semibold"
-                      >
-                        Retry
-                      </button>
+                    <div data-testid="v7-speculative-error">
+                      <AtelierAsyncBanner
+                        tone="danger"
+                        role="alert"
+                        phaseLabel={speculativeError}
+                        actions={
+                          <button
+                            type="button"
+                            onClick={() => void handleRunSpeculativeImpact()}
+                            className={ATELIER_BTN_SECONDARY}
+                          >
+                            Retry
+                          </button>
+                        }
+                      />
                     </div>
                   )}
 
                   {speculativeItems.length > 0 && (
                     <div
                       data-testid="v7-ai-speculative-list"
-                      className="rounded-lg border border-amber-500/35 bg-amber-950/25 p-3 space-y-1.5"
+                      className="pcc-draft-surface space-y-1.5 rounded-lg p-3"
                     >
-                      <div className="font-semibold text-amber-200">
+                      <div className="font-semibold text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                         AI Speculative Downstream Ripples (Non-Binding · Does Not Mutate Canon)
                       </div>
                       {speculativeItems.map((item, idx) => (
-                        <div key={`${item.id}-${idx}`} className="text-[11px] text-amber-100/90">
+                        <div key={`${item.id}-${idx}`} className="text-[11px] text-pcc-ink dark:text-pcc-dark-ink">
                           • <strong>{item.targetLabel}</strong> ({item.targetKind} · {item.severity}): {item.rationale}
                         </div>
                       ))}
@@ -1128,12 +1156,12 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
               )}
 
               {changeMap.speculativeDownstreamNotes.length > 0 && (
-                <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-3.5 space-y-1.5 text-xs">
-                  <div className="font-semibold text-amber-200">
+                <div className="pcc-draft-surface space-y-1.5 rounded-xl p-3.5 text-xs">
+                  <div className="font-semibold text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
                     Speculative Downstream Review Hints (Non-Binding)
                   </div>
                   {changeMap.speculativeDownstreamNotes.map((note) => (
-                    <div key={note.id} className="text-amber-300/90">
+                    <div key={note.id} className="text-pcc-ink dark:text-pcc-dark-ink">
                       • <strong>{note.targetLabel}:</strong> {note.reason}
                     </div>
                   ))}
@@ -1146,15 +1174,15 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
           {activeTab === 'receipts' && (
             <div className="space-y-3" data-testid="e3-applied-receipts-panel">
               <div>
-                <h3 className="text-sm font-semibold text-white">
+                <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                   Applied Proposal History &amp; Safe Selective Revert
                 </h3>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                   Revert an earlier applied proposal without undoing unrelated later edits. If a later edit overwrote the same span or attribute, Selective Revert refuses safely with diagnostics instead of clobbering your work.
                 </p>
               </div>
               {appliedReceipts.length === 0 ? (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
+                <div className="pcc-reference-surface rounded-xl p-6 text-center text-xs text-pcc-muted dark:text-pcc-dark-muted">
                   No applied Unified Proposals recorded on this project yet.
                 </div>
               ) : (
@@ -1163,20 +1191,18 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     <div
                       key={receipt.id}
                       data-testid={`applied-receipt-${receipt.id}`}
-                      className="rounded-xl border border-slate-800 bg-slate-950/80 p-4 text-xs space-y-2"
+                      className="rounded-xl border border-pcc-line bg-pcc-canvas/55 p-4 text-xs space-y-2 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/55"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
-                          <div className="font-semibold text-white">{receipt.title}</div>
-                          <div className="text-[11px] text-slate-400">
+                          <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">{receipt.title}</div>
+                          <div className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted pcc-tabular">
                             Applied r{receipt.baseRevision} → r{receipt.appliedAtRevision} · {receipt.originOperation} · {receipt.appliedManuscriptHunks.length} hunk(s), {receipt.appliedModelOperations.length} model op(s)
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
                           {receipt.revertedByRevision ? (
-                            <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-400">
-                              Reverted at r{receipt.revertedByRevision}
-                            </span>
+                            <AtelierStatusBadge tone="neutral" label={`Reverted at r${receipt.revertedByRevision}`} />
                           ) : (
                             <button
                               type="button"
@@ -1202,7 +1228,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                                   text: `${plan.summary} Review and apply to commit.`,
                                 });
                               }}
-                              className="rounded-lg border border-sky-500/40 bg-sky-950/60 px-3 py-1.5 text-xs font-semibold text-sky-200 hover:bg-sky-900/60"
+                              className={ATELIER_BTN_SECONDARY}
                             >
                               Preview Selective Revert in E3
                             </button>
@@ -1220,25 +1246,27 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
           {(activeTab === 'locks' || (!workingProposal && activeTab !== 'receipts')) && (
             <div className="space-y-4" data-testid="creative-locks-manager">
               <div>
-                <h3 className="text-sm font-semibold text-white">
+                <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                   Creative Locks &amp; Constraints (Hard Structural vs. Soft Advisory)
                 </h3>
-                <p className="text-xs text-slate-400">
-                  <strong className="text-rose-300">Hard Structural Locks</strong> deterministically block any proposal hunk or model operation that deletes or alters the locked target.{' '}
-                  <strong className="text-amber-300">Soft Advisory Constraints</strong> inject into AI context and show non-blocking review warnings.
+                <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
+                  <strong className="text-pcc-danger-ink dark:text-pcc-dark-danger-ink">Hard Structural Locks</strong> deterministically block any proposal hunk or model operation that deletes or alters the locked target.{' '}
+                  <strong className="text-pcc-stale-ink dark:text-pcc-dark-stale-ink">Soft Advisory Constraints</strong> inject into AI context and show non-blocking review warnings.
                 </p>
               </div>
 
               {/* Repeatable + Add Lock Builder */}
-              <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3 text-xs">
-                <div className="font-semibold text-slate-200">+ Add Creative Lock or Custom Rule Row</div>
+              <div className="rounded-xl border border-pcc-line bg-pcc-canvas/60 p-4 space-y-3 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/60">
+                <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                  + Add Creative Lock or Custom Rule Row
+                </div>
                 <div className="grid gap-2.5 sm:grid-cols-3">
                   <select
                     aria-label="Lock hardness"
                     data-testid="new-lock-hardness-select"
                     value={newLockHardness}
                     onChange={(e) => setNewLockHardness(e.target.value as CreativeLockHardness)}
-                    className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-200"
+                    className={`${ATELIER_SELECT} text-xs`}
                   >
                     <option value="hard-structural">Hard Structural Lock (Blocks Apply)</option>
                     <option value="soft-advisory">Soft Advisory Constraint (Warning Only)</option>
@@ -1249,7 +1277,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     data-testid="new-lock-kind-select"
                     value={newLockTargetKind}
                     onChange={(e) => setNewLockTargetKind(e.target.value as CreativeLockTargetKind)}
-                    className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-200"
+                    className={`${ATELIER_SELECT} text-xs`}
                   >
                     <option value="entity">Character / Entity</option>
                     <option value="attribute">Entity Attribute</option>
@@ -1265,7 +1293,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     placeholder="Target name (e.g. Arya, tone, Scene 1)"
                     value={newLockTargetLabel}
                     onChange={(e) => setNewLockTargetLabel(e.target.value)}
-                    className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-200"
+                    className={`${ATELIER_INPUT} text-xs`}
                   />
                 </div>
 
@@ -1276,7 +1304,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     placeholder="Attribute / Field (optional, e.g. Role)"
                     value={newLockAttributeKey}
                     onChange={(e) => setNewLockAttributeKey(e.target.value)}
-                    className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-200"
+                    className={`${ATELIER_INPUT} text-xs`}
                   />
                   <input
                     type="text"
@@ -1284,7 +1312,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     placeholder="Required value / phrase (optional)"
                     value={newLockExpectedValue}
                     onChange={(e) => setNewLockExpectedValue(e.target.value)}
-                    className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-200"
+                    className={`${ATELIER_INPUT} text-xs`}
                   />
                   <input
                     type="text"
@@ -1292,7 +1320,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     placeholder="Rule rationale (e.g. Must remain alive through Act II)"
                     value={newLockRuleText}
                     onChange={(e) => setNewLockRuleText(e.target.value)}
-                    className="rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-200"
+                    className={`${ATELIER_INPUT} text-xs`}
                   />
                 </div>
 
@@ -1301,7 +1329,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     type="button"
                     data-testid="add-creative-lock-btn"
                     onClick={handleAddCreativeLock}
-                    className="rounded-lg bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-500"
+                    className={ATELIER_BTN_PRIMARY}
                   >
                     + Add Lock
                   </button>
@@ -1315,39 +1343,34 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     <div
                       key={lock.id}
                       data-testid="creative-lock-row"
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/80 px-4 py-3 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-pcc-line bg-pcc-canvas/55 px-4 py-3 text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas/55"
                     >
                       <div className="space-y-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
-                              lock.hardness === 'hard-structural'
-                                ? 'bg-rose-950 text-rose-300 border border-rose-500/40'
-                                : 'bg-amber-950 text-amber-300 border border-amber-500/40'
-                            }`}
-                          >
-                            {lock.hardness}
-                          </span>
-                          <span className="font-semibold text-white">
+                          <AtelierStatusBadge
+                            tone={lock.hardness === 'hard-structural' ? 'danger' : 'belief'}
+                            label={lock.hardness}
+                          />
+                          <span className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
                             {lock.targetLabel}
                             {lock.attributeKey ? `.${lock.attributeKey}` : ''}
                           </span>
                           {lock.expectedValue && (
-                            <span className="font-mono text-[11px] text-emerald-300">
+                            <span className="font-mono text-[11px] text-pcc-evidence-ink dark:text-pcc-dark-evidence-ink">
                               = &ldquo;{lock.expectedValue}&rdquo;
                             </span>
                           )}
-                          <span className="text-[11px] text-slate-500">v{lock.version}</span>
+                          <span className="text-[11px] text-pcc-muted dark:text-pcc-dark-muted pcc-tabular">v{lock.version}</span>
                         </div>
-                        <div className="text-slate-400">{lock.ruleText}</div>
+                        <div className="text-pcc-secondary dark:text-pcc-dark-secondary">{lock.ruleText}</div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-slate-300">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
                           <input
                             type="checkbox"
                             checked={lock.active}
                             onChange={() => handleToggleLockActive(lock.id)}
-                            className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900"
+                            className="h-3.5 w-3.5 rounded border-pcc-control dark:border-pcc-dark-control"
                           />
                           Active
                         </label>
@@ -1355,7 +1378,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                           type="button"
                           data-testid={`remove-lock-${lock.id}`}
                           onClick={() => handleRemoveLock(lock.id)}
-                          className="rounded border border-rose-500/30 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-950/40"
+                          className={ATELIER_BTN_DANGER}
                         >
                           Remove
                         </button>
@@ -1364,7 +1387,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                   ))}
                 </div>
               ) : (
-                <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-6 text-center text-xs text-slate-400">
+                <div className="pcc-reference-surface rounded-xl p-6 text-center text-xs text-pcc-muted dark:text-pcc-dark-muted">
                   No Creative Locks defined yet. Add a hard structural lock or soft advisory constraint above.
                 </div>
               )}
@@ -1374,11 +1397,11 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
 
         {/* Footer Commit Bar — All 4 Explicit Preview Outcomes (`CE-04.6`, `CE-05.1`) */}
         {workingProposal && (
-          <div className="border-t border-slate-800 bg-slate-950 px-6 py-4 text-xs space-y-3">
+          <div className="border-t border-pcc-line bg-pcc-mat/70 px-6 py-4 text-xs space-y-3 dark:border-pcc-dark-line dark:bg-pcc-dark-mat/70">
             {createdAltResult && (
               <div
                 data-testid="e3-alt-created-banner"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-950/35 px-3 py-2 text-emerald-200"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-pcc-evidence-ink/35 bg-pcc-evidence px-3 py-2 text-pcc-evidence-ink dark:border-pcc-dark-evidence-ink/35 dark:bg-pcc-dark-evidence dark:text-pcc-dark-evidence-ink"
               >
                 <span>
                   Created independent Alternative Project <strong>“{createdAltResult.name}”</strong>. Your current project remains active and unmodified.
@@ -1388,7 +1411,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     type="button"
                     data-testid="e3-continue-current-btn"
                     onClick={() => setCreatedAltResult(null)}
-                    className="rounded border border-emerald-400/50 bg-emerald-900/40 px-2.5 py-1 font-semibold text-emerald-100"
+                    className={ATELIER_BTN_SECONDARY}
                   >
                     Continue Current Project
                   </button>
@@ -1400,7 +1423,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                         onOpenAlternativeProject(createdAltResult.id);
                         onClose();
                       }}
-                      className="rounded bg-indigo-600 px-2.5 py-1 font-semibold text-white hover:bg-indigo-500"
+                      className={ATELIER_BTN_PRIMARY}
                     >
                       Open Alternative
                     </button>
@@ -1410,28 +1433,28 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
             )}
 
             {altPromptOpen && onSaveAsAlternativeProject && (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-indigo-500/40 bg-indigo-950/30 p-2.5">
+              <div className="pcc-draft-surface flex flex-wrap items-center gap-2 rounded-lg p-2.5">
                 <input
                   type="text"
                   data-testid="e3-alt-name-input"
                   value={altProjectName}
                   onChange={(e) => setAltProjectName(e.target.value)}
                   placeholder={`${project.name} — Alternative`}
-                  className="min-w-[220px] flex-1 rounded border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-white"
+                  className={`${ATELIER_INPUT} min-w-[220px] flex-1 py-1.5 text-xs`}
                 />
                 <button
                   type="button"
                   data-testid="e3-confirm-save-alt-btn"
                   disabled={creatingAlt}
                   onClick={() => void handleCreateAlternativeFromModal()}
-                  className="rounded bg-indigo-600 px-3 py-1.5 font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                  className={ATELIER_BTN_PRIMARY}
                 >
                   {creatingAlt ? 'Cloning Independently…' : 'Create Independent Alternative'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setAltPromptOpen(false)}
-                  className="rounded border border-slate-700 px-2.5 py-1.5 text-slate-300"
+                  className={ATELIER_BTN_SECONDARY}
                 >
                   Cancel
                 </button>
@@ -1439,19 +1462,20 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-slate-400">
+              <div className="text-pcc-secondary dark:text-pcc-dark-secondary pcc-tabular">
                 Selected:{' '}
-                <strong className="text-white">
+                <strong className="text-pcc-ink dark:text-pcc-dark-ink">
                   {(compiledPreview?.selectedHunkCount ?? 0) + (compiledPreview?.selectedModelOpCount ?? 0)}
                 </strong>{' '}
-                operation(s) · Target Base: <strong className="text-white">r{workingProposal.baseRevision}</strong>
+                operation(s) · Target Base:{' '}
+                <strong className="text-pcc-ink dark:text-pcc-dark-ink">r{workingProposal.baseRevision}</strong>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   data-testid="e3-continue-exploring-btn"
                   onClick={onClose}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                  className={ATELIER_BTN_SECONDARY}
                 >
                   Continue Exploring
                 </button>
@@ -1466,7 +1490,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                         text: `Saved "${workingProposal.title}" as a non-canonical proposal draft.`,
                       });
                     }}
-                    className="rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-800"
+                    className={ATELIER_BTN_SECONDARY}
                   >
                     Save as Draft
                   </button>
@@ -1476,7 +1500,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     type="button"
                     data-testid="e3-save-as-alternative-btn"
                     onClick={() => setAltPromptOpen((prev) => !prev)}
-                    className="rounded-lg border border-indigo-500/50 bg-indigo-950/60 px-3 py-2 text-xs font-semibold text-indigo-200 hover:bg-indigo-900/60"
+                    className={ATELIER_BTN_SECONDARY}
                   >
                     Save as Alternative Project
                   </button>
@@ -1486,7 +1510,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                   data-testid="e3-apply-selected-changes-btn"
                   disabled={!compiledPreview?.canApply || applying}
                   onClick={() => void handleApplySelected(workingProposal)}
-                  className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-40"
+                  className={ATELIER_BTN_PRIMARY}
                 >
                   {applying ? 'Committing Atomically…' : 'Apply to Current Project'}
                 </button>
