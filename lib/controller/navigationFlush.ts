@@ -17,6 +17,7 @@ export interface NavigationFlushDeps {
   isCompositionPending: () => boolean;
   flushDraft?: (() => Promise<DraftFlushResult>) | null;
   notify: (message: string) => void;
+  isNavigationCurrent?: () => boolean;
 }
 
 /**
@@ -86,6 +87,11 @@ export async function executeNavigationWithFlush(
       deps.notify('Wait for the active backup restore to finish before leaving this workspace.');
       return false;
     }
+  }
+
+  if (deps.isNavigationCurrent && !deps.isNavigationCurrent()) {
+    deps.notify('The workspace changed while saving. Choose your destination again.');
+    return false;
   }
 
   await action();

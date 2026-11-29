@@ -45,6 +45,46 @@ export interface OperationActivityRecord {
   cancellable: boolean;
 }
 
+export interface OperationReportPayload {
+  id: string;
+  projectId: string;
+  revision: number;
+  label: string;
+  category: OperationActivityCategory;
+  phase: OperationActivityPhase;
+  detail?: string;
+  durableSaved?: boolean;
+  recoveryHint?: string;
+}
+
+export interface ProjectActivityPayload {
+  projectId: string;
+  revision: number;
+  summary: string;
+}
+
+export function mergeReportedOperationActivity(
+  report: OperationReportPayload,
+  existing: OperationActivityRecord | undefined,
+  now: number
+): OperationActivityRecord {
+  const sameOperation = existing?.id === report.id && existing.projectId === report.projectId;
+  return {
+    id: report.id,
+    projectId: report.projectId,
+    revision: report.revision,
+    label: report.label,
+    category: report.category,
+    phase: report.phase,
+    detail: report.detail,
+    cancellable: false,
+    startedAt: sameOperation ? existing.startedAt : now,
+    updatedAt: now,
+    durableSaved: report.durableSaved ?? (sameOperation ? existing.durableSaved : undefined),
+    recoveryHint: report.recoveryHint,
+  };
+}
+
 export type OperationActivityAction =
   | {
       type: 'START';

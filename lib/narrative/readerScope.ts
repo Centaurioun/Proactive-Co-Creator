@@ -2,6 +2,7 @@ import { buildEntityMentionRegex } from '../consistencyChecker.ts';
 import type { CreativeProject, Entity, Relationship, StoryBible } from '../../shared/types.ts';
 import type { ManuscriptSection, QaHistoryEntry } from '../../shared/narrativeTypes.ts';
 import type { CreativeSession } from '../../shared/creativeSessionTypes.ts';
+import type { PinnedStoryElement } from '../../shared/storyLabTypes.ts';
 import { isTextBoundary } from './evidenceRegistry.ts';
 import { manuscriptSections } from './manuscriptModel.ts';
 import { buildDualTrackChronology } from './intelligence/chronologyEngine.ts';
@@ -24,6 +25,28 @@ export interface ReaderPerspectiveState {
   readerCutoffOrder: number | null; // 1-based presentation order
   readerCutoffCharOffset: number | null; // UTF-16 offset inside cutoff section
   worldTimeFilter: 'all' | 'sync-to-reader' | string;
+}
+
+export function filterPinnedStoryElementsForReaderScope(
+  pins: readonly PinnedStoryElement[],
+  permittedSectionIds: ReadonlySet<string>,
+  permittedEntityIds: ReadonlySet<string>
+): PinnedStoryElement[] {
+  return pins.filter((pin) => {
+    if (pin.kind === 'section') return permittedSectionIds.has(pin.targetId);
+    if (pin.kind === 'entity') return permittedEntityIds.has(pin.targetId);
+    return false;
+  });
+}
+
+export function getPinnedStoryElementDisplayLabel(
+  pin: PinnedStoryElement,
+  readerScoped: boolean
+): string {
+  if (!readerScoped) return pin.label;
+  if (pin.kind === 'section') return 'Pinned section';
+  if (pin.kind === 'entity') return 'Pinned entity';
+  return 'Pinned item';
 }
 
 export const DEFAULT_READER_PERSPECTIVE_STATE: ReaderPerspectiveState = {
@@ -412,6 +435,7 @@ export function filterCreativeSessionsForReaderScope(
  */
 export function guardActionUnderReaderScope(
   actionKind:
+    | 'author-workspace-write'
     | 'full-story-develop'
     | 'full-project-diagnostics'
     | 'project-export'
@@ -427,6 +451,12 @@ export function guardActionUnderReaderScope(
   state: ReaderPerspectiveState
 ): { allowed: boolean; reason?: string } {
   if (state.mode !== 'reader') return { allowed: true };
+  if (actionKind === 'author-workspace-write') {
+    return {
+      allowed: false,
+      reason: 'Switch to Author Perspective before saving author workspace changes.',
+    };
+  }
   if (actionKind === 'full-story-develop') {
     return {
       allowed: false,
@@ -739,8 +769,10 @@ export function buildReaderScopedProjectView(
     return sectionsOk && chapterOk && entityOk;
   });
 
-  const scopedPinnedElements = (narrative.pinnedElements ?? []).filter(
-    (pin) => permittedSectionIds.has(pin.targetId) || permittedEntityIds.has(pin.targetId)
+  const scopedPinnedElements = filterPinnedStoryElementsForReaderScope(
+    narrative.pinnedElements ?? [],
+    permittedSectionIds,
+    permittedEntityIds
   );
 
   return {

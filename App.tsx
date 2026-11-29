@@ -59,6 +59,7 @@ import {
   applyCreativeWorkspaceMetadataToProject,
   createCreativeSession,
 } from './lib/narrative/sessions/creativeSessionEngine';
+import { CompanionPinnedElements } from './components/companion/CompanionPinnedElements';
 import {
   resolveCitationDiffCard,
   type CitationAnchorInput,
@@ -67,13 +68,14 @@ import {
   buildReaderScopedProjectView,
   buildReaderScopedProjection,
   DEFAULT_READER_PERSPECTIVE_STATE,
+  guardActionUnderReaderScope,
   type ReaderPerspectiveState,
 } from './lib/narrative/readerScope';
 import { manuscriptSections, manuscriptText } from './lib/narrative/manuscriptModel';
 import { parseProjectBackup, registryReport, safeFilename } from './lib/narrative/recovery';
 import { prepareFullFidelityRestoreCopy } from './lib/narrative/recovery/fullFidelityRecovery';
 import { createSaltLedgerSampleProject } from './lib/narrative/sample/saltLedgerSample';
-import type { OperationReportPayload } from './components/workspace/hub/EncryptedAndR2BackupSection';
+import type { OperationReportPayload, ProjectActivityPayload } from './lib/controller/useOperationActivity';
 import {
   buildContentExportEntries,
   downloadBinaryFile,
@@ -111,6 +113,8 @@ import {
 } from './lib/workspacePreference';
 import { useProjectPersistence } from './lib/controller/useProjectPersistence';
 import { useDurableWorkspaceActions } from './lib/controller/useDurableWorkspaceActions';
+import { cancelOperationTicket } from './lib/controller/aiTicketCoordinator';
+import { resolveProposalModalProject } from './lib/controller/projectListSync';
 import { useCanonicalPlanHandlers, useGlobalWorkspaceShortcuts } from './lib/controller/useCanonicalPlanHandlers';
 import {
   AUTO_BACKUP_PREF_KEY,
@@ -126,6 +130,7 @@ import { useProviderHubStatus } from './lib/controller/useProviderHubStatus';
 import {
   deriveTicketOperationActivities,
   filterOperationsForReaderScope,
+  mergeReportedOperationActivity,
   persistOperationCenterHistory,
   restoreOperationCenterHistoryOnLaunch,
   type OperationActivityRecord,
@@ -245,6 +250,10 @@ function App() {
   const [readerPerspectiveState, setReaderPerspectiveState] = useState<ReaderPerspectiveState>(
     DEFAULT_READER_PERSPECTIVE_STATE
   );
+  const readerPerspectiveRef = useRef(readerPerspectiveState);
+  useLayoutEffect(() => {
+    readerPerspectiveRef.current = readerPerspectiveState;
+  }, [readerPerspectiveState]);
   const [focusedPassageSelection, setFocusedPassageSelection] =
     useState<PassageFocusAnchor | null>(null);
   const [companionCitationAnchor, setCompanionCitationAnchor] =
@@ -259,6 +268,7 @@ function App() {
   const compositionPendingRef = useRef(false);
   const restorePendingRef = useRef(false);
   const flushDraftRef = useRef<(() => Promise<DraftFlushResult>) | null>(null);
+  const navigationIntentRef = useRef(0);
 
   const [mobileTab, setMobileTab] = useState<MobileTab>('graph');
   const [showOutputDrawer, setShowOutputDrawer] = useState<boolean>(false);
@@ -346,6 +356,8 @@ function App() {
   }, []);
 
   const navigateWithFlush = useCallback((action: () => void | Promise<void>) => {
+    const navigationIntent = ++navigationIntentRef.current;
+    const originProjectId = activeProjectRef.current.id;
     void executeNavigationWithFlush(
       {
         isDraftDirty: () => draftDirtyRef.current,
@@ -353,10 +365,63 @@ function App() {
         isCompositionPending: () => compositionPendingRef.current,
         flushDraft: flushDraftRef.current,
         notify: setStatusNotification,
+        isNavigationCurrent: () =>
+          navigationIntent === navigationIntentRef.current &&
+          activeProjectRef.current.id === originProjectId,
       },
       action
     );
   }, []);
+
+  const navigateToSection = useCallback(
+    (sectionId: string, afterNavigate?: () => void) => {
+      navigateWithFlush(() => {
+        const currentProject = activeProjectRef.current;
+        const sectionExists = manuscriptSections(currentProject).some(
+          (section) => section.id === sectionId
+        );
+        const currentProjection = buildReaderScopedProjection(
+          currentProject,
+          readerPerspectiveRef.current
+        );
+        const isRestricted =
+          currentProjection.isReaderScoped || currentProjection.isWorldTimeFiltered;
+        if (!sectionExists || (isRestricted && !currentProjection.permittedSectionIds.has(sectionId))) {
+          setStatusNotification('That section is no longer available in the current reader scope.');
+          return;
+        }
+        setFocusedSectionId(sectionId);
+        setWorkspaceMode('write');
+        afterNavigate?.();
+      });
+    },
+    [navigateWithFlush]
+  );
+
+  const navigateToEntity = useCallback(
+    (entityId: string) => {
+      navigateWithFlush(() => {
+        const currentProject = activeProjectRef.current;
+        const entityExists = currentProject.snapshot.entities.some(
+          (entity) => entity.id === entityId
+        );
+        const currentProjection = buildReaderScopedProjection(
+          currentProject,
+          readerPerspectiveRef.current
+        );
+        const isRestricted =
+          currentProjection.isReaderScoped || currentProjection.isWorldTimeFiltered;
+        if (!entityExists || (isRestricted && !currentProjection.permittedEntityIds.has(entityId))) {
+          setStatusNotification('That entity is no longer available in the current reader scope.');
+          return;
+        }
+        setSelectedEntityId(entityId);
+        setRightPanelTab('inspector');
+        setWorkspaceMode('world');
+      });
+    },
+    [navigateWithFlush]
+  );
 
   const providerHub = useProviderHubStatus();
 
@@ -720,10 +785,13 @@ function App() {
   }, []);
 
   // Kept in App.tsx for releaseQualification contract check.
-  const handleSwitchProject = (projectId: string) => {
+  const handleSwitchProject = (projectId: string, afterSwitch?: () => void) => {
     navigateWithFlush(() => {
       const current = activeProjectRef.current;
-      if (projectId === current.id) return;
+      if (projectId === current.id) {
+        afterSwitch?.();
+        return;
+      }
 
       const switchRes = prepareProjectSwitch({
         currentProject: current,
@@ -751,6 +819,7 @@ function App() {
           expectedPersistedRevision: switchRes.projectToFlush.persistedRevision,
         });
       }
+      afterSwitch?.();
     });
   };
 
@@ -801,6 +870,10 @@ function App() {
     () => buildReaderScopedProjectView(activeProject, readerProjection),
     [activeProject, readerProjection]
   );
+  const readerScopedPinStrip = readerProjection.isReaderScoped || readerProjection.isWorldTimeFiltered;
+  const visiblePinnedElements = readerScopedPinStrip
+    ? studioScopedProject.narrative?.pinnedElements ?? []
+    : activeProject.narrative?.pinnedElements ?? [];
   const resetReaderBoundary = useCallback(() => {
     setReaderPerspectiveState(DEFAULT_READER_PERSPECTIVE_STATE);
   }, []);
@@ -831,24 +904,10 @@ function App() {
 
   const handleReportOperation = useCallback((op: OperationReportPayload) => {
     const now = Date.now();
-    const current = activeProjectRef.current;
     setRecordedOperations((prev) => {
-      const existing = prev.find((item) => item.id === op.id);
-      const nextRecord: OperationActivityRecord = {
-        id: op.id,
-        projectId: current.id,
-        revision: current.revision,
-        label: op.label,
-        category: op.category,
-        phase: op.phase,
-        detail: op.detail,
-        cancellable: false,
-        startedAt: existing?.startedAt ?? now,
-        updatedAt: now,
-        durableSaved: op.durableSaved ?? existing?.durableSaved,
-        recoveryHint: op.recoveryHint,
-      };
-      return [nextRecord, ...prev.filter((item) => item.id !== op.id)].slice(0, 30);
+      const existing = prev.find((item) => item.id === op.id && item.projectId === op.projectId);
+      const nextRecord = mergeReportedOperationActivity(op, existing, now);
+      return [nextRecord, ...prev.filter((item) => item.id !== op.id || item.projectId !== op.projectId)].slice(0, 30);
     });
   }, []);
 
@@ -856,13 +915,12 @@ function App() {
     setRecordedOperations((prev) => prev.filter((item) => item.id !== operationId));
   }, []);
 
-  const handleRecordProjectActivity = useCallback((summary: string) => {
-    const current = activeProjectRef.current;
+  const handleRecordProjectActivity = useCallback((activity: ProjectActivityPayload) => {
     appendProjectLocalActivity({
-      projectId: current.id,
+      projectId: activity.projectId,
       eventType: 'backup-created',
-      summary,
-      revision: current.revision,
+      summary: activity.summary,
+      revision: activity.revision,
     });
   }, []);
 
@@ -906,8 +964,16 @@ function App() {
 
   const handleCancelActiveOperation = useCallback(
     (operationId: string) => {
-      setCancelRequestedTicketKeys((prev) => new Set(prev).add(operationId));
-      aiTicketAuthorityRef.current?.invalidateProject(activeProjectRef.current.id);
+      const authority = aiTicketAuthorityRef.current;
+      if (!authority || !cancelOperationTicket(authority, operationId, activeProjectRef.current.id)) {
+        setStatusNotification('That AI operation is no longer active.');
+        return;
+      }
+      setCancelRequestedTicketKeys((prev) => {
+        const next = new Set(prev);
+        next.delete(operationId);
+        return next;
+      });
       setStatusNotification('Cancel requested for active AI operation.');
     },
     []
@@ -1037,6 +1103,20 @@ function App() {
 
   const handleSaveCreativeData = useCallback(
     (updates: Parameters<typeof applyCreativeWorkspaceMetadataToProject>[1]) => {
+      const readerWriteGuard = guardActionUnderReaderScope(
+        'author-workspace-write',
+        readerPerspectiveState
+      );
+      if (!readerWriteGuard.allowed) {
+        setStatusNotification(readerWriteGuard.reason ?? 'Switch to Author Perspective to save.');
+        return false;
+      }
+      if (!canWriteWorkspace()) {
+        setStatusNotification(
+          'Storage is not ready. Your workspace change was not saved; retry storage or export a backup before continuing.'
+        );
+        return false;
+      }
       const current = activeProjectRef.current;
       const updatedProject = applyCreativeWorkspaceMetadataToProject(current, updates);
       hasLocalEditsSinceMountRef.current = true;
@@ -1046,13 +1126,12 @@ function App() {
       );
       savedProjectsRef.current = nextSaved;
       setSavedProjects(nextSaved);
-      if (canWriteWorkspace()) {
-        void flushProjectDurably(updatedProject, {
-          expectedPersistedRevision: current.persistedRevision,
-        });
-      }
+      void flushProjectDurably(updatedProject, {
+        expectedPersistedRevision: current.persistedRevision,
+      });
+      return true;
     },
-    [canWriteWorkspace, flushProjectDurably, publishCurrentProject]
+    [canWriteWorkspace, flushProjectDurably, publishCurrentProject, readerPerspectiveState]
   );
 
   const handleInspectCitation = useCallback((anchor: CitationAnchorInput) => {
@@ -1069,10 +1148,26 @@ function App() {
 
   const handleSaveProposalDraft = useCallback(
     (draftProposal: UnifiedProposal) => {
+      const readerWriteGuard = guardActionUnderReaderScope(
+        'author-workspace-write',
+        readerPerspectiveState
+      );
+      if (!readerWriteGuard.allowed) {
+        setStatusNotification(readerWriteGuard.reason ?? 'Switch to Author Perspective to save.');
+        return false;
+      }
+      if (!canWriteWorkspace()) {
+        setStatusNotification('Storage is not ready. The proposal draft was not saved. Retry storage before continuing.');
+        return false;
+      }
       const current = activeProjectRef.current;
       const existingList = current.narrative?.unifiedProposals ?? [];
+      if (!existingList.some((item) => item.id === draftProposal.id) && existingList.length >= 20) {
+        setStatusNotification('The 20 saved proposal slots are full. Remove a saved proposal before adding another.');
+        return false;
+      }
       const filtered = existingList.filter((item) => item.id !== draftProposal.id);
-      const nextList = [draftProposal, ...filtered].slice(0, 20);
+      const nextList = [draftProposal, ...filtered];
       const updatedProject: CreativeProject = {
         ...current,
         updatedAt: Date.now(),
@@ -1096,13 +1191,12 @@ function App() {
       );
       savedProjectsRef.current = nextSaved;
       setSavedProjects(nextSaved);
-      if (canWriteWorkspace()) {
-        void flushProjectDurably(updatedProject, {
-          expectedPersistedRevision: current.persistedRevision,
-        });
-      }
+      void flushProjectDurably(updatedProject, {
+        expectedPersistedRevision: current.persistedRevision,
+      });
+      return true;
     },
-    [canWriteWorkspace, flushProjectDurably, publishCurrentProject]
+    [canWriteWorkspace, flushProjectDurably, publishCurrentProject, readerPerspectiveState]
   );
 
   const handleOpenUnifiedProposalReview = useCallback(
@@ -1135,10 +1229,7 @@ function App() {
   );
 
   const proposalModalProject = useMemo(() => {
-    if (!proposalTargetProjectId) return activeProject;
-    return (
-      savedProjects.find((p) => p.id === proposalTargetProjectId) ?? activeProject
-    );
+    return resolveProposalModalProject(proposalTargetProjectId, activeProject, savedProjects);
   }, [proposalTargetProjectId, savedProjects, activeProject]);
 
   const attachReceiptToCommittedProject = useCallback(
@@ -1160,7 +1251,7 @@ function App() {
             : r
         ),
         receipt,
-      ].slice(-60);
+      ];
       return {
         ...project,
         narrative: {
@@ -1181,6 +1272,15 @@ function App() {
 
   const handleApplyUnifiedProposal = useCallback(
     async (proposal: UnifiedProposal): Promise<{ ok: boolean; message?: string }> => {
+      const readerWriteGuard = guardActionUnderReaderScope(
+        'author-workspace-write',
+        readerPerspectiveState
+      );
+      if (!readerWriteGuard.allowed) {
+        const message = readerWriteGuard.reason ?? 'Switch to Author Perspective before applying proposals.';
+        setStatusNotification(message);
+        return { ok: false, message };
+      }
       const targetId = proposalTargetProjectId ?? activeProjectRef.current.id;
       const isActive = targetId === activeProjectRef.current.id;
       const target = isActive ? activeProjectRef.current : savedProjectsRef.current.find((p) => p.id === targetId);
@@ -1189,6 +1289,11 @@ function App() {
         const msg = 'Workspace storage is blocked. Export a backup before applying proposals.';
         setStatusNotification(msg);
         return { ok: false, message: msg };
+      }
+      if ((target.narrative?.appliedProposalReceipts?.length ?? 0) >= 60) {
+        const message = 'The 60 saved proposal receipts are full. Export a backup before applying another proposal.';
+        setStatusNotification(message);
+        return { ok: false, message };
       }
       const prepared = prepareUnifiedProposalAtomicCommit(
         target,
@@ -1226,6 +1331,7 @@ function App() {
       flushProjectDurably,
       proposalTargetProjectId,
       publishCurrentProject,
+      readerPerspectiveState,
     ]
   );
 
@@ -1424,52 +1530,28 @@ function App() {
       );
       const nextPins: PinnedStoryElement[] = already
         ? existing.filter((item) => item.id !== already.id)
-        : [
+        : existing.length >= 12
+          ? existing
+          : [
             {
               ...pin,
               id: `pin-${pin.kind}-${pin.targetId.slice(0, 12)}-${Date.now().toString(36)}`,
               pinnedAt: new Date().toISOString(),
             },
             ...existing,
-          ].slice(0, 12);
+          ];
+      if (!already && existing.length >= 12) {
+        setStatusNotification('The 12 story pin slots are full. Remove a pin before adding another.');
+        return;
+      }
       handleSaveCreativeData({ pinnedElements: nextPins });
     },
     [handleSaveCreativeData]
   );
 
   const handleSaveCreativeLocks = useCallback(
-    (locks: CreativeLock[]) => {
-      const current = activeProjectRef.current;
-      const nextRecords = {
-        ...(current.narrative ?? {
-          versions: [],
-          sectionVersions: [],
-          sources: [],
-          claims: [],
-          issues: [],
-          audit: [],
-        }),
-        creativeLocks: locks,
-      };
-      const updatedProject: CreativeProject = {
-        ...current,
-        updatedAt: Date.now(),
-        narrative: nextRecords,
-      };
-      hasLocalEditsSinceMountRef.current = true;
-      publishCurrentProject(updatedProject, undoStateRef.current);
-      const nextSaved = savedProjectsRef.current.map((p) =>
-        p.id === updatedProject.id ? updatedProject : p
-      );
-      savedProjectsRef.current = nextSaved;
-      setSavedProjects(nextSaved);
-      if (canWriteWorkspace()) {
-        void flushProjectDurably(updatedProject, {
-          expectedPersistedRevision: current.persistedRevision,
-        });
-      }
-    },
-    [canWriteWorkspace, flushProjectDurably, publishCurrentProject]
+    (locks: CreativeLock[]) => handleSaveCreativeData({ creativeLocks: locks }),
+    [handleSaveCreativeData]
   );
 
   const handleExplorePassageInStudio = useCallback(
@@ -1481,28 +1563,21 @@ function App() {
       selectedText: string;
       initialGoal?: string;
     }) => {
-      const current = activeProjectRef.current;
-      const newSession = createCreativeSession(current, {
-        title: `Scene Explore: ${payload.sectionTitle}`,
-        mode: 'discover',
-        scope: {
-          kind: 'section',
-          sectionIds: [payload.sectionId],
-          entityIds: [],
-        },
-        goal:
-          payload.initialGoal ||
-          `Brainstorm directions for "${payload.sectionTitle}"`,
-        compassSummary: payload.selectedText
-          ? `Excerpt anchor: "${payload.selectedText.slice(0, 140)}"`
-          : undefined,
+      navigateWithFlush(() => {
+        const current = activeProjectRef.current;
+        if (!manuscriptSections(current).some((section) => section.id === payload.sectionId)) return;
+        const newSession = createCreativeSession(current, {
+          title: `Scene Explore: ${payload.sectionTitle}`,
+          mode: 'discover',
+          scope: { kind: 'section', sectionIds: [payload.sectionId], entityIds: [] },
+          goal: payload.initialGoal || `Brainstorm directions for "${payload.sectionTitle}"`,
+          compassSummary: payload.selectedText ? `Excerpt anchor: "${payload.selectedText.slice(0, 140)}"` : undefined,
+        });
+        const existing = current.narrative?.creativeSessions ?? [];
+        if (!handleSaveCreativeData({ creativeSessions: [newSession, ...existing] })) return;
+        setActiveStudioSessionId(newSession.id);
+        setWorkspaceMode('studio');
       });
-      const existing = current.narrative?.creativeSessions ?? [];
-      handleSaveCreativeData({
-        creativeSessions: [newSession, ...existing],
-      });
-      setActiveStudioSessionId(newSession.id);
-      navigateWithFlush(() => setWorkspaceMode('studio'));
     },
     [handleSaveCreativeData, navigateWithFlush]
   );
@@ -1514,19 +1589,19 @@ function App() {
       suggestedDirection: string;
       citedSourceIds: string[];
     }) => {
-      const current = activeProjectRef.current;
-      const newSession = createCreativeSession(current, {
-        title: `Q&A Seed: ${payload.question.slice(0, 42)}`,
-        mode: 'discover',
-        goal: payload.suggestedDirection,
-        compassSummary: `Grounded in Q&A (${payload.citedSourceIds.length} citations): ${payload.answer.slice(0, 160)}`,
+      navigateWithFlush(() => {
+        const current = activeProjectRef.current;
+        const newSession = createCreativeSession(current, {
+          title: `Q&A Seed: ${payload.question.slice(0, 42)}`,
+          mode: 'discover',
+          goal: payload.suggestedDirection,
+          compassSummary: `Grounded in Q&A (${payload.citedSourceIds.length} citations): ${payload.answer.slice(0, 160)}`,
+        });
+        const existing = current.narrative?.creativeSessions ?? [];
+        if (!handleSaveCreativeData({ creativeSessions: [newSession, ...existing] })) return;
+        setActiveStudioSessionId(newSession.id);
+        setWorkspaceMode('studio');
       });
-      const existing = current.narrative?.creativeSessions ?? [];
-      handleSaveCreativeData({
-        creativeSessions: [newSession, ...existing],
-      });
-      setActiveStudioSessionId(newSession.id);
-      navigateWithFlush(() => setWorkspaceMode('studio'));
     },
     [handleSaveCreativeData, navigateWithFlush]
   );
@@ -1538,13 +1613,17 @@ function App() {
       suggestedDirection: string;
       citedSourceIds: string[];
     }) => {
-      const current = activeProjectRef.current;
-      const sections = manuscriptSections(current);
-      const citedSection = sections.find((s) => payload.citedSourceIds.includes(s.id));
-      if (citedSection) {
-        setFocusedSectionId(citedSection.id);
-      }
-      navigateWithFlush(() => setWorkspaceMode('develop'));
+      navigateWithFlush(() => {
+        const current = activeProjectRef.current;
+        const currentProjection = buildReaderScopedProjection(current, readerPerspectiveRef.current);
+        const isRestricted = currentProjection.isReaderScoped || currentProjection.isWorldTimeFiltered;
+        const citedSection = manuscriptSections(current).find(
+          (section) => payload.citedSourceIds.includes(section.id) &&
+            (!isRestricted || currentProjection.permittedSectionIds.has(section.id))
+        );
+        if (citedSection) setFocusedSectionId(citedSection.id);
+        setWorkspaceMode('develop');
+      });
     },
     [navigateWithFlush]
   );
@@ -1952,9 +2031,11 @@ function App() {
           onSaveMarginNotes={(notes) => handleSaveCreativeData({ readingMarginNotes: notes })}
           onExplorePassageInStudio={handleExplorePassageInStudio}
           onOpenStoryDevelopment={(secId, selection) => {
-            if (secId) setFocusedSectionId(secId);
-            setFocusedPassageSelection(selection ?? null);
-            navigateWithFlush(() => setWorkspaceMode('develop'));
+            if (!secId) return;
+            navigateToSection(secId, () => {
+              setFocusedPassageSelection(selection ?? null);
+              setWorkspaceMode('develop');
+            });
           }}
           onOpenReview={(secId) => {
             if (secId) setFocusedSectionId(secId);
@@ -2000,12 +2081,7 @@ function App() {
               setShowContextInspector(true);
             }}
             onNavigateToWorldOutput={() => navigateWithFlush(() => setWorkspaceMode('world'))}
-            onJumpToSection={(sectionId) => {
-              navigateWithFlush(() => {
-                setFocusedSectionId(sectionId);
-                setWorkspaceMode('write');
-              });
-            }}
+            onJumpToSection={navigateToSection}
             readerPerspectiveState={readerPerspectiveState}
             onExitReaderMode={resetReaderBoundary}
             onSaveLocks={handleSaveCreativeLocks}
@@ -2015,12 +2091,9 @@ function App() {
                 originSandbox: originSandbox ?? null,
               })
             }
-            onOpenAlternativeProject={(projectId) => {
-              navigateWithFlush(() => {
-                handleSwitchProject(projectId);
-                setWorkspaceMode('write');
-              });
-            }}
+            onOpenAlternativeProject={(projectId) =>
+              handleSwitchProject(projectId, () => setWorkspaceMode('write'))
+            }
             onOpenOriginalCompanion={() =>
               setCompanionState((prev) => ({ ...prev, kind: 'original-reference' }))
             }
@@ -2052,12 +2125,7 @@ function App() {
               setInspectorCitationFocus(null);
               setShowContextInspector(true);
             }}
-            onJumpToSection={(sectionId) => {
-              navigateWithFlush(() => {
-                setFocusedSectionId(sectionId);
-                setWorkspaceMode('write');
-              });
-            }}
+            onJumpToSection={navigateToSection}
             onOpenInCreativeStudio={(session) => {
               const existing = activeProjectRef.current.narrative?.creativeSessions ?? [];
               handleSaveCreativeData({
@@ -2388,12 +2456,7 @@ function App() {
                       setRightPanelTab('story-bible');
                       setMobileTab('inspector');
                     }}
-                    onJumpToSection={(sectionId) => {
-                      navigateWithFlush(() => {
-                        setFocusedSectionId(sectionId);
-                        setWorkspaceMode('write');
-                      });
-                    }}
+                    onJumpToSection={navigateToSection}
                     onSendNodeToStudio={(node) => {
                       const session = createCreativeSession(activeProject, {
                         title: `Mind Map Branch: ${node.label}`,
@@ -2421,12 +2484,7 @@ function App() {
                     }
                     readOnly={readerProjection.isReaderScoped}
                     onSaveCausalEdges={(next) => handleSaveCreativeData({ causalEdges: next })}
-                    onJumpToSection={(sectionId) => {
-                      navigateWithFlush(() => {
-                        setFocusedSectionId(sectionId);
-                        setWorkspaceMode('write');
-                      });
-                    }}
+                    onJumpToSection={navigateToSection}
                   />
                 )}
 
@@ -2443,12 +2501,7 @@ function App() {
                         ...(edges ? { relativeTemporalEdges: edges } : {}),
                       })
                     }
-                    onJumpToSection={(sectionId) => {
-                      navigateWithFlush(() => {
-                        setFocusedSectionId(sectionId);
-                        setWorkspaceMode('write');
-                      });
-                    }}
+                    onJumpToSection={navigateToSection}
                   />
                 )}
 
@@ -2464,12 +2517,7 @@ function App() {
                     onSaveEpistemicAssertions={(next) =>
                       handleSaveCreativeData({ epistemicAssertions: next })
                     }
-                    onJumpToSection={(sectionId) => {
-                      navigateWithFlush(() => {
-                        setFocusedSectionId(sectionId);
-                        setWorkspaceMode('write');
-                      });
-                    }}
+                    onJumpToSection={navigateToSection}
                   />
                 )}
 
@@ -2484,12 +2532,7 @@ function App() {
                     }
                     readOnly={readerProjection.isReaderScoped}
                     onSaveThreads={(next) => handleSaveCreativeData({ narrativeThreads: next })}
-                    onJumpToSection={(sectionId) => {
-                      navigateWithFlush(() => {
-                        setFocusedSectionId(sectionId);
-                        setWorkspaceMode('write');
-                      });
-                    }}
+                    onJumpToSection={navigateToSection}
                   />
                 )}
               </div>
@@ -2574,12 +2617,7 @@ function App() {
                 manuscriptSections(activeProject).length > 0 ? exportManuscriptText : undefined
               }
               onOpenReviewDiagnostics={() => navigateWithFlush(() => setWorkspaceMode('review'))}
-              onJumpToSection={(sectionId) => {
-                navigateWithFlush(() => {
-                  setFocusedSectionId(sectionId);
-                  setWorkspaceMode('write');
-                });
-              }}
+              onJumpToSection={navigateToSection}
               aiConfigured={aiPlanActions.aiConfigured}
               onSendOpportunityToReview={narrativeActions.handleSendOpportunityToReview}
               contentExports={contentExports.map(({ id, label }) => ({ id, label }))}
@@ -2764,12 +2802,7 @@ function App() {
                     : null
                 }
                 onSaveQaHistory={(qaHistory) => handleSaveCreativeData({ qaHistory })}
-                onJumpToSection={(sectionId) => {
-                  navigateWithFlush(() => {
-                    setFocusedSectionId(sectionId);
-                    setWorkspaceMode('write');
-                  });
-                }}
+                onJumpToSection={navigateToSection}
                 onInspectCitation={handleInspectCitation}
                 onTurnInsightIntoStudioDraft={handleTurnQaInsightIntoStudio}
                 onTurnInsightIntoDevelop={handleTurnQaInsightIntoDevelop}
@@ -2839,12 +2872,7 @@ function App() {
                       {card.sourceKind === 'manuscript' && (
                         <button
                           type="button"
-                          onClick={() => {
-                            navigateWithFlush(() => {
-                              setFocusedSectionId(card.targetId);
-                              setWorkspaceMode('write');
-                            });
-                          }}
+                          onClick={() => navigateToSection(card.targetId)}
                           className="rounded border border-pcc-action/40 bg-pcc-surface px-2.5 py-1 text-[11px] font-semibold text-pcc-action hover:bg-pcc-canvas dark:bg-pcc-dark-surface"
                         >
                           Jump to Section
@@ -2939,12 +2967,7 @@ function App() {
                   <button
                     key={sec.id}
                     type="button"
-                    onClick={() => {
-                      navigateWithFlush(() => {
-                        setFocusedSectionId(sec.id);
-                        setWorkspaceMode('write');
-                      });
-                    }}
+                    onClick={() => navigateToSection(sec.id)}
                     className="w-full rounded-lg border border-pcc-line bg-pcc-canvas p-2 text-left hover:border-pcc-action dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
                   >
                     <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
@@ -2959,59 +2982,25 @@ function App() {
             )}
 
             {/* Project-Scoped Pinned Story Elements Strip (`D7`) */}
-            {(activeProject.narrative?.pinnedElements ?? []).length > 0 && (
-              <div
-                data-testid="companion-pinned-elements"
-                className="mb-3 rounded-lg border border-pcc-line bg-pcc-canvas p-2 space-y-1.5 dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
-              >
-                <div className="text-[10px] font-bold uppercase tracking-wide text-pcc-muted">
-                  Pinned in {activeProject.name} ({(activeProject.narrative?.pinnedElements ?? []).length})
-                </div>
-                <div className="flex flex-wrap gap-1">
-                  {(activeProject.narrative?.pinnedElements ?? []).map((pin) => (
-                    <span
-                      key={pin.id}
-                      className="inline-flex items-center gap-1 rounded border border-pcc-line bg-pcc-surface px-1.5 py-0.5 text-[10px] dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
-                    >
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (pin.kind === 'section') {
-                            navigateWithFlush(() => {
-                              setFocusedSectionId(pin.targetId);
-                              setWorkspaceMode('write');
-                            });
-                          } else {
-                            navigateWithFlush(() => {
-                              setSelectedEntityId(pin.targetId);
-                              setRightPanelTab('inspector');
-                              setWorkspaceMode('world');
-                            });
-                          }
-                        }}
-                        className="font-semibold hover:underline"
-                      >
-                        {pin.label}
-                      </button>
-                      <button
-                        type="button"
-                        aria-label={`Unpin ${pin.label}`}
-                        onClick={() =>
-                          handleTogglePinElement({
-                            kind: pin.kind,
-                            targetId: pin.targetId,
-                            label: pin.label,
-                          })
-                        }
-                        className="text-pcc-muted transition-colors hover:text-pcc-danger-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-danger-ink"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
+            <CompanionPinnedElements
+              pins={visiblePinnedElements}
+              readerScoped={readerScopedPinStrip}
+              projectName={activeProject.name}
+              onOpenPin={(pin) => {
+                if (pin.kind === 'section') {
+                  navigateToSection(pin.targetId);
+                } else {
+                  navigateToEntity(pin.targetId);
+                }
+              }}
+              onUnpin={(pin) =>
+                handleTogglePinElement({
+                  kind: pin.kind,
+                  targetId: pin.targetId,
+                  label: pin.label,
+                })
+              }
+            />
 
             {companionState.kind === 'original-reference' && (
               <div className="space-y-3" data-testid="companion-original-reference">
@@ -3201,13 +3190,9 @@ function App() {
         onClose={() => setShowSearchModal(false)}
         project={activeProject}
         readerProjection={readerProjection}
-        onJumpToSection={(sectionId) => {
-          setShowSearchModal(false);
-          navigateWithFlush(() => {
-            setFocusedSectionId(sectionId);
-            setWorkspaceMode('write');
-          });
-        }}
+        onJumpToSection={(sectionId) =>
+          navigateToSection(sectionId, () => setShowSearchModal(false))
+        }
         onOpenAiSettings={() => {
           setShowSearchModal(false);
           openAiSettingsModal();
@@ -3229,6 +3214,24 @@ function App() {
         }}
       />
 
+      {showUnifiedProposalModal && proposalTargetProjectId && !proposalModalProject && (
+        <div role="alert" className="fixed inset-x-4 top-4 z-[120] mx-auto max-w-xl rounded-lg border border-pcc-danger-ink/30 bg-pcc-surface p-4 text-sm shadow-lg dark:bg-pcc-dark-surface">
+          <p className="font-semibold">The proposal target project is no longer available.</p>
+          <p className="mt-1">The review cannot show or apply a proposal against a different project.</p>
+          <button
+            type="button"
+            className="mt-3 rounded border border-pcc-line px-3 py-1.5 font-semibold"
+            onClick={() => {
+              setShowUnifiedProposalModal(false);
+              setProposalTargetProjectId(null);
+            }}
+          >
+            Close review
+          </button>
+        </div>
+      )}
+
+      {proposalModalProject && (
       <UnifiedProposalReviewModal
         isOpen={showUnifiedProposalModal}
         onClose={() => {
@@ -3255,14 +3258,12 @@ function App() {
             stagedProposal: proposal,
           })
         }
-        onOpenAlternativeProject={(projectId) => {
-          navigateWithFlush(() => {
-            handleSwitchProject(projectId);
-            setWorkspaceMode('write');
-          });
-        }}
+        onOpenAlternativeProject={(projectId) =>
+          handleSwitchProject(projectId, () => setWorkspaceMode('write'))
+        }
         initialTab={unifiedProposalInitialTab}
       />
+      )}
 
       <CommandPaletteModal
         isOpen={showCommandPalette}
@@ -3272,22 +3273,19 @@ function App() {
         onNavigateWorkspace={(modeKey) => {
           navigateWithFlush(() => setWorkspaceMode(modeKey));
         }}
-        onJumpToSection={(sectionId) => {
-          navigateWithFlush(() => {
-            setFocusedSectionId(sectionId);
-            setWorkspaceMode('write');
-          });
-        }}
-        onInspectEntity={(entityId) => {
-          navigateWithFlush(() => {
-            setSelectedEntityId(entityId);
-            setRightPanelTab('inspector');
-            setWorkspaceMode('world');
-          });
-        }}
+        onJumpToSection={navigateToSection}
+        onInspectEntity={navigateToEntity}
         onOpenCreativeSession={(sessionId) => {
-          setActiveStudioSessionId(sessionId);
-          navigateWithFlush(() => setWorkspaceMode('studio'));
+          navigateWithFlush(() => {
+            const sessionExists = (activeProjectRef.current.narrative?.creativeSessions ?? [])
+              .some((session) => session.id === sessionId);
+            if (!sessionExists) {
+              setStatusNotification('That Creative Studio session is no longer available.');
+              return;
+            }
+            setActiveStudioSessionId(sessionId);
+            setWorkspaceMode('studio');
+          });
         }}
         onOpenCompanion={(kind) => {
           setCompanionState((prev) => ({
@@ -3306,12 +3304,16 @@ function App() {
           setShowUnifiedProposalModal(true);
         }}
         onOpenStudioSubView={(subView) => {
-          setRequestedStudioSubView({ view: subView, seq: Date.now() });
-          navigateWithFlush(() => setWorkspaceMode('studio'));
+          navigateWithFlush(() => {
+            setRequestedStudioSubView({ view: subView, seq: Date.now() });
+            setWorkspaceMode('studio');
+          });
         }}
         onOpenMultiverse={() => {
-          setProjectHubInitialView('multiverse');
-          navigateWithFlush(() => setWorkspaceMode('projects'));
+          navigateWithFlush(() => {
+            setProjectHubInitialView('multiverse');
+            setWorkspaceMode('projects');
+          });
         }}
         onApplyWorkspacePreset={handleApplyWorkspacePreset}
       />

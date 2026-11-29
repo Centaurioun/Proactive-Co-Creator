@@ -13,10 +13,8 @@ import { ProjectLibrarySection } from './hub/ProjectLibrarySection';
 import { ExportAndArchiveSection } from './hub/ExportAndArchiveSection';
 import { BrowserBackupsSection } from './hub/BrowserBackupsSection';
 import { RecoveryAssistantSection } from './hub/RecoveryAssistantSection';
-import {
-  EncryptedAndR2BackupSection,
-  type OperationReportPayload,
-} from './hub/EncryptedAndR2BackupSection';
+import { EncryptedAndR2BackupSection } from './hub/EncryptedAndR2BackupSection';
+import type { OperationReportPayload, ProjectActivityPayload } from '../../lib/controller/useOperationActivity';
 import type { HydrationWriteGate } from '../../lib/controller/projectListSync';
 import type { UnifiedProposal } from '../../shared/unifiedProposalTypes';
 import type { WorkspaceMode } from '../../lib/workspacePreference';
@@ -62,7 +60,7 @@ interface Props {
   ) => Promise<boolean>;
   onExploreSaltLedgerSample?: () => Promise<{ ok: boolean; error?: string; projectName?: string }>;
   onReportOperation?: (op: OperationReportPayload) => void;
-  onRecordActivity?: (summary: string) => void;
+  onRecordActivity?: (activity: ProjectActivityPayload) => void;
   historyContent?: ReactNode;
   hydrationGate?: HydrationWriteGate;
   hasStorageAlert?: boolean;
@@ -271,7 +269,7 @@ export default function ProjectHub({
               onExportJsonBackup={onExportJsonBackup}
               onOpenReviewSync={onOpenReviewSync}
               onRestoreBackupPayload={restore}
-              onAfterBackupOrRestore={onRecordActivity}
+              onAfterBackupOrRestore={(summary) => onRecordActivity?.({ projectId: project.id, revision: project.revision, summary })}
             />
             <EncryptedAndR2BackupSection
               project={project}

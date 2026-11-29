@@ -8,6 +8,15 @@ import { areStableValuesEqual } from '../storage/casPolicy.ts';
 import { isSnapshotSemanticallyEqual } from '../historyEngine.ts';
 import type { CreativeProject } from '../../shared/types.ts';
 
+export function resolveProposalModalProject(
+  targetProjectId: string | null,
+  activeProject: CreativeProject,
+  savedProjects: readonly CreativeProject[]
+): CreativeProject | null {
+  if (!targetProjectId || targetProjectId === activeProject.id) return activeProject;
+  return savedProjects.find((project) => project.id === targetProjectId) ?? null;
+}
+
 /**
  * Merges a project version into `savedProjects` without ever regressing a newer
  * in-memory revision or resurrecting a deleted project.

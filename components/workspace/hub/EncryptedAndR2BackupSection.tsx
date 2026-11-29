@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { OperationReportPayload, ProjectActivityPayload } from '../../../lib/controller/useOperationActivity';
 import type { CreativeProject } from '../../../shared/types';
 import type {
   KeyRecoveryDrillRecord,
@@ -53,10 +54,6 @@ import {
   guardActionUnderReaderScope,
   type ReaderPerspectiveState,
 } from '../../../lib/narrative/readerScope';
-import type {
-  OperationActivityCategory,
-  OperationActivityPhase,
-} from '../../../lib/controller/useOperationActivity';
 import {
   ATELIER_BTN_DANGER,
   ATELIER_BTN_PRIMARY,
@@ -68,23 +65,13 @@ import {
   AtelierStatusBadge,
 } from '../../ui/AtelierPrimitives';
 
-export interface OperationReportPayload {
-  id: string;
-  label: string;
-  category: OperationActivityCategory;
-  phase: OperationActivityPhase;
-  detail?: string;
-  durableSaved?: boolean;
-  recoveryHint?: string;
-}
-
 interface EncryptedAndR2BackupSectionProps {
   project: CreativeProject;
   readerPerspectiveState?: ReaderPerspectiveState;
   onExitReaderMode?: () => void;
   onRestoreVerifiedProjectCopy?: (restoredProject: CreativeProject, label: string) => Promise<{ ok: boolean; error?: string }>;
   onReportOperation?: (op: OperationReportPayload) => void;
-  onRecordActivity?: (summary: string) => void;
+  onRecordActivity?: (activity: ProjectActivityPayload) => void;
 }
 
 export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionProps> = ({
@@ -95,6 +82,16 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
   onReportOperation,
   onRecordActivity,
 }) => {
+  const reportOperation = useCallback(
+    (operation: Omit<OperationReportPayload, 'projectId' | 'revision'>) =>
+      onReportOperation?.({ ...operation, projectId: project.id, revision: project.revision }),
+    [onReportOperation, project.id, project.revision]
+  );
+  const recordActivity = useCallback(
+    (summary: string) =>
+      onRecordActivity?.({ projectId: project.id, revision: project.revision, summary }),
+    [onRecordActivity, project.id, project.revision]
+  );
   const readerGuard = useMemo(
     () => guardActionUnderReaderScope('recovery-assistant', readerPerspectiveState),
     [readerPerspectiveState]
@@ -238,7 +235,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
       setCryptoMessage(
         `Recovery Key Drill passed locally (${record.kdf}, fingerprint ${record.keyFingerprint.slice(0, 12)}…). Note: this local drill verifies your key/passphrase roundtrip only; it does not confirm any remote R2 upload.`
       );
-      onReportOperation?.({
+      reportOperation({
         id: opId,
         label: 'UIC-04 Local Recovery Key Drill',
         category: 'backup',
@@ -246,11 +243,11 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
         detail: `${record.kdf} verified locally (fingerprint ${record.keyFingerprint.slice(0, 12)}…)`,
         durableSaved: true,
       });
-      onRecordActivity?.('Passed local UIC-04 Recovery Key Drill');
+      recordActivity('Passed local UIC-04 Recovery Key Drill');
     } catch (cause) {
       const errMsg = cause instanceof Error ? cause.message : 'Recovery Key Drill failed.';
       setCryptoError(errMsg);
-      onReportOperation?.({
+      reportOperation({
         id: opId,
         label: 'UIC-04 Local Recovery Key Drill',
         category: 'backup',
@@ -270,7 +267,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
     const opId = `enc-export-${Date.now()}`;
     try {
       const secret = await buildActiveSecret();
-      onReportOperation?.({
+      reportOperation({
         id: opId,
         label: 'Encrypt local backup (AES-256-GCM)',
         category: 'backup',
@@ -289,7 +286,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
       );
       const msg = `Encrypted and downloaded offline .pccenc.json backup (${envelope.ciphertextBytes.toLocaleString()} ciphertext bytes, key ${envelope.header.keyFingerprint.slice(0, 12)}…).`;
       setCryptoMessage(msg);
-      onReportOperation?.({
+      reportOperation({
         id: opId,
         label: 'Encrypt local backup (AES-256-GCM)',
         category: 'backup',
@@ -297,11 +294,11 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
         detail: `${envelope.ciphertextBytes.toLocaleString()} bytes downloaded`,
         durableSaved: true,
       });
-      onRecordActivity?.(`Downloaded encrypted .pccenc.json backup (r${project.revision})`);
+      recordActivity(`Downloaded encrypted .pccenc.json backup (r${project.revision})`);
     } catch (cause) {
       const errMsg = cause instanceof Error ? cause.message : 'Encrypted backup failed.';
       setCryptoError(errMsg);
-      onReportOperation?.({
+      reportOperation({
         id: opId,
         label: 'Encrypt local backup (AES-256-GCM)',
         category: 'backup',
@@ -468,7 +465,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
         signal: controller.signal,
         onPhase: (phase, detail) => {
           setR2PhaseDetail(`${phase.toUpperCase()}: ${detail}`);
-          onReportOperation?.({
+          reportOperation({
             id: opId,
             label: `R2 Push (${project.name} r${project.revision})`,
             category: 'r2',
@@ -482,7 +479,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
       setR2Message(
         `Uploaded versioned encrypted snapshot ${result.receipt.objectKey} (${result.receipt.ciphertextBytes.toLocaleString()} bytes). Download & decrypt to verify full recoverability.`
       );
-      onReportOperation?.({
+      reportOperation({
         id: opId,
         label: `R2 Push (${project.name} r${project.revision})`,
         category: 'r2',
@@ -490,13 +487,13 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
         detail: result.receipt.objectKey,
         durableSaved: true,
       });
-      onRecordActivity?.(`Pushed encrypted R2 snapshot (r${project.revision})`);
+      recordActivity(`Pushed encrypted R2 snapshot (r${project.revision})`);
     } catch (cause) {
       setR2Receipts(readStoredR2Receipts());
       const aborted = controller.signal.aborted;
       const errMsg = cause instanceof Error ? cause.message : 'R2 upload failed.';
       setR2Error(errMsg);
-      onReportOperation?.({
+      reportOperation({
         id: opId,
         label: `R2 Push (${project.name} r${project.revision})`,
         category: 'r2',
@@ -536,7 +533,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
     const opId = `r2-dl-${Date.now()}`;
     try {
       const secret = await buildActiveSecret();
-      onReportOperation?.({
+      reportOperation({
         id: opId,
         label: 'R2 Download & Decrypt',
         category: 'r2',
@@ -560,7 +557,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
         sourceCompleteness: res.inspection.sourceCompleteness,
       });
       setR2Message(`Downloaded, decrypted, and verified ${objectKey}. Preview ready below to Restore as New Copy.`);
-      onReportOperation?.({
+      reportOperation({
         id: opId,
         label: 'R2 Download & Decrypt',
         category: 'r2',
@@ -570,7 +567,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
     } catch (cause) {
       const errMsg = cause instanceof Error ? cause.message : 'R2 download/decrypt failed.';
       setR2Error(errMsg);
-      onReportOperation?.({
+      reportOperation({
         id: opId,
         label: 'R2 Download & Decrypt',
         category: 'r2',
@@ -609,7 +606,7 @@ export const EncryptedAndR2BackupSection: React.FC<EncryptedAndR2BackupSectionPr
       setRetentionPlan(null);
       await handleRefreshRemoteR2List();
       setR2Message(`Manually deleted ${deleted} old R2 snapshot(s) outside the protected retention window.`);
-      onRecordActivity?.(`Pruned ${deleted} old Cloudflare R2 snapshot(s) manually`);
+      recordActivity(`Pruned ${deleted} old Cloudflare R2 snapshot(s) manually`);
     } catch (cause) {
       setR2Error(
         `Deleted ${deleted} snapshot(s) before error: ${cause instanceof Error ? cause.message : 'Unknown error'}`
