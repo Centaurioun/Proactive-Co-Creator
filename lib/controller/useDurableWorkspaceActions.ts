@@ -228,6 +228,7 @@ export interface UseDurableWorkspaceActionsDeps {
 export function useDurableWorkspaceActions(deps: UseDurableWorkspaceActionsDeps) {
   const saveQueueRef = useRef(createSerializedProjectSaveQueue(persistProjectDurably));
   const saveEpochsRef = useRef(createSaveEpochRegistry());
+  const selectionEpochRef = useRef(0);
   const pendingSaveCountsRef = useRef(new Map<string, number>());
   const storageAlertRef = useRef(deps.storageAlert);
   useLayoutEffect(() => {
@@ -287,6 +288,7 @@ export function useDurableWorkspaceActions(deps: UseDurableWorkspaceActionsDeps)
 
   const selectProject = useCallback(
     (current: CreativeProject, undo: UndoRedoState) => {
+      selectionEpochRef.current += 1;
       draftDirtyRef.current = false;
       setManuscriptDraftDirty(false);
       hasLocalEditsSinceMountRef.current = (current.persistedRevision ?? 0) < current.revision;
@@ -300,7 +302,11 @@ export function useDurableWorkspaceActions(deps: UseDurableWorkspaceActionsDeps)
   const flushProjectDurably = useCallback(
     (
       targetProject: CreativeProject,
-      options?: SerializedSaveOptions & { clearConflictOnSuccess?: boolean; successNotification?: string }
+      options?: SerializedSaveOptions & {
+        clearConflictOnSuccess?: boolean;
+        successNotification?: string;
+        skipAutoReconcile?: boolean;
+      }
     ): Promise<StorageSaveResult> => {
       if (!options?.allowDeleted && getDeletedProjectIds().has(targetProject.id)) {
         setSavedProjects((prev) => {
@@ -351,41 +357,46 @@ export function useDurableWorkspaceActions(deps: UseDurableWorkspaceActionsDeps)
             return res;
           }
 
-          const ackRevision = res.persistedRevision ?? (targetProject.revision ?? 1);
-          const acknowledgedProject = res.storedProject ?? targetProject;
-          const activeAtAck = activeProjectRef.current;
-          const reconciled = reconcileAsyncSaveAcknowledgement({
-            acknowledgedProject,
-            acknowledgedRevision: ackRevision,
-            currentActiveProject: activeAtAck,
-            savedProjects: savedProjectsRef.current,
-          });
-          savedProjectsRef.current = reconciled.savedProjects;
-          setSavedProjects(reconciled.savedProjects);
-          if (reconciled.activeProject !== activeAtAck) {
-            const updated = reconciled.activeProject;
-            activeProjectRef.current = updated;
-            setProject((prev) =>
-              prev.id === updated.id &&
-              prev.revision === updated.revision &&
-              prev.narrative === updated.narrative
-                ? { ...prev, persistedRevision: updated.persistedRevision }
-                : prev
-            );
-          }
-
-          const competingActive =
-            activeAtAck.id === acknowledgedProject.id &&
-            activeAtAck.revision >= ackRevision &&
-            (reconciled.activeProject.persistedRevision ?? 0) < ackRevision;
-          if (competingActive) {
-            setStorageAlert({
-              type: 'conflict',
-              projectId: acknowledgedProject.id,
-              conflictingProject: acknowledgedProject,
-              message:
-                'A durable save completed while this working copy changed. Review both versions before saving again.',
+          if (!options?.skipAutoReconcile) {
+            const ackRevision = res.persistedRevision ?? (targetProject.revision ?? 1);
+            const acknowledgedProject = res.storedProject ?? targetProject;
+            const activeAtAck = activeProjectRef.current;
+            const reconciled = reconcileAsyncSaveAcknowledgement({
+              acknowledgedProject,
+              acknowledgedRevision: ackRevision,
+              currentActiveProject: activeAtAck,
+              savedProjects: savedProjectsRef.current,
             });
+            savedProjectsRef.current = reconciled.savedProjects;
+            setSavedProjects(reconciled.savedProjects);
+            if (reconciled.activeProject !== activeAtAck) {
+              const updated = reconciled.activeProject;
+              activeProjectRef.current = updated;
+              setProject((prev) =>
+                prev.id === updated.id &&
+                prev.revision === updated.revision &&
+                prev.narrative === updated.narrative
+                  ? { ...prev, persistedRevision: updated.persistedRevision }
+                  : prev
+              );
+            }
+
+            const competingActive =
+              activeAtAck.id === acknowledgedProject.id &&
+              activeAtAck.revision >= ackRevision &&
+              (reconciled.activeProject.persistedRevision ?? 0) < ackRevision &&
+              (pendingSaveCountsRef.current.get(acknowledgedProject.id) ?? 0) <= 1;
+            if (competingActive) {
+              setStorageAlert({
+                type: 'conflict',
+                projectId: acknowledgedProject.id,
+                conflictingProject: acknowledgedProject,
+                message:
+                  'A durable save completed while this working copy changed. Review both versions before saving again.',
+              });
+            } else if (options?.clearConflictOnSuccess && activeProjectRef.current.id === targetProject.id) {
+              setStorageAlert(null);
+            }
           } else if (options?.clearConflictOnSuccess && activeProjectRef.current.id === targetProject.id) {
             setStorageAlert(null);
           }
@@ -811,12 +822,30 @@ export function useDurableWorkspaceActions(deps: UseDurableWorkspaceActionsDeps)
     []
   );
 
+  const getWorkspaceSelectionEpoch = useCallback(
+    () => selectionEpochRef.current,
+    []
+  );
+
+  const bumpWorkspaceSelectionEpoch = useCallback(() => {
+    selectionEpochRef.current += 1;
+    return selectionEpochRef.current;
+  }, []);
+
+  const isWorkspaceSelectionEpochCurrent = useCallback(
+    (capturedEpoch: number) => selectionEpochRef.current === capturedEpoch,
+    []
+  );
+
   return {
     saveQueueRef,
     canWriteWorkspace,
     resetProjectSaveState,
     getProjectSaveEpoch,
     isProjectSaveEpochCurrent,
+    getWorkspaceSelectionEpoch,
+    bumpWorkspaceSelectionEpoch,
+    isWorkspaceSelectionEpochCurrent,
     selectProject,
     flushProjectDurably,
     handleReloadLatestFromStorage,

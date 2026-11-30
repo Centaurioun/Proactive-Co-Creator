@@ -23,78 +23,375 @@ export function resolveProposalModalProject(
   return savedProjects.find((project) => project.id === targetProjectId) ?? null;
 }
 
-export interface LateProposalCommitResolution {
-  shouldPublishActive: boolean;
-  shouldUpdateSavedList: boolean;
-  nextSavedProjects: CreativeProject[];
-  staleReason?: 'epoch-mismatch' | 'deleted' | 'project-switched' | 'active-advanced';
-}
-
-/**
- * Evaluates whether an async E3 proposal commit that just completed durable persistence
- * is still eligible to publish onto the active project and/or `savedProjects` (`INT-S01`).
- */
-export function resolveLateProposalCommitPublication(params: {
+export interface LateProposalCommitPublicationParams {
   originProject: CreativeProject;
   committedProject: CreativeProject;
   currentActiveProject: CreativeProject;
   currentSavedProjects: CreativeProject[];
-  epochCurrent?: boolean;
+  saveEpochCurrent: boolean;
+  selectionEpochCurrent: boolean;
+  canMutateCurrent: boolean;
+  originTargetProjectId?: string | null;
+  currentTargetProjectId?: string | null;
   isDeleted?: boolean;
-}): LateProposalCommitResolution {
+}
+
+export interface LateProposalCommitResolution {
+  shouldPublishActive: boolean;
+  shouldPublishUiIntent: boolean;
+  shouldPublishModalProposal: boolean;
+  shouldUpdateSavedList: boolean;
+  nextSavedProjects: CreativeProject[];
+  staleReason?:
+    | 'epoch-mismatch'
+    | 'deleted'
+    | 'project-switched'
+    | 'active-advanced'
+    | 'selection-epoch-changed'
+    | 'read-only-perspective'
+    | 'target-project-changed';
+}
+
+/**
+ * Evaluates whether an async E3 proposal commit that just completed durable persistence
+ * is still eligible to publish onto the active project, modal UI state, and/or `savedProjects` (`INT-S01`, `R1-02`).
+ *
+ * All safety boundary flags (`saveEpochCurrent`, `selectionEpochCurrent`, `canMutateCurrent`) are required
+ * so callers can never rely on a default-allow fallback.
+ */
+export function resolveLateProposalCommitPublication(
+  params: LateProposalCommitPublicationParams
+): LateProposalCommitResolution {
   const {
     originProject,
     committedProject,
     currentActiveProject,
     currentSavedProjects,
-    epochCurrent = true,
+    saveEpochCurrent,
+    selectionEpochCurrent,
+    canMutateCurrent,
+    originTargetProjectId = null,
+    currentTargetProjectId = null,
   } = params;
   const deletedIds = getDeletedProjectIds();
-  const deleted = params.isDeleted ?? deletedIds.has(committedProject.id);
+  const deleted =
+    params.isDeleted ??
+    (deletedIds.has(committedProject.id) || deletedIds.has(originProject.id));
 
   if (deleted) {
     return {
       shouldPublishActive: false,
+      shouldPublishUiIntent: false,
+      shouldPublishModalProposal: false,
       shouldUpdateSavedList: true,
-      nextSavedProjects: currentSavedProjects.filter((p) => p.id !== committedProject.id && !deletedIds.has(p.id)),
+      nextSavedProjects: currentSavedProjects.filter(
+        (p) =>
+          p.id !== committedProject.id &&
+          p.id !== originProject.id &&
+          !deletedIds.has(p.id)
+      ),
       staleReason: 'deleted',
     };
   }
 
-  if (!epochCurrent) {
+  if (!saveEpochCurrent) {
     return {
       shouldPublishActive: false,
+      shouldPublishUiIntent: false,
+      shouldPublishModalProposal: false,
       shouldUpdateSavedList: false,
       nextSavedProjects: currentSavedProjects,
       staleReason: 'epoch-mismatch',
     };
   }
 
-  const nextSavedProjects = upsertProjectInSavedList(currentSavedProjects, committedProject);
+  // Check whether the origin project diverged in memory (canonical revision OR same-revision metadata edit)
+  // while the E3 commit was awaiting durable persistence.
+  const activeIsOrigin = currentActiveProject.id === originProject.id;
+  const savedOriginEntry = currentSavedProjects.find((p) => p.id === originProject.id);
+  const originReferenceInMemory = activeIsOrigin ? currentActiveProject : savedOriginEntry;
 
-  if (currentActiveProject.id !== originProject.id) {
+  if (originReferenceInMemory && !sameProjectVersion(originReferenceInMemory, originProject)) {
+    const preservedSaved = activeIsOrigin
+      ? upsertProjectInSavedList(currentSavedProjects, currentActiveProject)
+      : currentSavedProjects;
     return {
       shouldPublishActive: false,
-      shouldUpdateSavedList: true,
-      nextSavedProjects,
-      staleReason: 'project-switched',
+      shouldPublishUiIntent: false,
+      shouldPublishModalProposal: false,
+      shouldUpdateSavedList: false,
+      nextSavedProjects: preservedSaved,
+      staleReason: 'active-advanced',
     };
   }
 
-  if (!sameProjectVersion(currentActiveProject, originProject)) {
+  // If the commit targeted an explicit non-active project that disappeared from savedProjects during await,
+  // refuse publication rather than resurrecting a removed project entry.
+  if (!activeIsOrigin && !savedOriginEntry) {
     return {
       shouldPublishActive: false,
+      shouldPublishUiIntent: false,
+      shouldPublishModalProposal: false,
+      shouldUpdateSavedList: false,
+      nextSavedProjects: currentSavedProjects,
+      staleReason: 'target-project-changed',
+    };
+  }
+
+  const nextSavedProjects = upsertProjectInSavedList(currentSavedProjects, committedProject);
+  const targetModalStillMatches =
+    originTargetProjectId === currentTargetProjectId &&
+    (originTargetProjectId === null || originTargetProjectId === committedProject.id);
+
+  if (!activeIsOrigin) {
+    const explicitTargetCommit =
+      originTargetProjectId !== null && originTargetProjectId === originProject.id;
+    return {
+      shouldPublishActive: false,
+      shouldPublishUiIntent: false,
+      shouldPublishModalProposal:
+        explicitTargetCommit &&
+        targetModalStillMatches &&
+        selectionEpochCurrent &&
+        canMutateCurrent,
       shouldUpdateSavedList: true,
       nextSavedProjects,
-      staleReason: 'active-advanced',
+      staleReason:
+        explicitTargetCommit && !targetModalStillMatches
+          ? 'target-project-changed'
+          : 'project-switched',
+    };
+  }
+
+  if (!canMutateCurrent) {
+    return {
+      shouldPublishActive: false,
+      shouldPublishUiIntent: false,
+      shouldPublishModalProposal: false,
+      shouldUpdateSavedList: true,
+      nextSavedProjects,
+      staleReason: 'read-only-perspective',
+    };
+  }
+
+  // Unchanged A -> B -> A policy (`R1-02`):
+  // When the user switched A -> B -> A without modifying A, `selectionEpochCurrent` is false.
+  // The pre-switch E3 UI intent must NOT clobber post-switch active UI state, undo stack, modal state,
+  // or cached selection; however, because `committedProject` was durably persisted for unchanged A,
+  // `savedProjects` is updated so the authoritative durable commit remains reconciled and recoverable.
+  if (!selectionEpochCurrent) {
+    return {
+      shouldPublishActive: false,
+      shouldPublishUiIntent: false,
+      shouldPublishModalProposal: false,
+      shouldUpdateSavedList: true,
+      nextSavedProjects,
+      staleReason: 'selection-epoch-changed',
+    };
+  }
+
+  if (!targetModalStillMatches) {
+    return {
+      shouldPublishActive: true,
+      shouldPublishUiIntent: true,
+      shouldPublishModalProposal: false,
+      shouldUpdateSavedList: true,
+      nextSavedProjects,
+      staleReason: 'target-project-changed',
     };
   }
 
   return {
     shouldPublishActive: true,
+    shouldPublishUiIntent: true,
+    shouldPublishModalProposal: true,
     shouldUpdateSavedList: true,
     nextSavedProjects,
   };
+}
+
+export interface MetadataPersistenceNotices {
+  pendingNotice?: string;
+  persistedNotice?: string;
+  failureNotice?: string;
+  failureFallbackNotice?: string;
+  onDurableResult?: (result: {
+    ok: boolean;
+    saved: boolean;
+    stale: boolean;
+    error?: string;
+  }) => void;
+}
+
+export interface ExecuteMetadataPersistenceParams {
+  getCurrentProject: () => CreativeProject;
+  getSavedProjects?: () => CreativeProject[];
+  guardAuthorWrite?: () => boolean;
+  canMutateAuthorWorkspace?: () => boolean;
+  canWriteWorkspace: () => boolean;
+  buildUpdatedProject: (current: CreativeProject) => CreativeProject | null;
+  onStageInMemory?: (updatedProject: CreativeProject) => void;
+  publishInMemory?: (updatedProject: CreativeProject, nextSavedProjects: CreativeProject[]) => void;
+  persistDurably: (
+    updatedProject: CreativeProject,
+    options: { expectedPersistedRevision?: number }
+  ) => Promise<{ ok?: boolean; saved?: boolean; error?: string }>;
+  getSaveEpoch: (projectId: string) => number;
+  isSaveEpochCurrent: (projectId: string, capturedEpoch: number) => boolean;
+  isDeleted?: (projectId: string) => boolean;
+  isProjectDeleted?: (projectId: string) => boolean;
+  setStatusNotification: (msg: string) => void;
+  blockedAuthorMessage?: string;
+  blockedStorageMessage?: string;
+  notices?: MetadataPersistenceNotices;
+}
+
+/**
+ * Coordinates non-revision-bumping metadata and proposal-draft persistence (`INT-S02`, `R1-01`).
+ *
+ * - Rejects synchronously with `false` when Author mode or storage readiness checks fail.
+ * - Marks the in-memory project copy dirty (`persistedRevision: undefined`, monotonic `updatedAt`)
+ *   and reports pending state only (never durable success) before `persistDurably` resolves.
+ * - Emits `persistedNotice` and resolves to `true` ONLY when `persistDurably` resolves with `saved: true`
+ *   while the originating project's save epoch is current, the project is not deleted, and no newer edit
+ *   has superseded the saved snapshot.
+ */
+export function executeMetadataPersistence(
+  params: ExecuteMetadataPersistenceParams
+): false | Promise<boolean> {
+  const {
+    getCurrentProject,
+    getSavedProjects,
+    guardAuthorWrite,
+    canMutateAuthorWorkspace,
+    canWriteWorkspace,
+    buildUpdatedProject,
+    onStageInMemory,
+    publishInMemory,
+    persistDurably,
+    getSaveEpoch,
+    isSaveEpochCurrent,
+    isDeleted,
+    isProjectDeleted,
+    setStatusNotification,
+    blockedAuthorMessage,
+    blockedStorageMessage,
+    notices,
+  } = params;
+
+  const checkAuthor = guardAuthorWrite ?? canMutateAuthorWorkspace ?? (() => true);
+  if (!checkAuthor()) {
+    if (blockedAuthorMessage) {
+      setStatusNotification(blockedAuthorMessage);
+    }
+    return false;
+  }
+
+  if (!canWriteWorkspace()) {
+    setStatusNotification(
+      blockedStorageMessage ??
+        'Storage is not ready. Your workspace change was not saved; retry storage or export a backup before continuing.'
+    );
+    return false;
+  }
+
+  const current = getCurrentProject();
+  const built = buildUpdatedProject(current);
+  if (!built) {
+    return false;
+  }
+
+  const expectedPersistedRevision = current.persistedRevision ?? current.revision;
+  const updatedProject: CreativeProject = {
+    ...built,
+    updatedAt: Math.max(Date.now(), (current.updatedAt ?? 0) + 1, (built.updatedAt ?? 0)),
+    persistedRevision: undefined,
+  };
+
+  if (onStageInMemory) {
+    onStageInMemory(updatedProject);
+  }
+  if (publishInMemory) {
+    const nextSaved = upsertProjectInSavedList(getSavedProjects ? getSavedProjects() : [], updatedProject);
+    publishInMemory(updatedProject, nextSaved);
+  }
+
+  if (notices?.pendingNotice) {
+    setStatusNotification(notices.pendingNotice);
+  }
+
+  const originId = updatedProject.id;
+  const originEpoch = getSaveEpoch(originId);
+  const checkDeleted = (id: string) =>
+    isDeleted ? isDeleted(id) : isProjectDeleted ? isProjectDeleted(id) : getDeletedProjectIds().has(id);
+  const fallbackFailureText =
+    notices?.failureFallbackNotice ??
+    notices?.failureNotice ??
+    'Durable storage write failed; changes remain in memory until you retry storage or export a backup.';
+
+  let persistencePromise: Promise<{ ok?: boolean; saved?: boolean; error?: string }>;
+  try {
+    persistencePromise = Promise.resolve(
+      persistDurably(updatedProject, {
+        expectedPersistedRevision,
+      })
+    );
+  } catch (syncErr) {
+    persistencePromise = Promise.reject(syncErr);
+  }
+
+  return persistencePromise.then(
+      (res) => {
+        const epochCurrent = isSaveEpochCurrent(originId, originEpoch);
+        const deleted = checkDeleted(originId);
+        const latestActive = getCurrentProject();
+        const activeStillMatches =
+          epochCurrent &&
+          !deleted &&
+          latestActive.id === originId &&
+          sameProjectVersion(latestActive, updatedProject);
+
+        if (!res || res.saved !== true) {
+          const errText = res?.error ?? fallbackFailureText;
+          if (epochCurrent && !deleted) {
+            setStatusNotification(errText);
+          }
+          notices?.onDurableResult?.({
+            ok: false,
+            saved: false,
+            stale: !activeStillMatches,
+            error: errText,
+          });
+          return false;
+        }
+
+        if (activeStillMatches && notices?.persistedNotice) {
+          setStatusNotification(notices.persistedNotice);
+        }
+        notices?.onDurableResult?.({
+          ok: true,
+          saved: true,
+          stale: !activeStillMatches,
+        });
+        return activeStillMatches;
+      },
+      (err) => {
+        const epochCurrent = isSaveEpochCurrent(originId, originEpoch);
+        const deleted = checkDeleted(originId);
+        const errText =
+          err instanceof Error && err.message ? err.message : fallbackFailureText;
+        if (epochCurrent && !deleted) {
+          setStatusNotification(errText);
+        }
+        notices?.onDurableResult?.({
+          ok: false,
+          saved: false,
+          stale: !epochCurrent || deleted,
+          error: errText,
+        });
+        return false;
+      }
+    );
 }
 
 export interface ProposalReceiptCapacityEvaluation {
@@ -106,21 +403,45 @@ export interface ProposalReceiptCapacityEvaluation {
 
 /**
  * Evaluates receipt capacity without ever silently pruning receipts or locking out
- * `selective-revert` at `N+1` (`INT-S03`).
+ * valid `selective-revert` at `N+1` (`INT-S03`, `R1-03`).
+ *
+ * A `selective-revert` proposal is only valid if `provenance.revertedReceiptId` refers to an
+ * actual, existing, non-reverted receipt in `existingReceipts`. Invalid, missing, or already-reverted
+ * target receipt IDs never bypass the receipt capacity limit.
  */
 export function evaluateProposalReceiptCapacity(
   existingReceipts: readonly AppliedProposalReceipt[],
   proposal: Pick<UnifiedProposal, 'originOperation' | 'provenance'>,
   maxReceipts = MAX_APPLIED_PROPOSAL_RECEIPTS
 ): ProposalReceiptCapacityEvaluation {
-  const isSelectiveRevert =
-    proposal.originOperation === 'selective-revert' &&
-    Boolean(proposal.provenance?.revertedReceiptId);
-  const hasRevertedReceipts = existingReceipts.some(
-    (r) => Boolean(r.revertedByRevision) || r.originOperation === 'selective-revert'
-  );
+  const afterClear = filterClearedRevertedReceipts(existingReceipts);
+  const hasRevertedReceipts = afterClear.length < existingReceipts.length;
 
-  if (isSelectiveRevert) {
+  if (proposal.originOperation === 'selective-revert') {
+    const revertedReceiptId = proposal.provenance?.revertedReceiptId?.trim();
+    const targetReceipt = revertedReceiptId
+      ? existingReceipts.find((r) => r.id === revertedReceiptId)
+      : undefined;
+
+    if (!targetReceipt) {
+      return {
+        allowed: false,
+        isSelectiveRevert: false,
+        hasRevertedReceipts,
+        message:
+          'Selective revert target receipt was not found on this project. Refresh receipts before applying.',
+      };
+    }
+
+    if (targetReceipt.revertedByRevision !== undefined) {
+      return {
+        allowed: false,
+        isSelectiveRevert: false,
+        hasRevertedReceipts,
+        message: `Receipt "${targetReceipt.title}" was already selectively reverted at Revision #${targetReceipt.revertedByRevision}.`,
+      };
+    }
+
     return {
       allowed: true,
       isSelectiveRevert: true,
@@ -147,15 +468,45 @@ export function evaluateProposalReceiptCapacity(
 }
 
 /**
- * Explicit user-initiated cleanup of already-reverted receipts and their selective-revert
- * companion receipts (`INT-S03`). Never invoked automatically; only runs on explicit user action.
+ * Explicit user-initiated cleanup of closed reverted receipt pairs (`INT-S03`, `R1-03`).
+ * Never invoked automatically; only runs on explicit user action.
+ *
+ * Pairs each receipt that has `revertedByRevision` with its companion `selective-revert` receipt
+ * so closed net-zero pairs (`+Δ` and `-Δ`) are removed together, while any un-reverted live tail
+ * of a revert-of-revert chain (`+Δ -> -Δ -> +Δ`) remains intact with its inverse operations.
  */
 export function filterClearedRevertedReceipts(
   existingReceipts: readonly AppliedProposalReceipt[]
 ): AppliedProposalReceipt[] {
-  return existingReceipts.filter(
-    (r) => !r.revertedByRevision && r.originOperation !== 'selective-revert'
-  );
+  const clearIds = new Set<string>();
+  const consumedTargets = new Set<string>();
+
+  for (const receipt of existingReceipts) {
+    if (clearIds.has(receipt.id)) continue;
+    if (receipt.revertedByRevision === undefined) continue;
+
+    const companion = existingReceipts.find(
+      (candidate) =>
+        !clearIds.has(candidate.id) &&
+        candidate.id !== receipt.id &&
+        candidate.originOperation === 'selective-revert' &&
+        (candidate.appliedAtRevision === receipt.revertedByRevision ||
+          candidate.proposalId.includes(receipt.id) ||
+          candidate.id.includes(receipt.id))
+    );
+
+    if (companion) {
+      clearIds.add(receipt.id);
+      clearIds.add(companion.id);
+      consumedTargets.add(receipt.id);
+      consumedTargets.add(companion.id);
+    } else if (!consumedTargets.has(receipt.id)) {
+      clearIds.add(receipt.id);
+      consumedTargets.add(receipt.id);
+    }
+  }
+
+  return existingReceipts.filter((r) => !clearIds.has(r.id));
 }
 
 /**

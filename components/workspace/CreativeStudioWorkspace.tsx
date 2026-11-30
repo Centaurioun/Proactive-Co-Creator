@@ -66,14 +66,14 @@ interface CreativeStudioWorkspaceProps {
   onSelectSessionId?: (sessionId: string | null) => void;
   onSaveCreativeData: (
     updates: Parameters<typeof applyCreativeWorkspaceMetadataToProject>[1]
-  ) => boolean | void;
+  ) => boolean | Promise<boolean> | void;
   onReviewUnifiedProposal: (proposal: UnifiedProposal) => void;
   onOpenContextInspector?: () => void;
   onNavigateToWorldOutput?: () => void;
   onJumpToSection?: (sectionId: string) => void;
   readerPerspectiveState?: ReaderPerspectiveState;
   onExitReaderMode?: () => void;
-  onSaveLocks?: (locks: CreativeLock[]) => boolean | void;
+  onSaveLocks?: (locks: CreativeLock[]) => boolean | Promise<boolean> | void;
   onSaveAsAlternativeProject?: (
     proposal: UnifiedProposal,
     newName: string,
@@ -377,9 +377,29 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
     const saved = onSaveCreativeData({
       creativeSessions: [created, ...sessions],
     });
-    if (saved === false) return;
+    if (!saved) return;
     onSelectSessionId?.(created.id);
     setSelectedCardIds(new Set());
+    if (typeof saved === 'object' && 'then' in saved) {
+      setStatusNotice(`Staging session "${created.title}" in memory (pending durable storage)…`);
+      void saved.then(
+        (persisted) => {
+          if (persisted === true) {
+            setStatusNotice(`Created persistent session "${created.title}".`);
+          } else {
+            setStatusNotice(
+              `Session "${created.title}" is open in memory, but durable storage failed. Retry storage or export a backup.`
+            );
+          }
+        },
+        () => {
+          setStatusNotice(
+            `Session "${created.title}" is open in memory, but durable storage failed. Retry storage or export a backup.`
+          );
+        }
+      );
+      return;
+    }
     setStatusNotice(`Created persistent session "${created.title}".`);
   };
 
@@ -1252,13 +1272,37 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
               project={project}
               onSaveCompass={(nextCompass) => {
                 const saved = onSaveCreativeData({ creativeCompass: nextCompass });
-                if (saved === false) return;
+                if (!saved) return false;
+                if (typeof saved === 'object' && 'then' in saved) {
+                  setStatusNotice('Updating Creative Compass in memory (pending durable storage)…');
+                  return saved.then((persisted) => {
+                    if (persisted === true) {
+                      setStatusNotice('Saved Creative Compass, Intensity & Creative DNA preferences.');
+                    } else {
+                      setStatusNotice('Creative Compass updated in memory, but durable storage failed.');
+                    }
+                    return persisted;
+                  });
+                }
                 setStatusNotice('Saved Creative Compass, Intensity & Creative DNA preferences.');
+                return true;
               }}
               onSaveLocks={(nextLocks) => {
                 const saved = onSaveLocks?.(nextLocks);
-                if (saved === false) return;
+                if (!saved) return false;
+                if (typeof saved === 'object' && 'then' in saved) {
+                  setStatusNotice('Updating Hard Structural Locks in memory (pending durable storage)…');
+                  return saved.then((persisted) => {
+                    if (persisted === true) {
+                      setStatusNotice('Updated Hard Structural Locks.');
+                    } else {
+                      setStatusNotice('Hard Structural Locks updated in memory, but durable storage failed.');
+                    }
+                    return persisted;
+                  });
+                }
                 setStatusNotice('Updated Hard Structural Locks.');
+                return true;
               }}
             />
           )}

@@ -117,6 +117,7 @@ import { useDurableWorkspaceActions } from './lib/controller/useDurableWorkspace
 import { cancelOperationTicket } from './lib/controller/aiTicketCoordinator';
 import {
   evaluateProposalReceiptCapacity,
+  executeMetadataPersistence,
   filterClearedRevertedReceipts,
   MAX_PINNED_STORY_ELEMENTS,
   MAX_SAVED_PROPOSAL_DRAFTS,
@@ -124,6 +125,7 @@ import {
   resolveLateProposalCommitPublication,
   resolveProposalModalProject,
   upsertProjectInSavedList,
+  type MetadataPersistenceNotices,
 } from './lib/controller/projectListSync';
 import { useCanonicalPlanHandlers, useGlobalWorkspaceShortcuts } from './lib/controller/useCanonicalPlanHandlers';
 import {
@@ -315,6 +317,10 @@ function App() {
     'diff' | 'changemap' | 'locks' | 'receipts'
   >('diff');
   const [proposalTargetProjectId, setProposalTargetProjectId] = useState<string | null>(null);
+  const proposalTargetProjectIdRef = useRef<string | null>(proposalTargetProjectId);
+  useLayoutEffect(() => {
+    proposalTargetProjectIdRef.current = proposalTargetProjectId;
+  }, [proposalTargetProjectId]);
   const [requestedStudioSubView, setRequestedStudioSubView] = useState<{
     view: StudioSubView | 'story-lab';
     seq: number;
@@ -582,6 +588,9 @@ function App() {
     resetProjectSaveState,
     getProjectSaveEpoch,
     isProjectSaveEpochCurrent,
+    getWorkspaceSelectionEpoch,
+    bumpWorkspaceSelectionEpoch,
+    isWorkspaceSelectionEpochCurrent,
     selectProject,
     flushProjectDurably,
     handleReloadLatestFromStorage,
@@ -592,6 +601,14 @@ function App() {
     handleImportProjectJson,
     handleRestoreArchiveProjects,
   } = durableActions;
+
+  const prevReaderModeRef = useRef(readerPerspectiveState.mode);
+  useLayoutEffect(() => {
+    if (prevReaderModeRef.current !== readerPerspectiveState.mode) {
+      prevReaderModeRef.current = readerPerspectiveState.mode;
+      bumpWorkspaceSelectionEpoch();
+    }
+  }, [bumpWorkspaceSelectionEpoch, readerPerspectiveState.mode]);
 
   const persistenceWorkspace = useMemo(
     () => ({
@@ -1166,34 +1183,47 @@ function App() {
   }, [readerPerspectiveState]);
 
   const handleSaveCreativeData = useCallback(
-    (updates: Parameters<typeof applyCreativeWorkspaceMetadataToProject>[1]) => {
-      if (!guardAuthorWorkspaceWrite()) return false;
-      if (!canWriteWorkspace()) {
-        setStatusNotification(
-          'Storage is not ready. Your workspace change was not saved; retry storage or export a backup before continuing.'
-        );
-        return false;
-      }
-      const current = activeProjectRef.current;
-      const updatedProject = applyCreativeWorkspaceMetadataToProject(current, updates);
-      hasLocalEditsSinceMountRef.current = true;
-      publishCurrentProject(updatedProject, undoStateRef.current);
-      const nextSaved = upsertProjectInSavedList(savedProjectsRef.current, updatedProject);
-      savedProjectsRef.current = nextSaved;
-      setSavedProjects(nextSaved);
-      void flushProjectDurably(updatedProject, {
-        expectedPersistedRevision: current.persistedRevision,
-      }).then((res) => {
-        if (!res.saved) {
-          setStatusNotification(
-            res.error ??
-              'Durable storage write failed; changes remain in memory until you retry storage or export a backup.'
-          );
-        }
+    (
+      updates: Parameters<typeof applyCreativeWorkspaceMetadataToProject>[1],
+      notices?: MetadataPersistenceNotices
+    ): false | Promise<boolean> => {
+      return executeMetadataPersistence({
+        guardAuthorWrite: guardAuthorWorkspaceWrite,
+        canWriteWorkspace,
+        getCurrentProject: () => activeProjectRef.current,
+        buildUpdatedProject: (current) => applyCreativeWorkspaceMetadataToProject(current, updates),
+        onStageInMemory: (updatedProject) => {
+          hasLocalEditsSinceMountRef.current = true;
+          publishCurrentProject(updatedProject, undoStateRef.current);
+          const nextSaved = upsertProjectInSavedList(savedProjectsRef.current, updatedProject);
+          savedProjectsRef.current = nextSaved;
+          setSavedProjects(nextSaved);
+        },
+        persistDurably: (updatedProject, options) =>
+          flushProjectDurably(updatedProject, options),
+        isSaveEpochCurrent: (projectId, capturedEpoch) =>
+          isProjectSaveEpochCurrent(projectId, capturedEpoch),
+        getSaveEpoch: (projectId) => getProjectSaveEpoch(projectId),
+        setStatusNotification,
+        blockedStorageMessage:
+          'Storage is not ready. Your workspace change was not saved; retry storage or export a backup before continuing.',
+        notices: {
+          pendingNotice: notices?.pendingNotice,
+          persistedNotice: notices?.persistedNotice,
+          failureFallbackNotice:
+            notices?.failureFallbackNotice ??
+            'Durable storage write failed; changes remain in memory until you retry storage or export a backup.',
+        },
       });
-      return true;
     },
-    [canWriteWorkspace, flushProjectDurably, guardAuthorWorkspaceWrite, publishCurrentProject]
+    [
+      canWriteWorkspace,
+      flushProjectDurably,
+      getProjectSaveEpoch,
+      guardAuthorWorkspaceWrite,
+      isProjectSaveEpochCurrent,
+      publishCurrentProject,
+    ]
   );
 
   const handleInspectCitation = useCallback((anchor: CitationAnchorInput) => {
@@ -1209,7 +1239,10 @@ function App() {
   }, []);
 
   const handleSaveProposalDraft = useCallback(
-    (draftProposal: UnifiedProposal) => {
+    (
+      draftProposal: UnifiedProposal,
+      notices?: MetadataPersistenceNotices
+    ): false | Promise<boolean> => {
       if (!guardAuthorWorkspaceWrite()) return false;
       if (!canWriteWorkspace()) {
         setStatusNotification('Storage is not ready. The proposal draft was not saved. Retry storage before continuing.');
@@ -1226,44 +1259,66 @@ function App() {
       }
       const filtered = existingList.filter((item) => item.id !== draftProposal.id);
       const nextList = [draftProposal, ...filtered];
-      const updatedProject: CreativeProject = {
-        ...current,
-        updatedAt: Date.now(),
-        narrative: {
-          ...(current.narrative ?? {
-            versions: [],
-            sectionVersions: [],
-            sources: [],
-            claims: [],
-            issues: [],
-            audit: [],
-          }),
-          unifiedProposals: nextList,
+      return executeMetadataPersistence({
+        guardAuthorWrite: guardAuthorWorkspaceWrite,
+        canWriteWorkspace,
+        getCurrentProject: () => activeProjectRef.current,
+        buildUpdatedProject: (cur) => ({
+          ...cur,
+          persistedRevision: undefined,
+          updatedAt: Math.max(Date.now(), (cur.updatedAt ?? 0) + 1),
+          narrative: {
+            ...(cur.narrative ?? {
+              versions: [],
+              sectionVersions: [],
+              sources: [],
+              claims: [],
+              issues: [],
+              audit: [],
+            }),
+            unifiedProposals: nextList,
+          },
+        }),
+        onStageInMemory: (updatedProject) => {
+          setActiveUnifiedProposal(draftProposal);
+          hasLocalEditsSinceMountRef.current = true;
+          publishCurrentProject(updatedProject, undoStateRef.current);
+          const nextSaved = upsertProjectInSavedList(savedProjectsRef.current, updatedProject);
+          savedProjectsRef.current = nextSaved;
+          setSavedProjects(nextSaved);
         },
-      };
-      setActiveUnifiedProposal(draftProposal);
-      hasLocalEditsSinceMountRef.current = true;
-      publishCurrentProject(updatedProject, undoStateRef.current);
-      const nextSaved = upsertProjectInSavedList(savedProjectsRef.current, updatedProject);
-      savedProjectsRef.current = nextSaved;
-      setSavedProjects(nextSaved);
-      void flushProjectDurably(updatedProject, {
-        expectedPersistedRevision: current.persistedRevision,
-      }).then((res) => {
-        if (!res.saved) {
-          setStatusNotification(
-            res.error ??
-              'Durable storage write failed for proposal draft; draft remains in memory until you retry storage or export a backup.'
-          );
-        }
+        persistDurably: (updatedProject, options) =>
+          flushProjectDurably(updatedProject, options),
+        isSaveEpochCurrent: (projectId, capturedEpoch) =>
+          isProjectSaveEpochCurrent(projectId, capturedEpoch),
+        getSaveEpoch: (projectId) => getProjectSaveEpoch(projectId),
+        setStatusNotification,
+        blockedStorageMessage:
+          'Storage is not ready. The proposal draft was not saved. Retry storage before continuing.',
+        notices: {
+          pendingNotice: notices?.pendingNotice,
+          persistedNotice: notices?.persistedNotice,
+          failureFallbackNotice:
+            notices?.failureFallbackNotice ??
+            'Durable storage write failed for proposal draft; draft remains in memory until you retry storage or export a backup.',
+        },
       });
-      return true;
     },
-    [canWriteWorkspace, flushProjectDurably, guardAuthorWorkspaceWrite, publishCurrentProject]
+    [
+      canWriteWorkspace,
+      flushProjectDurably,
+      getProjectSaveEpoch,
+      guardAuthorWorkspaceWrite,
+      isProjectSaveEpochCurrent,
+      publishCurrentProject,
+    ]
   );
 
   const handleDeleteProposalDraft = useCallback(
-    (proposalId: string) => {
+    (
+      proposalId: string,
+      notices?: MetadataPersistenceNotices
+    ): false | Promise<boolean> => {
       if (!guardAuthorWorkspaceWrite()) return false;
       if (!canWriteWorkspace()) {
         setStatusNotification('Storage is not ready. Wait or retry storage before removing a proposal draft.');
@@ -1273,34 +1328,55 @@ function App() {
       const existingList = current.narrative?.unifiedProposals ?? [];
       const nextList = removeSavedProposalDraftById(existingList, proposalId);
       if (nextList.length === existingList.length) return false;
-      const ok = handleSaveCreativeData({ unifiedProposals: nextList });
-      if (ok) {
+      const ok = handleSaveCreativeData(
+        { unifiedProposals: nextList },
+        {
+          pendingNotice:
+            notices?.pendingNotice ??
+            'Removing saved proposal draft in memory (pending durable storage)…',
+          persistedNotice: notices?.persistedNotice ?? 'Removed saved proposal draft.',
+          failureFallbackNotice:
+            notices?.failureFallbackNotice ??
+            'Durable storage write failed while removing proposal draft; change remains in memory until you retry storage or export a backup.',
+        }
+      );
+      if (ok !== false) {
         setActiveUnifiedProposal((prev) => (prev?.id === proposalId ? nextList[0] ?? null : prev));
-        setStatusNotification('Removed saved proposal draft.');
       }
       return ok;
     },
     [canWriteWorkspace, guardAuthorWorkspaceWrite, handleSaveCreativeData]
   );
 
-  const handleClearRevertedProposalReceipts = useCallback(() => {
-    if (!guardAuthorWorkspaceWrite()) return false;
-    if (!canWriteWorkspace()) {
-      setStatusNotification('Storage is not ready. Wait or retry storage before clearing reverted proposal receipts.');
-      return false;
-    }
-    const current = activeProjectRef.current;
-    const existingReceipts = current.narrative?.appliedProposalReceipts ?? [];
-    const nextReceipts = filterClearedRevertedReceipts(existingReceipts);
-    if (nextReceipts.length === existingReceipts.length) return false;
-    const ok = handleSaveCreativeData({ appliedProposalReceipts: nextReceipts });
-    if (ok) {
-      setStatusNotification(
-        `Cleared ${existingReceipts.length - nextReceipts.length} reverted proposal receipt(s).`
+  const handleClearRevertedProposalReceipts = useCallback(
+    (notices?: MetadataPersistenceNotices): false | Promise<boolean> => {
+      if (!guardAuthorWorkspaceWrite()) return false;
+      if (!canWriteWorkspace()) {
+        setStatusNotification('Storage is not ready. Wait or retry storage before clearing reverted proposal receipts.');
+        return false;
+      }
+      const current = activeProjectRef.current;
+      const existingReceipts = current.narrative?.appliedProposalReceipts ?? [];
+      const nextReceipts = filterClearedRevertedReceipts(existingReceipts);
+      if (nextReceipts.length === existingReceipts.length) return false;
+      const clearedCount = existingReceipts.length - nextReceipts.length;
+      return handleSaveCreativeData(
+        { appliedProposalReceipts: nextReceipts },
+        {
+          pendingNotice:
+            notices?.pendingNotice ??
+            'Clearing reverted proposal receipts in memory (pending durable storage)…',
+          persistedNotice:
+            notices?.persistedNotice ??
+            `Cleared ${clearedCount} reverted proposal receipt(s).`,
+          failureFallbackNotice:
+            notices?.failureFallbackNotice ??
+            'Durable storage write failed while clearing reverted proposal receipts; change remains in memory until you retry storage or export a backup.',
+        }
       );
-    }
-    return ok;
-  }, [canWriteWorkspace, guardAuthorWorkspaceWrite, handleSaveCreativeData]);
+    },
+    [canWriteWorkspace, guardAuthorWorkspaceWrite, handleSaveCreativeData]
+  );
 
   const handleOpenUnifiedProposalReview = useCallback(
     (
@@ -1317,12 +1393,13 @@ function App() {
         return;
       }
       const resolvedTargetId = targetProjectId ?? activeProjectRef.current.id;
-      setProposalTargetProjectId(
-        resolvedTargetId === activeProjectRef.current.id ? null : resolvedTargetId
-      );
+      const nextTargetId =
+        resolvedTargetId === activeProjectRef.current.id ? null : resolvedTargetId;
+      proposalTargetProjectIdRef.current = nextTargetId;
+      setProposalTargetProjectId(nextTargetId);
       if (resolvedTargetId === activeProjectRef.current.id) {
         setActiveUnifiedProposal(proposal);
-        handleSaveProposalDraft(proposal);
+        void handleSaveProposalDraft(proposal);
       } else {
         setActiveUnifiedProposal(proposal);
       }
@@ -1379,7 +1456,8 @@ function App() {
       if (!guardAuthorWorkspaceWrite()) {
         return { ok: false, message: 'Switch to Author Perspective before applying proposals.' };
       }
-      const targetId = proposalTargetProjectId ?? activeProjectRef.current.id;
+      const originTargetId = proposalTargetProjectIdRef.current;
+      const targetId = originTargetId ?? activeProjectRef.current.id;
       const isActiveAtStart = targetId === activeProjectRef.current.id;
       const target = isActiveAtStart
         ? activeProjectRef.current
@@ -1390,57 +1468,51 @@ function App() {
         setStatusNotification(msg);
         return { ok: false, message: msg };
       }
-      const capacity = evaluateProposalReceiptCapacity(
-        target.narrative?.appliedProposalReceipts ?? [],
-        proposal
-      );
-      if (!capacity.allowed) {
-        const message =
-          capacity.message ??
-          'The 60 saved proposal receipts are full. Export a backup before applying another proposal.';
-        setStatusNotification(message);
-        return { ok: false, message };
+      const cap = evaluateProposalReceiptCapacity(target.narrative?.appliedProposalReceipts ?? [], proposal);
+      if (!cap.allowed) {
+        const msg = cap.message ?? 'The 60 saved proposal receipts are full. Export a backup before applying another proposal.';
+        setStatusNotification(msg);
+        return { ok: false, message: msg };
       }
-      const prepared = prepareUnifiedProposalAtomicCommit(
-        target,
-        isActiveAtStart ? undoStateRef.current : createUndoRedoState(target.snapshot),
-        proposal
-      );
+      const baseUndo = isActiveAtStart ? undoStateRef.current : createUndoRedoState(target.snapshot);
+      const prepared = prepareUnifiedProposalAtomicCommit(target, baseUndo, proposal);
       if (!prepared.ok) return { ok: false, message: prepared.message };
-      const nextProj = attachReceiptToCommittedProject(
-        prepared.project,
-        prepared.appliedProposal,
-        prepared.inverseProposal
-      );
-      const originEpoch = getProjectSaveEpoch(target.id);
+      const nextProj = attachReceiptToCommittedProject(prepared.project, prepared.appliedProposal, prepared.inverseProposal);
+      const saveEpoch = getProjectSaveEpoch(target.id);
+      const selEpoch = getWorkspaceSelectionEpoch();
       const saveResult = await flushProjectDurably(nextProj, {
         expectedPersistedRevision: target.persistedRevision,
         intentId: prepared.intentId,
         selectProject: false,
+        skipAutoReconcile: true,
       });
       if (!saveResult.saved) {
         const msg = saveResult.error ?? 'Durable save failed; canonical state was not modified.';
         setStatusNotification(msg);
         return { ok: false, message: msg };
       }
-      const committed =
-        saveResult.storedProject ?? {
-          ...nextProj,
-          persistedRevision: saveResult.persistedRevision ?? nextProj.revision,
-        };
-      const publication = resolveLateProposalCommitPublication({
+      const committed = saveResult.storedProject ?? {
+        ...nextProj,
+        persistedRevision: saveResult.persistedRevision ?? nextProj.revision,
+      };
+      const pub = resolveLateProposalCommitPublication({
         originProject: target,
         committedProject: committed,
         currentActiveProject: activeProjectRef.current,
         currentSavedProjects: savedProjectsRef.current,
-        epochCurrent: isProjectSaveEpochCurrent(target.id, originEpoch),
+        saveEpochCurrent: isProjectSaveEpochCurrent(target.id, saveEpoch),
+        selectionEpochCurrent: isWorkspaceSelectionEpochCurrent(selEpoch),
+        canMutateCurrent: readerPerspectiveRef.current.mode !== 'reader',
+        originTargetProjectId: originTargetId,
+        currentTargetProjectId: proposalTargetProjectIdRef.current,
       });
-      if (publication.shouldUpdateSavedList) {
-        savedProjectsRef.current = publication.nextSavedProjects;
-        setSavedProjects(publication.nextSavedProjects);
+      if (pub.shouldUpdateSavedList) {
+        savedProjectsRef.current = pub.nextSavedProjects;
+        setSavedProjects(pub.nextSavedProjects);
       }
-      if (!publication.shouldPublishActive) {
-        if (publication.staleReason === 'deleted' || publication.staleReason === 'epoch-mismatch') {
+      if (pub.shouldPublishModalProposal) setActiveUnifiedProposal(prepared.appliedProposal);
+      if (!pub.shouldPublishActive) {
+        if (pub.staleReason === 'deleted' || pub.staleReason === 'epoch-mismatch') {
           const msg = `Proposal "${proposal.title}" finished after project "${target.name}" was reset or deleted; active workspace was not modified.`;
           setStatusNotification(msg);
           return { ok: false, message: msg };
@@ -1467,9 +1539,10 @@ function App() {
       canWriteWorkspace,
       flushProjectDurably,
       getProjectSaveEpoch,
+      getWorkspaceSelectionEpoch,
       guardAuthorWorkspaceWrite,
       isProjectSaveEpochCurrent,
-      proposalTargetProjectId,
+      isWorkspaceSelectionEpochCurrent,
       publishCurrentProject,
     ]
   );
@@ -1662,7 +1735,10 @@ function App() {
   );
 
   const handleTogglePinElement = useCallback(
-    (pin: Omit<PinnedStoryElement, 'id' | 'pinnedAt'>) => {
+    (
+      pin: Omit<PinnedStoryElement, 'id' | 'pinnedAt'>,
+      notices?: MetadataPersistenceNotices
+    ): false | Promise<boolean> => {
       const existing = activeProjectRef.current.narrative?.pinnedElements ?? [];
       const already = existing.find(
         (item) => item.kind === pin.kind && item.targetId === pin.targetId
@@ -1681,15 +1757,27 @@ function App() {
           ];
       if (!already && existing.length >= MAX_PINNED_STORY_ELEMENTS) {
         setStatusNotification('The 12 story pin slots are full. Remove a pin before adding another.');
-        return;
+        return false;
       }
-      handleSaveCreativeData({ pinnedElements: nextPins });
+      return handleSaveCreativeData(
+        { pinnedElements: nextPins },
+        {
+          pendingNotice: notices?.pendingNotice,
+          persistedNotice:
+            notices?.persistedNotice ??
+            (already ? `Unpinned "${already.label}".` : `Pinned "${pin.label}".`),
+          failureFallbackNotice:
+            notices?.failureFallbackNotice ??
+            'Durable storage write failed for story pin; pin change remains in memory until you retry storage or export a backup.',
+        }
+      );
     },
     [handleSaveCreativeData]
   );
 
   const handleSaveCreativeLocks = useCallback(
-    (locks: CreativeLock[]) => handleSaveCreativeData({ creativeLocks: locks }),
+    (locks: CreativeLock[], notices?: MetadataPersistenceNotices) =>
+      handleSaveCreativeData({ creativeLocks: locks }, notices),
     [handleSaveCreativeData]
   );
 

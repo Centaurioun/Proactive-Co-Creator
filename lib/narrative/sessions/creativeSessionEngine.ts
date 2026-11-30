@@ -1738,6 +1738,7 @@ export function applyCreativeWorkspaceMetadataToProject(
 
   return {
     ...project,
+    updatedAt: Math.max(Date.now(), (project.updatedAt ?? 0) + 1),
     narrative: {
       ...currentNarrative,
       ...(updates.creativeSessions !== undefined

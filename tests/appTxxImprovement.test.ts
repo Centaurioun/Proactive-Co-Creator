@@ -20,6 +20,7 @@ import { buildPermittedQaEvidencePacket } from '../lib/narrative/qa/storyQaEngin
 import { executeNavigationWithFlush } from '../lib/controller/navigationFlush.ts';
 import {
   evaluateProposalReceiptCapacity,
+  executeMetadataPersistence,
   filterClearedRevertedReceipts,
   MAX_APPLIED_PROPOSAL_RECEIPTS,
   MAX_PINNED_STORY_ELEMENTS,
@@ -27,7 +28,19 @@ import {
   removeSavedProposalDraftById,
   resolveLateProposalCommitPublication,
   resolveProposalModalProject,
+  sameProjectVersion,
 } from '../lib/controller/projectListSync.ts';
+import {
+  createUnifiedProposalEnvelope,
+  prepareUnifiedProposalAtomicCommit,
+} from '../lib/narrative/proposals/unifiedProposalEngine.ts';
+import {
+  buildSafeSelectiveRevertProposal,
+  createAppliedProposalReceipt,
+} from '../lib/narrative/impact/impactAndRevertEngine.ts';
+import { applyCreativeWorkspaceMetadataToProject, createCreativeSession } from '../lib/narrative/sessions/creativeSessionEngine.ts';
+import { reconcileAsyncSaveAcknowledgement } from '../lib/projectController.ts';
+import { createUndoRedoState } from '../lib/historyEngine.ts';
 import { cancelOperationTicket, createAiTicketAuthority } from '../lib/controller/aiTicketCoordinator.ts';
 import {
   bindOperationReportToProject,
@@ -36,6 +49,8 @@ import {
 import type { CreativeProject } from '../shared/types.ts';
 import type { AppliedProposalReceipt } from '../shared/storyLabTypes.ts';
 import type { UnifiedProposal } from '../shared/unifiedProposalTypes.ts';
+import { migrateProjectPayload, type StorageSaveResult } from '../lib/storageEngine.ts';
+import { evaluateCasConflict, mergeIntentIds } from '../lib/storage/casPolicy.ts';
 
 describe('PCC-APP-01 App boundary regressions', () => {
   it('resets a Reader cutoff to a zero-length first passage when switching projects', async () => {
@@ -160,9 +175,12 @@ describe('PCC-APP-01 App boundary regressions', () => {
     const saveEnd = appSource.indexOf('const handleInspectCitation', saveStart);
     const saveCallback = appSource.slice(saveStart, saveEnd);
     assert.ok(saveStart >= 0 && saveEnd > saveStart);
-    assert.match(saveCallback, /if \(!guardAuthorWorkspaceWrite\(\)\) return false/);
-    assert.match(saveCallback, /if \(!guardAuthorWorkspaceWrite\(\)\) return false/);
-    assert.ok(saveCallback.indexOf('if (!guardAuthorWorkspaceWrite())') < saveCallback.indexOf('applyCreativeWorkspaceMetadataToProject(current, updates)'));
+    assert.match(saveCallback, /executeMetadataPersistence\(/);
+    assert.match(saveCallback, /guardAuthorWrite:\s*guardAuthorWorkspaceWrite/);
+    assert.ok(
+      saveCallback.indexOf('guardAuthorWrite: guardAuthorWorkspaceWrite') <
+        saveCallback.indexOf('applyCreativeWorkspaceMetadataToProject(current, updates)')
+    );
 
     const editorStart = appSource.indexOf('<ManuscriptEditor');
     const editorEnd = appSource.indexOf('/>', editorStart);
@@ -571,7 +589,7 @@ describe('PCC-APP-01 App boundary regressions', () => {
     assert.equal(completed.updatedAt, 20);
   });
 
-  it('INT-S01 (B2): fences late E3 proposal commits across A->B, A->B->A, concurrent edits, delete, and epoch resets', async () => {
+  it('INT-S01 (B2 / R1-02): fences late E3 proposal commits across A->B, unchanged A->B->A, modified A->B->A, Reader transitions, target changes, delete, and epoch resets', async () => {
     const baseA = await createSaltLedgerSampleProject();
     const projectA: CreativeProject = { ...baseA, id: 'proj-a', name: 'Project A', revision: 4, persistedRevision: 4 };
     const committedA: CreativeProject = {
@@ -582,16 +600,20 @@ describe('PCC-APP-01 App boundary regressions', () => {
     };
     const projectB: CreativeProject = { ...baseA, id: 'proj-b', name: 'Project B', revision: 2, persistedRevision: 2 };
 
-    // 1. Direct active match (no switch, no concurrent edit) -> publishes active + updates savedProjects
+    // 1. Direct active match (no switch, no concurrent edit) -> publishes active + UI intent + updates savedProjects
     const direct = resolveLateProposalCommitPublication({
       originProject: projectA,
       committedProject: committedA,
       currentActiveProject: projectA,
       currentSavedProjects: [projectA, projectB],
-      epochCurrent: true,
+      saveEpochCurrent: true,
+      selectionEpochCurrent: true,
+      canMutateCurrent: true,
       isDeleted: false,
     });
     assert.equal(direct.shouldPublishActive, true);
+    assert.equal(direct.shouldPublishUiIntent, true);
+    assert.equal(direct.shouldPublishModalProposal, true);
     assert.equal(direct.shouldUpdateSavedList, true);
     assert.equal(direct.nextSavedProjects.find((p) => p.id === 'proj-a')?.revision, 5);
 
@@ -601,16 +623,38 @@ describe('PCC-APP-01 App boundary regressions', () => {
       committedProject: committedA,
       currentActiveProject: projectB,
       currentSavedProjects: [projectA, projectB],
-      epochCurrent: true,
+      saveEpochCurrent: true,
+      selectionEpochCurrent: false,
+      canMutateCurrent: true,
       isDeleted: false,
     });
     assert.equal(switchedToB.shouldPublishActive, false);
+    assert.equal(switchedToB.shouldPublishUiIntent, false);
     assert.equal(switchedToB.staleReason, 'project-switched');
     assert.equal(switchedToB.shouldUpdateSavedList, true);
     assert.equal(switchedToB.nextSavedProjects.find((p) => p.id === 'proj-a')?.revision, 5);
     assert.equal(switchedToB.nextSavedProjects.find((p) => p.id === 'proj-b')?.revision, 2);
 
-    // 3. A -> B -> A where A advanced to revision 6 before revision 5 save resolved -> refuses active overwrite & preserves rev 6
+    // 3. Unchanged A -> B -> A switch while save is in flight (selectionEpochCurrent === false)
+    // Must reconcile savedProjects with durable committed A (rev 5) without clobbering post-switch UI intent/active workspace
+    const unchangedRoundTripA = resolveLateProposalCommitPublication({
+      originProject: projectA,
+      committedProject: committedA,
+      currentActiveProject: projectA,
+      currentSavedProjects: [projectA, projectB],
+      saveEpochCurrent: true,
+      selectionEpochCurrent: false,
+      canMutateCurrent: true,
+      isDeleted: false,
+    });
+    assert.equal(unchangedRoundTripA.shouldPublishActive, false);
+    assert.equal(unchangedRoundTripA.shouldPublishUiIntent, false);
+    assert.equal(unchangedRoundTripA.shouldPublishModalProposal, false);
+    assert.equal(unchangedRoundTripA.shouldUpdateSavedList, true);
+    assert.equal(unchangedRoundTripA.staleReason, 'selection-epoch-changed');
+    assert.equal(unchangedRoundTripA.nextSavedProjects.find((p) => p.id === 'proj-a')?.revision, 5);
+
+    // 4. Modified A -> B -> A where A advanced to revision 6 before revision 5 save resolved -> refuses active & savedProjects overwrite
     const newerA: CreativeProject = {
       ...projectA,
       revision: 6,
@@ -623,33 +667,101 @@ describe('PCC-APP-01 App boundary regressions', () => {
       committedProject: committedA,
       currentActiveProject: newerA,
       currentSavedProjects: [newerA, projectB],
-      epochCurrent: true,
+      saveEpochCurrent: true,
+      selectionEpochCurrent: false,
+      canMutateCurrent: true,
       isDeleted: false,
     });
     assert.equal(advancedOnA.shouldPublishActive, false);
+    assert.equal(advancedOnA.shouldUpdateSavedList, false);
     assert.equal(advancedOnA.staleReason, 'active-advanced');
     assert.equal(advancedOnA.nextSavedProjects.find((p) => p.id === 'proj-a')?.revision, 6);
 
-    // 4. Epoch mismatch (reload/reset/restore during save) -> neither publishes active nor mutates savedProjects
+    // 5. Same-revision metadata edit on A during await (revision stays 4, narrative metadata diverged) -> refuses clobbering newer metadata
+    const metadataModifiedA = applyCreativeWorkspaceMetadataToProject(projectA, {
+      creativeSessions: [createCreativeSession(projectA, { title: 'Concurrent Studio Session' })],
+    });
+    assert.equal(metadataModifiedA.revision, projectA.revision);
+    assert.equal(sameProjectVersion(metadataModifiedA, projectA), false);
+    const sameRevDivergedOnA = resolveLateProposalCommitPublication({
+      originProject: projectA,
+      committedProject: committedA,
+      currentActiveProject: metadataModifiedA,
+      currentSavedProjects: [metadataModifiedA, projectB],
+      saveEpochCurrent: true,
+      selectionEpochCurrent: true,
+      canMutateCurrent: true,
+      isDeleted: false,
+    });
+    assert.equal(sameRevDivergedOnA.shouldPublishActive, false);
+    assert.equal(sameRevDivergedOnA.shouldUpdateSavedList, false);
+    assert.equal(sameRevDivergedOnA.staleReason, 'active-advanced');
+
+    // 6. Reader Perspective transition while commit was in flight (canMutateCurrent === false)
+    const switchedToReader = resolveLateProposalCommitPublication({
+      originProject: projectA,
+      committedProject: committedA,
+      currentActiveProject: projectA,
+      currentSavedProjects: [projectA, projectB],
+      saveEpochCurrent: true,
+      selectionEpochCurrent: true,
+      canMutateCurrent: false,
+      isDeleted: false,
+    });
+    assert.equal(switchedToReader.shouldPublishActive, false);
+    assert.equal(switchedToReader.shouldPublishUiIntent, false);
+    assert.equal(switchedToReader.shouldPublishModalProposal, false);
+    assert.equal(switchedToReader.shouldUpdateSavedList, true);
+    assert.equal(switchedToReader.staleReason, 'read-only-perspective');
+
+    // 7. Explicit target project changed while modal is open (originTargetProjectId !== currentTargetProjectId)
+    const committedB: CreativeProject = {
+      ...projectB,
+      revision: 3,
+      persistedRevision: 3,
+      updatedAt: projectB.updatedAt + 100,
+    };
+    const targetProjectChanged = resolveLateProposalCommitPublication({
+      originProject: projectB,
+      committedProject: committedB,
+      currentActiveProject: projectA,
+      currentSavedProjects: [projectA, projectB],
+      saveEpochCurrent: true,
+      selectionEpochCurrent: true,
+      canMutateCurrent: true,
+      originTargetProjectId: 'proj-b',
+      currentTargetProjectId: 'proj-c',
+      isDeleted: false,
+    });
+    assert.equal(targetProjectChanged.shouldPublishActive, false);
+    assert.equal(targetProjectChanged.shouldPublishModalProposal, false);
+    assert.equal(targetProjectChanged.shouldUpdateSavedList, true);
+    assert.equal(targetProjectChanged.staleReason, 'target-project-changed');
+
+    // 8. Epoch mismatch (reload/reset/restore with same ID during save) -> neither publishes active nor mutates savedProjects
     const epochReset = resolveLateProposalCommitPublication({
       originProject: projectA,
       committedProject: committedA,
       currentActiveProject: projectA,
       currentSavedProjects: [projectA, projectB],
-      epochCurrent: false,
+      saveEpochCurrent: false,
+      selectionEpochCurrent: true,
+      canMutateCurrent: true,
       isDeleted: false,
     });
     assert.equal(epochReset.shouldPublishActive, false);
     assert.equal(epochReset.shouldUpdateSavedList, false);
     assert.equal(epochReset.staleReason, 'epoch-mismatch');
 
-    // 5. Project deleted during save -> strips deleted project from savedProjects and refuses active publish
+    // 9. Project deleted during save -> strips deleted project from savedProjects and refuses active publish
     const deleted = resolveLateProposalCommitPublication({
       originProject: projectA,
       committedProject: committedA,
       currentActiveProject: projectB,
       currentSavedProjects: [projectA, projectB],
-      epochCurrent: true,
+      saveEpochCurrent: true,
+      selectionEpochCurrent: false,
+      canMutateCurrent: true,
       isDeleted: true,
     });
     assert.equal(deleted.shouldPublishActive, false);
@@ -664,10 +776,10 @@ describe('PCC-APP-01 App boundary regressions', () => {
       readFile(new URL('../components/workspace/CreativeStudioWorkspace.tsx', import.meta.url), 'utf8'),
     ]);
 
-    // INT-S02: callers inspect boolean return of onSaveProposalDraft / onSaveCreativeData / onSaveLocks
-    assert.match(modalSource, /const saved = onSaveProposalDraft\(workingProposal\);\s*if \(saved === false\)/);
-    assert.match(modalSource, /const saved = onSaveLocks\?\.\(nextLocks\);\s*if \(saved === false\)/);
-    assert.match(studioSource, /const saved = onSaveCreativeData\(\{\s*creativeSessions: \[created, \.\.\.sessions\],\s*\}\);\s*if \(saved === false\) return;/);
+    // INT-S02: callers inspect return of onSaveProposalDraft / onSaveCreativeData / onSaveLocks and await Promise acknowledgement
+    assert.match(modalSource, /const saved = onSaveProposalDraft\(workingProposal\);\s*if \(!saved\)/);
+    assert.match(modalSource, /const saved = onSaveLocks\?\.\(nextLocks\);\s*if \(!saved\)/);
+    assert.match(studioSource, /const saved = onSaveCreativeData\(\{\s*creativeSessions: \[created, \.\.\.sessions\],\s*\}\);\s*if \(!saved\) return;/);
     assert.match(appSource, /resolveLateProposalCommitPublication\(/);
     assert.match(appSource, /evaluateProposalReceiptCapacity\(/);
 
@@ -729,4 +841,533 @@ describe('PCC-APP-01 App boundary regressions', () => {
     assert.equal(MAX_PINNED_STORY_ELEMENTS, 12);
   });
 
+  it('R1-01 (INT-S02): executeMetadataPersistence enforces truthful deferred storage acknowledgement across pending, failure, quota, CAS conflict, thrown rejection, and rapid two-edit sequence', async () => {
+    const base = await createSaltLedgerSampleProject();
+    let active: CreativeProject = { ...base, id: 'proj-meta', revision: 5, persistedRevision: 5, updatedAt: 1000 };
+    const notifications: Array<string | null> = [];
+    const epoch = 1;
+    const deleted = false;
+
+    // 1. Blocked by hydration gate -> returns false synchronously without mutating project or calling persistDurably
+    let persistCalled = 0;
+    const blockedRes = executeMetadataPersistence({
+      guardAuthorWrite: () => true,
+      canWriteWorkspace: () => false,
+      getCurrentProject: () => active,
+      buildUpdatedProject: (cur) => applyCreativeWorkspaceMetadataToProject(cur, { creativeLocks: [] }),
+      onStageInMemory: (next) => { active = next; },
+      persistDurably: async () => {
+        persistCalled += 1;
+        return { ok: true, saved: true, persistedRevision: 5 };
+      },
+      isSaveEpochCurrent: (_id, captured) => captured === epoch,
+      getSaveEpoch: () => epoch,
+      isDeleted: () => deleted,
+      setStatusNotification: (msg) => notifications.push(msg),
+      blockedStorageMessage: 'Storage is not ready.',
+    });
+    assert.equal(blockedRes, false);
+    assert.equal(persistCalled, 0);
+    assert.equal(active.persistedRevision, 5);
+    assert.equal(notifications.at(-1), 'Storage is not ready.');
+
+    // 2. Controllable deferred storage promise: pending state BEFORE resolution, durable success ONLY after resolution
+    let resolveDeferred!: (res: StorageSaveResult) => void;
+    const session1 = createCreativeSession(active, { title: 'Deferred Session 1' });
+    const deferredPromise = executeMetadataPersistence({
+      guardAuthorWrite: () => true,
+      canWriteWorkspace: () => true,
+      getCurrentProject: () => active,
+      buildUpdatedProject: (cur) =>
+        applyCreativeWorkspaceMetadataToProject(cur, { creativeSessions: [session1] }),
+      onStageInMemory: (next) => { active = next; },
+      persistDurably: () =>
+        new Promise<StorageSaveResult>((resolve) => {
+          resolveDeferred = resolve;
+        }),
+      isSaveEpochCurrent: (_id, captured) => captured === epoch,
+      getSaveEpoch: () => epoch,
+      isDeleted: () => deleted,
+      setStatusNotification: (msg) => notifications.push(msg),
+      notices: {
+        pendingNotice: 'Staging session in memory (pending durable storage)…',
+        persistedNotice: 'Created persistent session "Deferred Session 1".',
+        failureFallbackNotice: 'Durable storage write failed.',
+      },
+    });
+    assert.notEqual(deferredPromise, false);
+    // While promise is pending: in-memory edit is present, persistedRevision is undefined, and only pendingNotice was emitted
+    assert.equal(active.narrative?.creativeSessions?.[0]?.id, session1.id);
+    assert.equal(active.persistedRevision, undefined);
+    assert.equal(notifications.at(-1), 'Staging session in memory (pending durable storage)…');
+
+    resolveDeferred({
+      ok: true,
+      saved: true,
+      persistedRevision: 5,
+      authoritativeStore: 'indexeddb',
+    });
+    assert.equal(await deferredPromise, true);
+    assert.equal(notifications.at(-1), 'Created persistent session "Deferred Session 1".');
+
+    // 3. Explicit rejection, quota failure, CAS conflict, and thrown promise must NEVER claim durable success
+    const failureCases: Array<{ label: string; run: () => Promise<StorageSaveResult> }> = [
+      {
+        label: 'explicit rejection',
+        run: async () => ({ ok: false, saved: false, error: 'IndexedDB write transaction aborted.' }),
+      },
+      {
+        label: 'quota exceeded',
+        run: async () => ({ ok: false, saved: false, quotaExceeded: true, error: 'QuotaExceededError: disk full.' }),
+      },
+      {
+        label: 'CAS conflict',
+        run: async () => ({ ok: false, saved: false, conflictDetected: true, error: 'CAS conflict at revision 5.' }),
+      },
+      {
+        label: 'thrown rejection',
+        run: async () => {
+          throw new Error('Unexpected IndexedDB connection closure.');
+        },
+      },
+    ];
+
+    for (const testCase of failureCases) {
+      const beforeCount = notifications.length;
+      const promise = executeMetadataPersistence({
+        guardAuthorWrite: () => true,
+        canWriteWorkspace: () => true,
+        getCurrentProject: () => active,
+        buildUpdatedProject: (cur) =>
+          applyCreativeWorkspaceMetadataToProject(cur, {
+            creativeSessions: [createCreativeSession(cur, { title: `Fail Case ${testCase.label}` })],
+          }),
+        onStageInMemory: (next) => { active = next; },
+        persistDurably: () => testCase.run(),
+        isSaveEpochCurrent: (_id, captured) => captured === epoch,
+        getSaveEpoch: () => epoch,
+        isDeleted: () => deleted,
+        setStatusNotification: (msg) => notifications.push(msg),
+        notices: {
+          pendingNotice: 'Pending save…',
+          persistedNotice: 'Saved durably!',
+          failureFallbackNotice: 'Fallback failure notice.',
+        },
+      });
+      assert.notEqual(promise, false);
+      const outcome = await promise;
+      assert.equal(outcome, false, `Expected false for ${testCase.label}`);
+      assert.equal(active.persistedRevision, undefined, `In-memory state must remain dirty after ${testCase.label}`);
+      const recentNotices = notifications.slice(beforeCount);
+      assert.equal(recentNotices.includes('Saved durably!'), false);
+    }
+
+    // 4. Two rapid same-revision metadata edits (P1 then P2): P1 completion must NOT mark P2 as durably saved,
+    // and reconcileAsyncSaveAcknowledgement must preserve P2 in activeProject and savedProjects
+    let resolveP1!: (res: StorageSaveResult) => void;
+    let resolveP2!: (res: StorageSaveResult) => void;
+    let savedList: CreativeProject[] = [active];
+
+    const s1 = createCreativeSession(active, { title: 'Rapid Edit 1' });
+    const p1Promise = executeMetadataPersistence({
+      guardAuthorWrite: () => true,
+      canWriteWorkspace: () => true,
+      getCurrentProject: () => active,
+      buildUpdatedProject: (cur) =>
+        applyCreativeWorkspaceMetadataToProject(cur, { creativeSessions: [s1] }),
+      onStageInMemory: (next) => {
+        active = next;
+        savedList = [next];
+      },
+      persistDurably: () =>
+        new Promise<StorageSaveResult>((resolve) => {
+          resolveP1 = resolve;
+        }),
+      isSaveEpochCurrent: (_id, captured) => captured === epoch,
+      getSaveEpoch: () => epoch,
+      isDeleted: () => deleted,
+      setStatusNotification: (msg) => notifications.push(msg),
+      notices: {
+        persistedNotice: 'P1 Saved Durably',
+      },
+    });
+    const stagedP1 = active;
+
+    const s2 = createCreativeSession(active, { title: 'Rapid Edit 2' });
+    const p2Promise = executeMetadataPersistence({
+      guardAuthorWrite: () => true,
+      canWriteWorkspace: () => true,
+      getCurrentProject: () => active,
+      buildUpdatedProject: (cur) =>
+        applyCreativeWorkspaceMetadataToProject(cur, { creativeSessions: [s2, s1] }),
+      onStageInMemory: (next) => {
+        active = next;
+        savedList = [next];
+      },
+      persistDurably: () =>
+        new Promise<StorageSaveResult>((resolve) => {
+          resolveP2 = resolve;
+        }),
+      isSaveEpochCurrent: (_id, captured) => captured === epoch,
+      getSaveEpoch: () => epoch,
+      isDeleted: () => deleted,
+      setStatusNotification: (msg) => notifications.push(msg),
+      notices: {
+        persistedNotice: 'P2 Saved Durably',
+      },
+    });
+    const stagedP2 = active;
+    assert.equal(sameProjectVersion(stagedP1, stagedP2), false);
+
+    // Resolve P1 while P2 is current in memory
+    const ackP1 = { ...stagedP1, persistedRevision: 5 };
+    const reconciledAfterP1 = reconcileAsyncSaveAcknowledgement({
+      acknowledgedProject: ackP1,
+      acknowledgedRevision: 5,
+      currentActiveProject: active,
+      savedProjects: savedList,
+    });
+    active = reconciledAfterP1.activeProject;
+    savedList = reconciledAfterP1.savedProjects;
+    resolveP1({ ok: true, saved: true, persistedRevision: 5, storedProject: ackP1 });
+
+    // P1 must resolve to false because P2 superseded it before P1 acknowledged; P2 remains dirty (persistedRevision: undefined)
+    assert.equal(await p1Promise, false);
+    assert.equal(notifications.includes('P1 Saved Durably'), false);
+    assert.equal(active.narrative?.creativeSessions?.length, 2);
+    assert.equal(active.persistedRevision, undefined);
+    assert.equal(savedList[0]?.narrative?.creativeSessions?.length, 2);
+
+    // Now resolve P2 -> marks P2 durably saved at revision 5 and emits 'P2 Saved Durably'
+    const ackP2 = { ...stagedP2, persistedRevision: 5 };
+    const reconciledAfterP2 = reconcileAsyncSaveAcknowledgement({
+      acknowledgedProject: ackP2,
+      acknowledgedRevision: 5,
+      currentActiveProject: active,
+      savedProjects: savedList,
+    });
+    active = reconciledAfterP2.activeProject;
+    savedList = reconciledAfterP2.savedProjects;
+    resolveP2({ ok: true, saved: true, persistedRevision: 5, storedProject: ackP2 });
+
+    assert.equal(await p2Promise, true);
+    assert.equal(notifications.at(-1), 'P2 Saved Durably');
+    assert.equal(active.persistedRevision, 5);
+    assert.equal(savedList[0]?.persistedRevision, 5);
+    assert.equal(savedList[0]?.narrative?.creativeSessions?.[0]?.title, 'Rapid Edit 2');
+  });
+
+  it('R1-02 & R1-03 (INT-S01 / INT-S03): enforces duplicate proposal intent idempotency vs divergent payload rejection, 60-receipt N+1 real selective-revert validation, repeat-revert rejection, and revert-of-revert chain cleanup', async () => {
+    const project = await createSaltLedgerSampleProject();
+    const firstSection = manuscriptSections(project)[0];
+    assert.ok(firstSection, 'sample project has at least one section');
+
+    // Build a valid UnifiedProposal with explicit idempotencyKey
+    const proposalA = createUnifiedProposalEnvelope({
+      project,
+      originOperation: 'manual',
+      title: 'Continuity Anchor Insert',
+      rationale: 'Add continuity note to opening scene.',
+      idempotencyKey: 'custom-intent-key-01',
+      manuscriptHunks: [
+        {
+          id: 'hunk-r1-1',
+          sectionId: firstSection.id,
+          sectionTitle: firstSection.title,
+          operation: 'insert',
+          startOffset: firstSection.text.length,
+          endOffset: firstSection.text.length,
+          expectedText: '',
+          replacementText: '\n\n[R1 Verification Note: The salt ledger remained sealed.]',
+          rationale: 'Append verification note.',
+          dependencyIds: [],
+        },
+      ],
+      modelOperations: [],
+    });
+
+    const undo0 = createUndoRedoState(project.snapshot, project.revisions, project.undoHistory);
+    const commit1 = prepareUnifiedProposalAtomicCommit(project, undo0, proposalA);
+    assert.equal(commit1.ok, true);
+    if (!commit1.ok) return;
+    assert.equal(commit1.intentId, 'custom-intent-key-01');
+
+    // Duplicate apply with identical intent against committed project is rejected as a safe no-op
+    const duplicateSameBase = prepareUnifiedProposalAtomicCommit(
+      { ...project, recentIntentIds: commit1.project.recentIntentIds },
+      undo0,
+      proposalA
+    );
+    assert.equal(duplicateSameBase.ok, false);
+    if (!duplicateSameBase.ok) {
+      assert.match(duplicateSameBase.message, /already been applied/i);
+    }
+
+    // Storage CAS level: identical state with same intentId is idempotent; divergent state with same intentId is a CAS conflict
+    const storedAfterCommit1: CreativeProject = {
+      ...commit1.project,
+      recentIntentIds: mergeIntentIds(undefined, commit1.project, commit1.intentId, project.revision),
+    };
+    const casIdentical = evaluateCasConflict({
+      existing: storedAfterCommit1,
+      candidate: commit1.project,
+      rawExpected: project.revision,
+      intentId: commit1.intentId,
+      forceOverwrite: false,
+      storeLabel: 'IndexedDB',
+    });
+    assert.ok(casIdentical);
+    assert.equal(casIdentical.ok, true);
+    assert.equal(casIdentical.saved, true);
+    assert.equal(casIdentical.idempotentHit, true);
+
+    const divergentProposalSameKey = createUnifiedProposalEnvelope({
+      project,
+      originOperation: 'manual',
+      title: 'Divergent Payload Same Key',
+      rationale: 'Attempt to reuse custom-intent-key-01 with different text.',
+      idempotencyKey: 'custom-intent-key-01',
+      manuscriptHunks: [
+        {
+          id: 'hunk-r1-divergent',
+          sectionId: firstSection.id,
+          sectionTitle: firstSection.title,
+          operation: 'insert',
+          startOffset: firstSection.text.length,
+          endOffset: firstSection.text.length,
+          expectedText: '',
+          replacementText: '\n\n[DIVERGENT PAYLOAD WITH SAME KEY]',
+          rationale: 'Divergent replacement.',
+          dependencyIds: [],
+        },
+      ],
+      modelOperations: [],
+    });
+    const divergentEngineAttempt = prepareUnifiedProposalAtomicCommit(
+      { ...project, recentIntentIds: commit1.project.recentIntentIds },
+      undo0,
+      divergentProposalSameKey
+    );
+    assert.equal(divergentEngineAttempt.ok, false);
+
+    const divergentCommitFromCleanBase = prepareUnifiedProposalAtomicCommit(
+      project,
+      undo0,
+      divergentProposalSameKey
+    );
+    assert.equal(divergentCommitFromCleanBase.ok, true);
+    if (divergentCommitFromCleanBase.ok) {
+      const casDivergent = evaluateCasConflict({
+        existing: storedAfterCommit1,
+        candidate: divergentCommitFromCleanBase.project,
+        rawExpected: project.revision,
+        intentId: commit1.intentId,
+        forceOverwrite: false,
+        storeLabel: 'IndexedDB',
+      });
+      assert.ok(casDivergent);
+      assert.equal(casDivergent.ok, false);
+      assert.equal(casDivergent.saved, false);
+      assert.equal(casDivergent.conflictDetected, true);
+      assert.match(casDivergent.error ?? '', /different operation content/i);
+    }
+
+    // Build real receipt for commit1
+    const receipt1 = createAppliedProposalReceipt({
+      appliedProposal: commit1.appliedProposal,
+      inverseProposal: commit1.inverseProposal,
+    });
+
+    // Populate 59 additional synthetic receipts to reach the 60-receipt cap
+    const fillerReceipts: AppliedProposalReceipt[] = Array.from({ length: 59 }, (_, i) => ({
+      id: `filler-receipt-${i + 1}`,
+      proposalId: `filler-prop-${i + 1}`,
+      title: `Filler Proposal ${i + 1}`,
+      originOperation: 'manual',
+      baseRevision: i + 1,
+      appliedAtRevision: i + 2,
+      appliedAt: 2000 + i,
+      patchDigest: `filler-digest-${i + 1}`,
+      appliedManuscriptHunks: [],
+      appliedModelOperations: [],
+      inverseManuscriptHunks: [],
+      inverseModelOperations: [],
+    }));
+    const projectAt60Cap: CreativeProject = {
+      ...commit1.project,
+      narrative: {
+        ...commit1.project.narrative!,
+        appliedProposalReceipts: [...fillerReceipts, receipt1],
+      },
+    };
+    assert.equal(projectAt60Cap.narrative?.appliedProposalReceipts?.length, 60);
+
+    // At 60-receipt cap:
+    // (a) Invalid or missing revertedReceiptId on a selective-revert proposal MUST be rejected
+    const fakeSelectiveRevert = {
+      ...proposalA,
+      originOperation: 'selective-revert' as const,
+      provenance: { revertedReceiptId: 'non-existent-receipt-id', sourceAnchorIds: [] },
+    };
+    const fakeCapCheck = evaluateProposalReceiptCapacity(
+      projectAt60Cap.narrative!.appliedProposalReceipts!,
+      fakeSelectiveRevert
+    );
+    assert.equal(fakeCapCheck.allowed, false);
+    assert.equal(fakeCapCheck.isSelectiveRevert, false);
+
+    // (b) Real buildSafeSelectiveRevertProposal for receipt1 at 60-receipt cap is permitted (N+1 = 61)
+    const revertPlan = buildSafeSelectiveRevertProposal(projectAt60Cap, receipt1);
+    assert.equal(revertPlan.ok, true);
+    assert.ok(revertPlan.proposal);
+    const validCapCheck = evaluateProposalReceiptCapacity(
+      projectAt60Cap.narrative!.appliedProposalReceipts!,
+      revertPlan.proposal!
+    );
+    assert.equal(validCapCheck.allowed, true);
+    assert.equal(validCapCheck.isSelectiveRevert, true);
+
+    // Commit the real selective revert via prepareUnifiedProposalAtomicCommit
+    const revertCommit = prepareUnifiedProposalAtomicCommit(
+      projectAt60Cap,
+      commit1.undoHistory,
+      revertPlan.proposal!
+    );
+    assert.equal(revertCommit.ok, true);
+    if (!revertCommit.ok) return;
+
+    const revertReceipt = createAppliedProposalReceipt({
+      appliedProposal: revertCommit.appliedProposal,
+      inverseProposal: revertCommit.inverseProposal,
+    });
+    const receiptsAt61: AppliedProposalReceipt[] = [
+      ...fillerReceipts,
+      { ...receipt1, revertedByRevision: revertCommit.project.revision, revertedAt: Date.now() },
+      revertReceipt,
+    ];
+    assert.equal(receiptsAt61.length, 61);
+
+    // (c) Repeat selective-revert of an already-reverted receipt is rejected by both capacity gate and buildSafeSelectiveRevertProposal
+    const repeatCapCheck = evaluateProposalReceiptCapacity(receiptsAt61, revertPlan.proposal!);
+    assert.equal(repeatCapCheck.allowed, false);
+    assert.equal(repeatCapCheck.isSelectiveRevert, false);
+    const repeatPlan = buildSafeSelectiveRevertProposal(
+      {
+        ...revertCommit.project,
+        narrative: { ...revertCommit.project.narrative!, appliedProposalReceipts: receiptsAt61 },
+      },
+      receiptsAt61.find((r) => r.id === receipt1.id)!
+    );
+    assert.equal(repeatPlan.ok, false);
+
+    // (d) Revert-of-revert chain (+Δ -> -Δ -> +Δ): clearing reverted receipts removes the closed (+Δ, -Δ) pair
+    // while preserving the live un-reverted re-apply tail receipt!
+    const projectAt61: CreativeProject = {
+      ...revertCommit.project,
+      narrative: { ...revertCommit.project.narrative!, appliedProposalReceipts: receiptsAt61 },
+    };
+    const reapplyPlan = buildSafeSelectiveRevertProposal(projectAt61, revertReceipt);
+    assert.equal(reapplyPlan.ok, true);
+    assert.ok(reapplyPlan.proposal);
+    const reapplyCommit = prepareUnifiedProposalAtomicCommit(
+      projectAt61,
+      revertCommit.undoHistory,
+      reapplyPlan.proposal!
+    );
+    assert.equal(reapplyCommit.ok, true);
+    if (!reapplyCommit.ok) return;
+    const reapplyReceipt = createAppliedProposalReceipt({
+      appliedProposal: reapplyCommit.appliedProposal,
+      inverseProposal: reapplyCommit.inverseProposal,
+    });
+
+    const chainReceipts: AppliedProposalReceipt[] = [
+      { ...receipt1, revertedByRevision: revertCommit.project.revision, revertedAt: 3000 },
+      { ...revertReceipt, revertedByRevision: reapplyCommit.project.revision, revertedAt: 4000 },
+      reapplyReceipt, // live un-reverted tail of revert-of-revert chain
+    ];
+    const clearedChain = filterClearedRevertedReceipts(chainReceipts);
+    assert.deepEqual(
+      clearedChain.map((r) => r.id),
+      [reapplyReceipt.id],
+      'Live un-reverted tail of revert-of-revert chain must be preserved so it remains revertible'
+    );
+    const revertTailPlan = buildSafeSelectiveRevertProposal(
+      {
+        ...reapplyCommit.project,
+        narrative: { ...reapplyCommit.project.narrative!, appliedProposalReceipts: clearedChain },
+      },
+      clearedChain[0]
+    );
+    assert.equal(revertTailPlan.ok, true);
+
+    // (e) 20-draft N+1 cap -> explicit removeSavedProposalDraftById -> new draft accepted -> reload round-trip
+    const twentyDrafts: UnifiedProposal[] = Array.from({ length: MAX_SAVED_PROPOSAL_DRAFTS }, (_, i) =>
+      createUnifiedProposalEnvelope({
+        id: `saved-draft-${i + 1}`,
+        project: reapplyCommit.project,
+        originOperation: 'manual',
+        title: `Saved Draft ${i + 1}`,
+        rationale: `Rationale ${i + 1}`,
+      })
+    );
+    assert.equal(twentyDrafts.length, 20);
+    const draft21 = createUnifiedProposalEnvelope({
+      id: 'saved-draft-21',
+      project: reapplyCommit.project,
+      originOperation: 'manual',
+      title: 'Saved Draft 21',
+      rationale: 'N+1 draft after cleanup',
+    });
+    const afterDraftDelete = [draft21, ...removeSavedProposalDraftById(twentyDrafts, 'saved-draft-1')];
+    assert.equal(afterDraftDelete.length, 20);
+    assert.equal(afterDraftDelete[0]?.id, 'saved-draft-21');
+    assert.equal(afterDraftDelete.some((d) => d.id === 'saved-draft-1'), false);
+
+    // (f) 12-pin N+1 cap -> explicit unpin -> new pin accepted -> reload round-trip via migrateProjectPayload
+    const twelvePins = Array.from({ length: MAX_PINNED_STORY_ELEMENTS }, (_, i) => ({
+      id: `pin-${i + 1}`,
+      kind: 'entity' as const,
+      targetId: `ent-${i + 1}`,
+      label: `Pinned Element ${i + 1}`,
+      pinnedAt: `2026-01-01T00:00:${String(i).padStart(2, '0')}.000Z`,
+    }));
+    assert.equal(twelvePins.length, 12);
+    const afterUnpinAndRepin = [
+      ...twelvePins.filter((p) => p.id !== 'pin-1'),
+      {
+        id: 'pin-13',
+        kind: 'entity' as const,
+        targetId: 'ent-13',
+        label: 'Pinned Element 13',
+        pinnedAt: '2026-01-01T00:01:00.000Z',
+      },
+    ];
+    assert.equal(afterUnpinAndRepin.length, 12);
+
+    // Reload round-trip of all three recovered collections via migrateProjectPayload
+    const projectWithRecoveredCollections = applyCreativeWorkspaceMetadataToProject(
+      {
+        ...reapplyCommit.project,
+        narrative: {
+          ...reapplyCommit.project.narrative!,
+          unifiedProposals: afterDraftDelete,
+        },
+      },
+      {
+        appliedProposalReceipts: [...fillerReceipts, ...clearedChain],
+        pinnedElements: afterUnpinAndRepin,
+      }
+    );
+    const reloadedProject = migrateProjectPayload(
+      JSON.parse(JSON.stringify(projectWithRecoveredCollections))
+    );
+    assert.equal(reloadedProject.narrative?.unifiedProposals?.length, 20);
+    assert.equal(reloadedProject.narrative?.unifiedProposals?.[0]?.id, 'saved-draft-21');
+    assert.equal(reloadedProject.narrative?.appliedProposalReceipts?.length, 60);
+    assert.equal(reloadedProject.narrative?.appliedProposalReceipts?.at(-1)?.id, reapplyReceipt.id);
+    assert.equal(reloadedProject.narrative?.pinnedElements?.length, 12);
+    assert.equal(reloadedProject.narrative?.pinnedElements?.at(-1)?.id, 'pin-13');
+  });
 });
+

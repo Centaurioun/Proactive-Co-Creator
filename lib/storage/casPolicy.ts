@@ -147,9 +147,12 @@ export function mergeIntentIds(
   expectedBaseRevision?: number
 ): string[] | undefined {
   const record = intentRecordId(candidate, intentId, expectedBaseRevision);
+  const candidateIntents = (candidate.recentIntentIds ?? []).filter(
+    (id) => !record || id !== intentId
+  );
   const combined = [
     ...(existing?.recentIntentIds ?? []),
-    ...(candidate.recentIntentIds ?? []),
+    ...candidateIntents,
     ...(record ? [record] : []),
   ].filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
   if (combined.length === 0) return undefined;

@@ -67,6 +67,7 @@ export function computeUnifiedProposalPatchDigest(params: {
 
 export function createUnifiedProposalEnvelope(params: {
   id?: string;
+  idempotencyKey?: string;
   project: CreativeProject;
   originOperation: UnifiedProposalOrigin;
   title: string;
@@ -97,7 +98,7 @@ export function createUnifiedProposalEnvelope(params: {
   return {
     schemaVersion: 1,
     id,
-    idempotencyKey: `e3_apply_${id}_${patchDigest}`,
+    idempotencyKey: params.idempotencyKey?.trim() || `e3_apply_${id}_${patchDigest}`,
     projectId: params.project.id,
     baseRevision,
     baseSnapshotDigest,
@@ -709,8 +710,12 @@ export function prepareUnifiedProposalAtomicCommit(
     manuscriptHunks: proposal.manuscriptHunks,
     modelOperations: proposal.modelOperations,
   });
-  const intentId = `e3_apply_${proposal.id}_${currentPatchDigest}`;
-  if ((project.recentIntentIds ?? []).includes(intentId)) {
+  const intentId = proposal.idempotencyKey?.trim() || `e3_apply_${proposal.id}_${currentPatchDigest}`;
+  if (
+    (project.recentIntentIds ?? []).some(
+      (id) => id === intentId || id.startsWith(`${intentId}:`)
+    )
+  ) {
     return {
       ok: false,
       diagnostics: [],

@@ -49,8 +49,8 @@ import {
 
 interface CreativePreferencesPanelProps {
   project: CreativeProject;
-  onSaveCompass: (nextCompass: CreativeCompassState) => void;
-  onSaveLocks: (nextLocks: CreativeLock[]) => void;
+  onSaveCompass: (nextCompass: CreativeCompassState) => boolean | Promise<boolean> | void;
+  onSaveLocks: (nextLocks: CreativeLock[]) => boolean | Promise<boolean> | void;
 }
 
 function parseCommaList(raw: string): string[] {
@@ -105,6 +105,42 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
   );
   const projectLocks = project.narrative?.creativeLocks ?? [];
 
+  const applySaveFeedback = (
+    result: boolean | Promise<boolean> | void,
+    pendingMsg: string,
+    persistedMsg: string,
+    failedMsg = 'Change remains in memory, but durable storage failed. Retry storage or export a backup.'
+  ) => {
+    if (result === false) {
+      setStatusMessage(null);
+      setErrorMessage('Workspace writes are currently blocked.');
+      return false;
+    }
+    if (typeof result === 'object' && result !== null && 'then' in result) {
+      setErrorMessage(null);
+      setStatusMessage(pendingMsg);
+      void result.then(
+        (persisted) => {
+          if (persisted === true) {
+            setErrorMessage(null);
+            setStatusMessage(persistedMsg);
+          } else {
+            setStatusMessage(null);
+            setErrorMessage(failedMsg);
+          }
+        },
+        () => {
+          setStatusMessage(null);
+          setErrorMessage(failedMsg);
+        }
+      );
+      return true;
+    }
+    setErrorMessage(null);
+    setStatusMessage(persistedMsg);
+    return true;
+  };
+
   const handleSaveDirectionAndDna = () => {
     setErrorMessage(null);
     const next = updateCreativeCompass(
@@ -124,8 +160,11 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
       },
       `Updated Compass ("${direction.slice(0, 60)}") & Project Creative DNA`
     );
-    onSaveCompass(next);
-    setStatusMessage('Saved Creative Compass & Project Creative DNA to this project.');
+    applySaveFeedback(
+      onSaveCompass(next),
+      'Staging Creative Compass & Project Creative DNA in memory (pending durable storage)…',
+      'Saved Creative Compass & Project Creative DNA to this project.'
+    );
   };
 
   const handleIntensityChange = (level: CreativeIntensityLevel) => {
@@ -134,8 +173,9 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
       { intensity: level },
       `Set Creative Intensity to ${CREATIVE_INTENSITY_DESCRIPTORS[level].label}`
     );
-    onSaveCompass(next);
-    setStatusMessage(
+    applySaveFeedback(
+      onSaveCompass(next),
+      `Setting Creative Intensity to ${CREATIVE_INTENSITY_DESCRIPTORS[level].label} in memory (pending durable storage)…`,
       `Creative Intensity set to ${CREATIVE_INTENSITY_DESCRIPTORS[level].label} (literary risk preference only).`
     );
   };
@@ -146,8 +186,11 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
       { projectDna: { preferenceMode: mode } },
       `Creative DNA preference mode set to "${mode}"`
     );
-    onSaveCompass(next);
-    setStatusMessage(`Creative DNA mode switched to "${mode.toUpperCase()}".`);
+    applySaveFeedback(
+      onSaveCompass(next),
+      `Switching Creative DNA mode to "${mode.toUpperCase()}" in memory (pending durable storage)…`,
+      `Creative DNA mode switched to "${mode.toUpperCase()}".`
+    );
   };
 
   const handleToggleGeneralOptIn = (enabled: boolean) => {
@@ -158,8 +201,9 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
         ? 'Opted in to General Creative DNA fallback for this project'
         : 'Isolated project from General Creative DNA'
     );
-    onSaveCompass(next);
-    setStatusMessage(
+    applySaveFeedback(
+      onSaveCompass(next),
+      'Updating General Creative DNA opt-in in memory (pending durable storage)…',
       enabled
         ? 'General Creative DNA opt-in enabled (project settings still take priority).'
         : 'General Creative DNA isolated — this project uses ONLY its own settings.'
@@ -197,8 +241,11 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
       { projectDna: fresh },
       'Reset Project Creative DNA to neutral defaults'
     );
-    onSaveCompass(next);
-    setStatusMessage('Reset Project Creative DNA to neutral defaults.');
+    applySaveFeedback(
+      onSaveCompass(next),
+      'Resetting Project Creative DNA in memory (pending durable storage)…',
+      'Reset Project Creative DNA to neutral defaults.'
+    );
   };
 
   const handleExportDna = () => {
@@ -223,9 +270,12 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
         { projectDna: parsed },
         'Imported Project Creative DNA from JSON'
       );
-      onSaveCompass(next);
       setDnaImportOpen(false);
-      setStatusMessage('Imported Project Creative DNA JSON cleanly.');
+      applySaveFeedback(
+        onSaveCompass(next),
+        'Importing Project Creative DNA in memory (pending durable storage)…',
+        'Imported Project Creative DNA JSON cleanly.'
+      );
     } catch (err) {
       setErrorMessage(
         err instanceof Error ? `Invalid Creative DNA JSON: ${err.message}` : 'Invalid JSON format.'
@@ -241,19 +291,24 @@ export const CreativePreferencesPanel: React.FC<CreativePreferencesPanelProps> =
       detail: newConstraintDetail,
       targetEntityOrSection: newConstraintTarget,
     });
-    onSaveCompass(next);
+    const ok = applySaveFeedback(
+      onSaveCompass(next),
+      'Staging creative constraint row in memory (pending durable storage)…',
+      'Added creative constraint row.'
+    );
+    if (!ok) return;
     setNewConstraintLabel('');
     setNewConstraintDetail('');
     setNewConstraintTarget('');
-    setStatusMessage('Added creative constraint row.');
   };
 
   const handlePromoteToHardLock = (rowId: string) => {
     const res = promoteConstraintRowToHardLock(project, compass, rowId);
     if (!res) return;
-    onSaveCompass(res.compass);
-    onSaveLocks([...projectLocks, res.createdLock]);
-    setStatusMessage(
+    void onSaveCompass(res.compass);
+    applySaveFeedback(
+      onSaveLocks([...projectLocks, res.createdLock]),
+      `Promoting constraint "${res.createdLock.targetLabel}" to Hard Structural Lock in memory (pending durable storage)…`,
       `Promoted constraint into an enforced Hard Structural Lock ("${res.createdLock.targetLabel}"). E3 will deterministically block violations.`
     );
   };

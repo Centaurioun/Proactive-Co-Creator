@@ -46,10 +46,10 @@ interface UnifiedProposalReviewModalProps {
   lastUndoProposal?: UnifiedProposal | null;
   targetProjectLabel?: string;
   onApplyProposal: (proposal: UnifiedProposal) => Promise<{ ok: boolean; message?: string }>;
-  onSaveProposalDraft?: (proposal: UnifiedProposal) => boolean | void;
-  onDeleteProposalDraft?: (proposalId: string) => boolean | void;
-  onClearRevertedReceipts?: () => boolean | void;
-  onSaveLocks?: (locks: CreativeLock[]) => boolean | void;
+  onSaveProposalDraft?: (proposal: UnifiedProposal) => boolean | Promise<boolean> | void;
+  onDeleteProposalDraft?: (proposalId: string) => boolean | Promise<boolean> | void;
+  onClearRevertedReceipts?: () => boolean | Promise<boolean> | void;
+  onSaveLocks?: (locks: CreativeLock[]) => boolean | Promise<boolean> | void;
   onSaveAsAlternativeProject?: (
     proposal: UnifiedProposal,
     newName: string
@@ -350,7 +350,7 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
     });
     const nextLocks = [...activeLocks, created];
     const saved = onSaveLocks?.(nextLocks);
-    if (saved === false) {
+    if (!saved) {
       setFeedback({
         type: 'err',
         text: 'Could not save Creative Lock while workspace writes are blocked.',
@@ -361,6 +361,34 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
     setNewLockAttributeKey('');
     setNewLockExpectedValue('');
     setNewLockRuleText('');
+    if (typeof saved === 'object' && 'then' in saved) {
+      setFeedback({
+        type: 'ok',
+        text: `Staging ${created.hardness} Creative Lock "${created.targetLabel}" in memory (pending durable storage)…`,
+      });
+      void saved.then(
+        (persisted) => {
+          if (persisted === true) {
+            setFeedback({
+              type: 'ok',
+              text: `Added ${created.hardness} Creative Lock "${created.targetLabel}".`,
+            });
+          } else {
+            setFeedback({
+              type: 'err',
+              text: `Creative Lock "${created.targetLabel}" is active in memory, but durable storage failed. Retry storage or export a backup.`,
+            });
+          }
+        },
+        () => {
+          setFeedback({
+            type: 'err',
+            text: `Creative Lock "${created.targetLabel}" is active in memory, but durable storage failed. Retry storage or export a backup.`,
+          });
+        }
+      );
+      return;
+    }
     setFeedback({
       type: 'ok',
       text: `Added ${created.hardness} Creative Lock "${created.targetLabel}".`,
@@ -1202,11 +1230,39 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                       data-testid="e3-clear-reverted-receipts-btn"
                       onClick={() => {
                         const cleared = onClearRevertedReceipts();
-                        if (cleared === false) {
+                        if (!cleared) {
                           setFeedback({
                             type: 'err',
                             text: 'Could not clear reverted proposal receipts while workspace writes are blocked.',
                           });
+                          return;
+                        }
+                        if (typeof cleared === 'object' && 'then' in cleared) {
+                          setFeedback({
+                            type: 'ok',
+                            text: 'Clearing reverted proposal receipts in memory (pending durable storage)…',
+                          });
+                          void cleared.then(
+                            (persisted) => {
+                              if (persisted === true) {
+                                setFeedback({
+                                  type: 'ok',
+                                  text: 'Cleared reverted proposal receipts to free receipt slots.',
+                                });
+                              } else {
+                                setFeedback({
+                                  type: 'err',
+                                  text: 'Reverted proposal receipts were cleared in memory, but durable storage failed. Retry storage or export a backup.',
+                                });
+                              }
+                            },
+                            () => {
+                              setFeedback({
+                                type: 'err',
+                                text: 'Reverted proposal receipts were cleared in memory, but durable storage failed. Retry storage or export a backup.',
+                              });
+                            }
+                          );
                           return;
                         }
                         setFeedback({
@@ -1250,12 +1306,45 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                           aria-label={`Remove saved proposal draft ${draft.title}`}
                           onClick={() => {
                             const removed = onDeleteProposalDraft(draft.id);
-                            if (removed !== false) {
+                            if (!removed) {
+                              setFeedback({
+                                type: 'err',
+                                text: `Could not remove saved proposal draft "${draft.title}" while workspace writes are blocked.`,
+                              });
+                              return;
+                            }
+                            if (typeof removed === 'object' && 'then' in removed) {
                               setFeedback({
                                 type: 'ok',
-                                text: `Removed saved proposal draft "${draft.title}".`,
+                                text: `Removing saved proposal draft "${draft.title}" in memory (pending durable storage)…`,
                               });
+                              void removed.then(
+                                (persisted) => {
+                                  if (persisted === true) {
+                                    setFeedback({
+                                      type: 'ok',
+                                      text: `Removed saved proposal draft "${draft.title}".`,
+                                    });
+                                  } else {
+                                    setFeedback({
+                                      type: 'err',
+                                      text: `Removed "${draft.title}" in memory, but durable storage failed. Retry storage or export a backup.`,
+                                    });
+                                  }
+                                },
+                                () => {
+                                  setFeedback({
+                                    type: 'err',
+                                    text: `Removed "${draft.title}" in memory, but durable storage failed. Retry storage or export a backup.`,
+                                  });
+                                }
+                              );
+                              return;
                             }
+                            setFeedback({
+                              type: 'ok',
+                              text: `Removed saved proposal draft "${draft.title}".`,
+                            });
                           }}
                           className="text-pcc-muted hover:text-pcc-danger-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-danger-ink"
                         >
@@ -1570,11 +1659,39 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     data-testid="e3-save-draft-btn"
                     onClick={() => {
                       const saved = onSaveProposalDraft(workingProposal);
-                      if (saved === false) {
+                      if (!saved) {
                         setFeedback({
                           type: 'err',
                           text: `Could not save "${workingProposal.title}" as a proposal draft. Check the workspace banner or remove an existing draft first.`,
                         });
+                        return;
+                      }
+                      if (typeof saved === 'object' && 'then' in saved) {
+                        setFeedback({
+                          type: 'ok',
+                          text: `Staging "${workingProposal.title}" in memory (pending durable storage)…`,
+                        });
+                        void saved.then(
+                          (persisted) => {
+                            if (persisted === true) {
+                              setFeedback({
+                                type: 'ok',
+                                text: `Saved "${workingProposal.title}" as a non-canonical proposal draft.`,
+                              });
+                            } else {
+                              setFeedback({
+                                type: 'err',
+                                text: `Draft "${workingProposal.title}" is staged in memory, but durable storage failed. Retry storage or export a backup.`,
+                              });
+                            }
+                          },
+                          () => {
+                            setFeedback({
+                              type: 'err',
+                              text: `Draft "${workingProposal.title}" is staged in memory, but durable storage failed. Retry storage or export a backup.`,
+                            });
+                          }
+                        );
                         return;
                       }
                       setFeedback({
