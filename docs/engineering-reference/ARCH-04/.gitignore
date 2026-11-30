@@ -1,0 +1,4 @@
+# Tracked immutable reference blobs; exclude from generic source scanning.
+# Do not use these patterns to hide active implementation files.
+snapshots/
+evidence/
