@@ -1,5 +1,7 @@
 # PCC ARCH-04 — GAIS evidence-guided consolidation assignment
 
+> **Current execution directive (2026-11-30):** Gate B candidate delivered at 510a876cbd6c59460014bfeb60272adf349d91ac; accepted with limitations, not cleared for Gate C. Execute [GATE-B-R1-ASSIGNMENT.md](GATE-B-R1-ASSIGNMENT.md) next. Do not restart Gates A/B or begin Gate C until explicit architect acceptance of R1. Original requirements below remain authoritative where not superseded by this bounded correction.
+
 **Status:** Owner-approved approach; reference package and source recovery complete. GAIS is authorized to begin Gate A and bounded Gate B implementation once A is satisfied. Gate C remains contingent on architect acceptance of Gate B. This is the current execution directive, superseding conflicting historical assignments for this bounded consolidation. It is not release/deployment approval. Do not restart PCC.
 
 **Goal:** Integrate accepted FQ01 reliability, APP-01 behavior improvements, existing INT progress and worthwhile Gemini architecture refinements into the actual GAIS application with evidence, current contracts and no regressions. Use the working main source, not a snapshot as source of authority. Google AI Studio is the implementation agent; ChatGPT/Codex independently review and qualify the output. The owner pulls main into GAIS and later exports/saves a candidate; do not assume you can access other branches or the owner's machine.
