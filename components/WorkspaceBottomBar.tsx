@@ -13,6 +13,7 @@ import {
 } from './ui/AtelierPrimitives';
 
 interface WorkspaceBottomBarProps {
+  readerMode?: boolean;
   pendingDecisionCount: number;
   canUndo: boolean;
   canRedo: boolean;
@@ -35,6 +36,7 @@ interface WorkspaceBottomBarProps {
 }
 
 const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
+  readerMode = false,
   pendingDecisionCount,
   canUndo,
   canRedo,
@@ -55,6 +57,13 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
   isOutdated,
   compactOnMobile = false,
 }) => {
+  const effectiveCanUndo = !readerMode && canUndo;
+  const effectiveCanRedo = !readerMode && canRedo;
+  const effectiveUndoLabel = readerMode ? undefined : undoLabel;
+  const effectiveRedoLabel = readerMode ? undefined : redoLabel;
+  const effectivePendingCount = readerMode ? 0 : pendingDecisionCount;
+  const effectiveIsOutdated = !readerMode && isOutdated;
+
   return (
     <footer
       aria-label="Change review, undo/redo, and generation controls"
@@ -70,8 +79,14 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
           <button
             type="button"
             onClick={onUndo}
-            disabled={!canUndo}
-            title={undoLabel ? `Undo: ${undoLabel}` : 'Undo last confirmed change'}
+            disabled={!effectiveCanUndo}
+            title={
+              readerMode
+                ? 'Undo is disabled in Reader Perspective'
+                : effectiveUndoLabel
+                  ? `Undo: ${effectiveUndoLabel}`
+                  : 'Undo last confirmed change'
+            }
             aria-label="Undo"
             className="min-h-9 border-r border-pcc-line bg-pcc-surface px-2.5 text-xs font-medium text-pcc-ink transition-colors hover:bg-pcc-mat disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pcc-focus dark:border-pcc-dark-line dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat sm:px-3"
           >
@@ -80,8 +95,14 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
           <button
             type="button"
             onClick={onRedo}
-            disabled={!canRedo}
-            title={redoLabel ? `Redo: ${redoLabel}` : 'Redo undone change'}
+            disabled={!effectiveCanRedo}
+            title={
+              readerMode
+                ? 'Redo is disabled in Reader Perspective'
+                : effectiveRedoLabel
+                  ? `Redo: ${effectiveRedoLabel}`
+                  : 'Redo undone change'
+            }
             aria-label="Redo"
             className="min-h-9 bg-pcc-surface px-2.5 text-xs font-medium text-pcc-ink transition-colors hover:bg-pcc-mat disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-pcc-focus dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat sm:px-3"
           >
@@ -89,23 +110,30 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
           </button>
         </div>
 
-        <span className="hidden font-mono text-xs text-pcc-muted pcc-tabular sm:inline dark:text-pcc-dark-muted">
-          {pendingDecisionCount} pending · {revisionCount} rev{revisionCount === 1 ? '' : 's'}
-        </span>
+        {readerMode ? (
+          <span className="hidden font-mono text-xs text-pcc-muted sm:inline dark:text-pcc-dark-muted">
+            Reader Perspective (read-only)
+          </span>
+        ) : (
+          <span className="hidden font-mono text-xs text-pcc-muted pcc-tabular sm:inline dark:text-pcc-dark-muted">
+            {effectivePendingCount} pending · {revisionCount} rev{revisionCount === 1 ? '' : 's'}
+          </span>
+        )}
 
-        {pendingDecisionCount > 0 && (
+        {!readerMode && effectivePendingCount > 0 && (
           <button
             type="button"
             onClick={onAcceptAllPending}
             className={ATELIER_BTN_SECONDARY}
           >
-            Accept All Pending ({pendingDecisionCount})
+            Accept All Pending ({effectivePendingCount})
           </button>
         )}
 
         <button
           ref={reviewButtonRef}
           type="button"
+          disabled={readerMode}
           onClick={onReviewChanges}
           className={ATELIER_BTN_SECONDARY}
         >
@@ -117,11 +145,12 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
       <div className={`flex min-w-0 flex-wrap items-center gap-2 sm:gap-2.5 ${compactOnMobile ? 'hidden xl:flex' : ''}`}>
         <button
           type="button"
+          disabled={readerMode}
           onClick={onToggleOutputDrawer}
           className={ATELIER_BTN_SECONDARY}
         >
-          {showOutputDrawer ? 'Hide Output Panel' : 'Show Prompt & Output'}
-          {isOutdated ? ' (Updated)' : ''}
+          {showOutputDrawer && !readerMode ? 'Hide Output Panel' : 'Show Prompt & Output'}
+          {effectiveIsOutdated ? ' (Updated)' : ''}
         </button>
 
         <div
@@ -131,6 +160,7 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
         >
           <button
             type="button"
+            disabled={readerMode}
             onClick={() => onModeChange('story')}
             aria-pressed={mode === 'story'}
             className={ATELIER_SEGMENT_TAB(mode === 'story')}
@@ -139,6 +169,7 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
           </button>
           <button
             type="button"
+            disabled={readerMode}
             onClick={() => onModeChange('image')}
             aria-pressed={mode === 'image'}
             className={ATELIER_SEGMENT_TAB(mode === 'image')}
@@ -151,7 +182,7 @@ const WorkspaceBottomBar: React.FC<WorkspaceBottomBarProps> = ({
         <button
           type="button"
           onClick={onGenerate}
-          disabled={isGenerating}
+          disabled={readerMode || isGenerating}
           className={ATELIER_BTN_PRIMARY}
         >
           {isGenerating

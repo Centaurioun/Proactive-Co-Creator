@@ -578,6 +578,20 @@ export interface ReaderBreadcrumbScope {
   permittedSessionIds?: ReadonlySet<string>;
 }
 
+const READER_SAFE_WORKSPACE_MODES = new Set<WorkspaceMode>([
+  'write',
+  'world',
+  'plan',
+  'studio',
+  'develop',
+  'review',
+]);
+
+const AUTHOR_ONLY_COMPANION_KINDS = new Set<CompanionPaneKind>([
+  'citation',
+  'alternative-compare',
+]);
+
 const READER_SAFE_MODE_LABELS: Record<WorkspaceMode, string> = {
   write: 'Write Studio',
   world: 'World & Canon',
@@ -591,7 +605,8 @@ const READER_SAFE_MODE_LABELS: Record<WorkspaceMode, string> = {
 
 /**
  * Filters and scrubs a validated WorkspaceResumeBreadcrumb under Reader Perspective
- * so forbidden modes, out-of-scope targets, or free-form author chapter labels never leak.
+ * so forbidden modes, out-of-scope targets, author-only fields, or free-form author
+ * chapter labels never leak. Fails closed when permittedSessionIds is omitted.
  */
 export function scopeResumeBreadcrumbForReader(
   crumb: WorkspaceResumeBreadcrumb | null,
@@ -601,7 +616,10 @@ export function scopeResumeBreadcrumbForReader(
   if (!scope.isReaderScoped && !scope.isWorldTimeFiltered) {
     return crumb;
   }
-  if (crumb.mode === 'projects' || crumb.mode === 'import') {
+  if (!READER_SAFE_WORKSPACE_MODES.has(crumb.mode)) {
+    return null;
+  }
+  if (crumb.sandboxId || crumb.pendingProposalId || crumb.analysisRunId) {
     return null;
   }
   if (crumb.sectionId && !scope.permittedSectionIds.has(crumb.sectionId)) {
@@ -612,14 +630,17 @@ export function scopeResumeBreadcrumbForReader(
   }
   if (
     crumb.sessionId &&
-    scope.permittedSessionIds &&
-    !scope.permittedSessionIds.has(crumb.sessionId)
+    (!scope.permittedSessionIds || !scope.permittedSessionIds.has(crumb.sessionId))
   ) {
     return null;
   }
+  const hasRestrictedCompanion = Boolean(
+    crumb.companionKind && AUTHOR_ONLY_COMPANION_KINDS.has(crumb.companionKind)
+  );
   return {
     ...crumb,
     label: READER_SAFE_MODE_LABELS[crumb.mode] ?? 'Workspace',
+    ...(hasRestrictedCompanion ? { companionKind: undefined, companionTargetId: undefined } : {}),
   };
 }
 

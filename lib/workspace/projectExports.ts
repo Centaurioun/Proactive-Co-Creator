@@ -168,22 +168,50 @@ export function triggerRefinedPromptDownload(project: CreativeProject): void {
   );
 }
 
+export interface ProjectExportSinks {
+  downloadText?: (filename: string, content: string, mimeType?: string) => void;
+  downloadBinary?: (filename: string, content: Uint8Array, mimeType: string) => void;
+}
+
+export interface ProjectExportLoaders {
+  loadContentExport?: () => Promise<typeof import('../narrative/recovery/contentExport')>;
+  loadDocxExport?: () => Promise<typeof import('../narrative/recovery/docxExport')>;
+  loadBundleExporter?: () => Promise<typeof import('../narrative/recovery/bundleExporter')>;
+}
+
 export interface ProjectExportHandlers {
   exportManuscript: () => void;
   exportManuscriptText: () => void;
   exportManuscriptDocx: () => void;
   exportContent: (id: string) => void;
   exportContentBundle: (ids: string[]) => Promise<void>;
+  exportBackupJson: (suffix?: string) => void;
+  exportStoryBibleMarkdown: () => void;
+  exportPromptText: () => void;
+  exportText: (filename: string, content: string, mimeType?: string) => void;
+  exportBinary: (filename: string, content: Uint8Array, mimeType: string) => void;
 }
 
 export function createProjectExportHandlers(params: {
   project: CreativeProject;
-  contentExports: readonly ContentExportEntry[];
+  contentExports?: readonly ContentExportEntry[];
   onError: (message: string) => void;
   canExport?: () => boolean;
   onBlocked?: () => void;
+  sinks?: ProjectExportSinks;
+  loaders?: ProjectExportLoaders;
 }): ProjectExportHandlers {
-  const { project, contentExports, onError, canExport, onBlocked } = params;
+  const { project, onError, canExport, onBlocked, sinks, loaders } = params;
+  const contentExports = params.contentExports ?? buildContentExportEntries(project);
+  const emitText = sinks?.downloadText ?? downloadTextFile;
+  const emitBinary = sinks?.downloadBinary ?? downloadBinaryFile;
+  const loadContentExport =
+    loaders?.loadContentExport ?? (() => import('../narrative/recovery/contentExport'));
+  const loadDocxExport =
+    loaders?.loadDocxExport ?? (() => import('../narrative/recovery/docxExport'));
+  const loadBundleExporter =
+    loaders?.loadBundleExporter ?? (() => import('../narrative/recovery/bundleExporter'));
+
   const checkAllowed = (): boolean => {
     if (canExport && !canExport()) {
       onBlocked?.();
@@ -193,13 +221,46 @@ export function createProjectExportHandlers(params: {
   };
 
   return {
+    exportBackupJson: (suffix = 'project') => {
+      if (!checkAllowed()) return;
+      emitText(
+        safeFilename(project.name, suffix, 'json'),
+        exportProjectToJson(project),
+        'application/json;charset=utf-8'
+      );
+    },
+    exportStoryBibleMarkdown: () => {
+      if (!checkAllowed()) return;
+      emitText(
+        safeFilename(project.name, 'story-bible', 'md'),
+        exportStoryBibleMarkdown(project),
+        'text/markdown;charset=utf-8'
+      );
+    },
+    exportPromptText: () => {
+      if (!checkAllowed()) return;
+      emitText(
+        safeFilename(project.name, 'refined-prompt', 'txt'),
+        project.snapshot.refinedPrompt,
+        'text/plain;charset=utf-8'
+      );
+    },
+    exportText: (filename: string, content: string, mimeType = 'text/plain;charset=utf-8') => {
+      if (!checkAllowed()) return;
+      emitText(filename, content, mimeType);
+    },
+    exportBinary: (filename: string, content: Uint8Array, mimeType: string) => {
+      if (!checkAllowed()) return;
+      emitBinary(filename, content, mimeType);
+    },
     exportManuscript: () => {
       if (!checkAllowed()) return;
-      void import('../narrative/recovery/contentExport')
+      void loadContentExport()
         .then(({ projectContentExport }) => {
           if (!checkAllowed()) return;
           const file = projectContentExport(project, { kind: 'manuscript', format: 'md' });
-          downloadTextFile(file.name, file.text, file.mediaType);
+          if (!checkAllowed()) return;
+          emitText(file.name, file.text, file.mediaType);
         })
         .catch((cause) =>
           onError(cause instanceof Error ? cause.message : 'Manuscript export failed.')
@@ -207,11 +268,12 @@ export function createProjectExportHandlers(params: {
     },
     exportManuscriptText: () => {
       if (!checkAllowed()) return;
-      void import('../narrative/recovery/contentExport')
+      void loadContentExport()
         .then(({ projectContentExport }) => {
           if (!checkAllowed()) return;
           const file = projectContentExport(project, { kind: 'manuscript', format: 'txt' });
-          downloadTextFile(file.name, file.text, file.mediaType);
+          if (!checkAllowed()) return;
+          emitText(file.name, file.text, file.mediaType);
         })
         .catch((cause) =>
           onError(cause instanceof Error ? cause.message : 'Manuscript export failed.')
@@ -219,7 +281,7 @@ export function createProjectExportHandlers(params: {
     },
     exportManuscriptDocx: () => {
       if (!checkAllowed()) return;
-      void import('../narrative/recovery/docxExport')
+      void loadDocxExport()
         .then(({ buildDeterministicExportFilename, buildManuscriptDocxBytes }) => {
           if (!checkAllowed()) return;
           const sections = manuscriptSections(project);
@@ -231,7 +293,8 @@ export function createProjectExportHandlers(params: {
             revision: project.revision,
             ext: 'docx',
           });
-          downloadBinaryFile(
+          if (!checkAllowed()) return;
+          emitBinary(
             filename,
             bytes,
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
@@ -245,11 +308,12 @@ export function createProjectExportHandlers(params: {
       if (!checkAllowed()) return;
       const entry = contentExports.find((item) => item.id === id);
       if (!entry) return;
-      void import('../narrative/recovery/contentExport')
+      void loadContentExport()
         .then(({ projectContentExport }) => {
           if (!checkAllowed()) return;
           const file = projectContentExport(project, entry.selection);
-          downloadTextFile(file.name, file.text, file.mediaType);
+          if (!checkAllowed()) return;
+          emitText(file.name, file.text, file.mediaType);
         })
         .catch((cause) => {
           onError(
@@ -264,11 +328,11 @@ export function createProjectExportHandlers(params: {
           .map((id) => contentExports.find((item) => item.id === id))
           .filter((entry): entry is ContentExportEntry => Boolean(entry))
           .map((entry) => entry.selection);
-        const { projectContentBundle } = await import('../narrative/recovery/bundleExporter');
+        const { projectContentBundle } = await loadBundleExporter();
         if (!checkAllowed()) return;
         const bundle = await projectContentBundle(project, selections);
         if (!checkAllowed()) return;
-        downloadBinaryFile(bundle.name, bundle.bytes, 'application/zip');
+        emitBinary(bundle.name, bundle.bytes, 'application/zip');
       } catch (cause) {
         onError(
           cause instanceof Error ? cause.message : 'Selected content bundle could not be exported.'

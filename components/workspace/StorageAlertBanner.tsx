@@ -6,7 +6,6 @@
 import React from 'react';
 import type { HydrationWriteGate } from '../../lib/projectController';
 import type { CreativeProject } from '../../shared/types';
-import { triggerProjectBackupDownload } from '../../lib/workspace/projectExports';
 
 export interface StorageConflictAlert {
   type: 'conflict' | 'quota' | 'error';
@@ -19,9 +18,11 @@ export interface StorageAlertBannerProps {
   storageAlert: StorageConflictAlert | null;
   hydrationGate: HydrationWriteGate;
   statusNotification: string | null;
+  canExport?: boolean;
   onReloadFromStorage: (prefer?: 'prefer-idb') => void;
   onForceOverwriteStorage: () => void;
   onExportBackupJson: () => void;
+  onExportStoredCopy?: (conflictProject: CreativeProject) => void;
   onDismissStorageAlert: () => void;
   onDismissStatusNotification: () => void;
   canUndo?: boolean;
@@ -33,9 +34,11 @@ const StorageAlertBanner: React.FC<StorageAlertBannerProps> = ({
   storageAlert,
   hydrationGate,
   statusNotification,
+  canExport = true,
   onReloadFromStorage,
   onForceOverwriteStorage,
   onExportBackupJson,
+  onExportStoredCopy,
   onDismissStorageAlert,
   onDismissStatusNotification,
   canUndo = false,
@@ -96,23 +99,19 @@ const StorageAlertBanner: React.FC<StorageAlertBannerProps> = ({
                 Retry Storage Read
               </button>
             )}
-            <button
-              type="button"
-              onClick={onExportBackupJson}
-              className="rounded-md border border-pcc-control bg-pcc-surface px-2.5 py-1 font-medium text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat"
-            >
-              Export Backup JSON
-            </button>
-            {visibleStorageAlert.conflictingProject && (
+            {canExport && (
               <button
                 type="button"
-                onClick={() => {
-                  const conflictProj = visibleStorageAlert.conflictingProject!;
-                  triggerProjectBackupDownload(
-                    conflictProj,
-                    `r${conflictProj.revision}-stored-copy`
-                  );
-                }}
+                onClick={onExportBackupJson}
+                className="rounded-md border border-pcc-control bg-pcc-surface px-2.5 py-1 font-medium text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat"
+              >
+                Export Backup JSON
+              </button>
+            )}
+            {canExport && visibleStorageAlert.conflictingProject && onExportStoredCopy && (
+              <button
+                type="button"
+                onClick={() => onExportStoredCopy(visibleStorageAlert.conflictingProject!)}
                 className="rounded-md border border-pcc-control bg-pcc-surface px-2.5 py-1 font-medium text-pcc-ink hover:bg-pcc-mat dark:border-pcc-dark-control dark:bg-pcc-dark-surface dark:text-pcc-dark-ink dark:hover:bg-pcc-dark-mat"
               >
                 Export Stored Copy

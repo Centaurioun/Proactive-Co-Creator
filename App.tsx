@@ -64,6 +64,7 @@ import {
   buildReaderScopedProjectView,
   buildReaderScopedProjection,
   DEFAULT_READER_PERSPECTIVE_STATE,
+  filterCreativeSessionsForReaderScope,
   resetReaderBoundaryForProject,
   guardActionUnderReaderScope,
   type ReaderPerspectiveState,
@@ -681,6 +682,7 @@ function App() {
     setRightPanelTab,
     setMobileTab,
     setFocusedStoryBibleField,
+    canMutate: () => readerPerspectiveRef.current.mode !== 'reader',
   });
 
   useEffect(() => {
@@ -695,6 +697,7 @@ function App() {
       () => draftDirtyRef.current || restorePendingRef.current,
       []
     ),
+    canMutate: useCallback(() => readerPerspectiveRef.current.mode !== 'reader', []),
     onUndo: planHandlers.handleUndo,
     onRedo: planHandlers.handleRedo,
   });
@@ -1012,7 +1015,6 @@ function App() {
     const originProject = activeProjectRef.current;
     return createProjectExportHandlers({
       project: originProject,
-      contentExports,
       onError: setStatusNotification,
       canExport: () =>
         readerPerspectiveRef.current.mode !== 'reader' &&
@@ -1024,7 +1026,7 @@ function App() {
             : 'Export cancelled because the active project changed.'
         ),
     });
-  }, [contentExports]);
+  }, []);
 
   const exportManuscript = useCallback(() => buildGuardedExportHandlers().exportManuscript(), [buildGuardedExportHandlers]);
   const exportManuscriptText = useCallback(() => buildGuardedExportHandlers().exportManuscriptText(), [buildGuardedExportHandlers]);
@@ -1102,22 +1104,22 @@ function App() {
   });
 
   const guardAuthorWorkspaceWrite = useCallback(() => {
-    const guard = guardActionUnderReaderScope('author-workspace-write', readerPerspectiveState);
+    const guard = guardActionUnderReaderScope('author-workspace-write', readerPerspectiveRef.current);
     if (!guard.allowed) {
       setStatusNotification(guard.reason ?? 'Switch to Author Perspective before saving author workspace changes.');
       return false;
     }
     return true;
-  }, [readerPerspectiveState]);
+  }, []);
 
   const guardProjectExport = useCallback((action: () => void) => {
-    const guard = guardActionUnderReaderScope('project-export', readerPerspectiveState);
+    const guard = guardActionUnderReaderScope('project-export', readerPerspectiveRef.current);
     if (!guard.allowed) {
       setStatusNotification(guard.reason ?? 'Switch to Author Perspective before exporting project data.');
       return;
     }
     action();
-  }, [readerPerspectiveState]);
+  }, []);
 
   const handleSaveCreativeData = useCallback(
     (updates: Parameters<typeof applyCreativeWorkspaceMetadataToProject>[1]) => {
@@ -1710,6 +1712,40 @@ function App() {
     [prosePreference]
   );
 
+  const handleResumeWork = useCallback(
+    (dismissBanner: boolean) => {
+      if (!resumeBreadcrumb) return;
+      navigateWithFlush(() => {
+        const currentProj = activeProjectRef.current;
+        const liveProjection = buildReaderScopedProjection(
+          currentProj,
+          readerPerspectiveRef.current
+        );
+        const livePermittedSessions = filterCreativeSessionsForReaderScope(
+          currentProj.narrative?.creativeSessions ?? [],
+          liveProjection
+        );
+        const liveScoped = scopeResumeBreadcrumbForReader(resumeBreadcrumb, {
+          isReaderScoped: liveProjection.isReaderScoped,
+          isWorldTimeFiltered: liveProjection.isWorldTimeFiltered,
+          permittedSectionIds: liveProjection.permittedSectionIds,
+          permittedEntityIds: liveProjection.permittedEntityIds,
+          permittedSessionIds: new Set(livePermittedSessions.map((s) => s.id)),
+        });
+        if (!liveScoped) {
+          setStatusNotification('That saved position is unavailable in the current reader scope.');
+          return;
+        }
+        if (liveScoped.sectionId) setFocusedSectionId(liveScoped.sectionId);
+        if (liveScoped.entityId) setSelectedEntityId(liveScoped.entityId);
+        if (liveScoped.sessionId) setActiveStudioSessionId(liveScoped.sessionId);
+        setWorkspaceMode(liveScoped.mode);
+        if (dismissBanner) setResumeBannerDismissed(true);
+      });
+    },
+    [navigateWithFlush, resumeBreadcrumb]
+  );
+
   return (
     <div
       data-disclosure-mode={disclosureMode}
@@ -1739,49 +1775,14 @@ function App() {
           setDisclosureMode((prev) => (prev === 'calm' ? 'deep' : 'calm'))
         }
         resumeBreadcrumb={resumeBreadcrumb}
-        onResumeWork={() => {
-          if (!resumeBreadcrumb) return;
-          navigateWithFlush(() => {
-            const currentProj = activeProjectRef.current;
-            const liveProjection = buildReaderScopedProjection(currentProj, readerPerspectiveRef.current);
-            const liveScoped = scopeResumeBreadcrumbForReader(resumeBreadcrumb, {
-              isReaderScoped: liveProjection.isReaderScoped,
-              isWorldTimeFiltered: liveProjection.isWorldTimeFiltered,
-              permittedSectionIds: liveProjection.permittedSectionIds,
-              permittedEntityIds: liveProjection.permittedEntityIds,
-            });
-            if (!liveScoped) return;
-            if (liveScoped.sectionId) setFocusedSectionId(liveScoped.sectionId);
-            if (liveScoped.entityId) setSelectedEntityId(liveScoped.entityId);
-            if (liveScoped.sessionId) setActiveStudioSessionId(liveScoped.sessionId);
-            setWorkspaceMode(liveScoped.mode);
-          });
-        }}
+        onResumeWork={() => handleResumeWork(false)}
       />
 
       <ResumeWorkBanner
         workspaceMode={workspaceMode}
         resumeBreadcrumb={resumeBreadcrumb}
         dismissed={resumeBannerDismissed}
-        onResume={() => {
-          if (!resumeBreadcrumb) return;
-          navigateWithFlush(() => {
-            const currentProj = activeProjectRef.current;
-            const liveProjection = buildReaderScopedProjection(currentProj, readerPerspectiveRef.current);
-            const liveScoped = scopeResumeBreadcrumbForReader(resumeBreadcrumb, {
-              isReaderScoped: liveProjection.isReaderScoped,
-              isWorldTimeFiltered: liveProjection.isWorldTimeFiltered,
-              permittedSectionIds: liveProjection.permittedSectionIds,
-              permittedEntityIds: liveProjection.permittedEntityIds,
-            });
-            if (!liveScoped) return;
-            if (liveScoped.sectionId) setFocusedSectionId(liveScoped.sectionId);
-            if (liveScoped.entityId) setSelectedEntityId(liveScoped.entityId);
-            if (liveScoped.sessionId) setActiveStudioSessionId(liveScoped.sessionId);
-            setWorkspaceMode(liveScoped.mode);
-            setResumeBannerDismissed(true);
-          });
-        }}
+        onResume={() => handleResumeWork(true)}
         onDismiss={() => setResumeBannerDismissed(true)}
       />
 
@@ -1796,6 +1797,7 @@ function App() {
         storageAlert={storageAlert}
         hydrationGate={hydrationGate}
         statusNotification={statusNotification}
+        canExport={!readerProjection.isReaderScoped}
         onReloadFromStorage={handleReloadLatestFromStorage}
         onForceOverwriteStorage={handleForceOverwriteStorage}
         onExportBackupJson={() =>
@@ -1803,11 +1805,16 @@ function App() {
             triggerProjectBackupDownload(activeProject, `r${activeProject.revision}-backup`)
           )
         }
+        onExportStoredCopy={(conflictProj) =>
+          guardProjectExport(() =>
+            triggerProjectBackupDownload(conflictProj, `r${conflictProj.revision}-stored-copy`)
+          )
+        }
         onDismissStorageAlert={() => setStorageAlert(null)}
         onDismissStatusNotification={() => setStatusNotification(null)}
-        canUndo={undoState.past.length > 0 && !manuscriptDraftDirty && !restorePending}
-        undoLabel={undoState.past[undoState.past.length - 1]?.label}
-        onUndo={planHandlers.handleUndo}
+        canUndo={!readerProjection.isReaderScoped && undoState.past.length > 0 && !manuscriptDraftDirty && !restorePending}
+        undoLabel={readerProjection.isReaderScoped ? undefined : undoState.past[undoState.past.length - 1]?.label}
+        onUndo={readerProjection.isReaderScoped ? undefined : planHandlers.handleUndo}
       />
 
       <OperationActivityStrip
@@ -1924,8 +1931,8 @@ function App() {
           }}
           onUndo={planHandlers.handleUndo}
           onRedo={planHandlers.handleRedo}
-          canUndo={undoState.past.length > 0}
-          canRedo={undoState.future.length > 0}
+          canUndo={!readerProjection.isReaderScoped && undoState.past.length > 0}
+          canRedo={!readerProjection.isReaderScoped && undoState.future.length > 0}
           enabled={hydrationGate === 'ready' && typeof window !== 'undefined' && Boolean(window.indexedDB) && !readerProjection.isReaderScoped}
           onOpenContextInspector={(secId) => {
             if (secId) setFocusedSectionId(secId);
@@ -2218,7 +2225,9 @@ function App() {
               hydrationGate={hydrationGate}
               hasStorageAlert={Boolean(storageAlert && storageAlert.projectId === activeProject.id)}
               onExportJsonBackup={() =>
-                triggerProjectBackupDownload(activeProject, `r${activeProject.revision}-backup`)
+                guardProjectExport(() =>
+                  triggerProjectBackupDownload(activeProject, `r${activeProject.revision}-backup`)
+                )
               }
               onOpenReviewSync={() => navigateWithFlush(() => setWorkspaceMode('review'))}
               historyContent={
@@ -2226,27 +2235,42 @@ function App() {
                   project={activeProject}
                   savedProjects={savedProjects}
                   historyTarget={historyTarget}
-                  contentExports={contentExports.map(({ id, label }) => ({ id, label }))}
+                  contentExports={readerProjection.isReaderScoped ? [] : contentExports.map(({ id, label }) => ({ id, label }))}
                   onExportJson={() =>
-                    triggerProjectBackupDownload(activeProject, `r${activeProject.revision}-backup`)
+                    guardProjectExport(() =>
+                      triggerProjectBackupDownload(activeProject, `r${activeProject.revision}-backup`)
+                    )
                   }
-                  onExportStoryBibleMarkdown={() => triggerStoryBibleMarkdownDownload(activeProject)}
-                  onExportPromptText={() => triggerRefinedPromptDownload(activeProject)}
-                  onExportManuscript={snapshot.manuscriptVersionId ? exportManuscript : undefined}
+                  onExportStoryBibleMarkdown={() =>
+                    guardProjectExport(() => triggerStoryBibleMarkdownDownload(activeProject))
+                  }
+                  onExportPromptText={() =>
+                    guardProjectExport(() => triggerRefinedPromptDownload(activeProject))
+                  }
+                  onExportManuscript={snapshot.manuscriptVersionId && !readerProjection.isReaderScoped ? exportManuscript : undefined}
                   onExportManuscriptDocx={
-                    manuscriptSections(activeProject).length > 0 ? exportManuscriptDocx : undefined
+                    manuscriptSections(activeProject).length > 0 && !readerProjection.isReaderScoped ? exportManuscriptDocx : undefined
                   }
                   onExportManuscriptText={
-                    manuscriptSections(activeProject).length > 0 ? exportManuscriptText : undefined
+                    manuscriptSections(activeProject).length > 0 && !readerProjection.isReaderScoped ? exportManuscriptText : undefined
                   }
-                  onExportContent={exportContent}
-                  onExportContentBundle={exportContentBundle}
+                  onExportContent={(id) => guardProjectExport(() => exportContent(id))}
+                  onExportContentBundle={(ids) => guardProjectExport(() => exportContentBundle(ids))}
                   onPreviewProjectJson={parseProjectBackup}
-                  onImportProjectJson={handleImportProjectJson}
+                  onImportProjectJson={async (rawJson) => {
+                    if (!guardAuthorWorkspaceWrite()) return { ok: false, error: 'Switch to Author Perspective before importing a project.' };
+                    return handleImportProjectJson(rawJson);
+                  }}
                   onSwitchProject={handleSwitchProject}
-                  onCreateNewProject={handleCreateNewProject}
-                  onDeleteProject={handleDeleteProject}
-                  onRestoreRevision={planHandlers.handleRestoreRevision}
+                  onCreateNewProject={(...args) =>
+                    guardAuthorWorkspaceWrite() ? handleCreateNewProject(...args) : Promise.resolve(false)
+                  }
+                  onDeleteProject={(projectId) => {
+                    if (guardAuthorWorkspaceWrite()) handleDeleteProject(projectId);
+                  }}
+                  onRestoreRevision={(revisionId) => {
+                    if (guardAuthorWorkspaceWrite()) planHandlers.handleRestoreRevision(revisionId);
+                  }}
                 />
               }
               openProjects={() => openPlan('history', 'project-management')}
@@ -2266,29 +2290,37 @@ function App() {
                 return handleRestoreArchiveProjects(...args);
               }}
               downloadBackup={(backup) =>
-                downloadTextFile(
-                  safeFilename(activeProject.name, `r${backup.revision}-${backup.id.slice(0, 8)}-backup`, 'json'),
-                  JSON.stringify(backup, null, 2),
-                  'application/json;charset=utf-8'
+                guardProjectExport(() =>
+                  downloadTextFile(
+                    safeFilename(activeProject.name, `r${backup.revision}-${backup.id.slice(0, 8)}-backup`, 'json'),
+                    JSON.stringify(backup, null, 2),
+                    'application/json;charset=utf-8'
+                  )
                 )
               }
               onExportManuscriptDocx={
-                manuscriptSections(activeProject).length > 0 ? exportManuscriptDocx : undefined
+                manuscriptSections(activeProject).length > 0 && !readerProjection.isReaderScoped ? exportManuscriptDocx : undefined
               }
               onExportManuscriptText={
-                manuscriptSections(activeProject).length > 0 ? exportManuscriptText : undefined
+                manuscriptSections(activeProject).length > 0 && !readerProjection.isReaderScoped ? exportManuscriptText : undefined
               }
-              onExportStoryBible={() => triggerStoryBibleMarkdownDownload(activeProject)}
-              onExportPrompt={() => triggerRefinedPromptDownload(activeProject)}
+              onExportStoryBible={() =>
+                guardProjectExport(() => triggerStoryBibleMarkdownDownload(activeProject))
+              }
+              onExportPrompt={() =>
+                guardProjectExport(() => triggerRefinedPromptDownload(activeProject))
+              }
               onExportIssuesAudit={() =>
-                downloadTextFile(
-                  safeFilename(activeProject.name, 'issues-audit', 'md'),
-                  registryReport(activeProject, 'md'),
-                  'text/markdown;charset=utf-8'
+                guardProjectExport(() =>
+                  downloadTextFile(
+                    safeFilename(activeProject.name, 'issues-audit', 'md'),
+                    registryReport(activeProject, 'md'),
+                    'text/markdown;charset=utf-8'
+                  )
                 )
               }
               onDownloadAllProjectsArchive={(filename, bytes) =>
-                downloadBinaryFile(filename, bytes, 'application/zip')
+                guardProjectExport(() => downloadBinaryFile(filename, bytes, 'application/zip'))
               }
               autoBackupEnabled={autoBackupEnabled}
               onToggleAutoBackup={narrativeActions.handleToggleAutoBackup}
@@ -2636,11 +2668,12 @@ function App() {
         </nav>
 
         <WorkspaceBottomBar
+          readerMode={readerProjection.isReaderScoped}
           pendingDecisionCount={pendingDecisionCount}
-          canUndo={undoState.past.length > 0}
-          canRedo={undoState.future.length > 0}
-          undoLabel={undoState.past[undoState.past.length - 1]?.label}
-          redoLabel={undoState.future[0]?.label}
+          canUndo={!readerProjection.isReaderScoped && undoState.past.length > 0}
+          canRedo={!readerProjection.isReaderScoped && undoState.future.length > 0}
+          undoLabel={readerProjection.isReaderScoped ? undefined : undoState.past[undoState.past.length - 1]?.label}
+          redoLabel={readerProjection.isReaderScoped ? undefined : undoState.future[0]?.label}
           onUndo={planHandlers.handleUndo}
           onRedo={planHandlers.handleRedo}
           onAcceptAllPending={() => {
@@ -2659,7 +2692,13 @@ function App() {
           }}
           isGenerating={isGenerating}
           showOutputDrawer={showOutputDrawer}
-          onToggleOutputDrawer={() => setShowOutputDrawer((value) => !value)}
+          onToggleOutputDrawer={() => {
+            if (readerProjection.isReaderScoped) {
+              setStatusNotification('Generated output is unavailable in Reader Perspective.');
+              return;
+            }
+            setShowOutputDrawer((value) => !value);
+          }}
           revisionCount={activeProject.revision}
           isOutdated={isCurrentOutputOutdated}
           compactOnMobile={isWorldWorkspace}
@@ -3258,10 +3297,21 @@ function App() {
         onInspectEntity={navigateToEntity}
         onOpenCreativeSession={(sessionId) => {
           navigateWithFlush(() => {
-            const sessionExists = (activeProjectRef.current.narrative?.creativeSessions ?? [])
-              .some((session) => session.id === sessionId);
-            if (!sessionExists) {
-              setStatusNotification('That Creative Studio session is no longer available.');
+            const currentProj = activeProjectRef.current;
+            const rawSessions = currentProj.narrative?.creativeSessions ?? [];
+            const liveProjection = buildReaderScopedProjection(
+              currentProj,
+              readerPerspectiveRef.current
+            );
+            const permittedSessions =
+              liveProjection.isReaderScoped || liveProjection.isWorldTimeFiltered
+                ? filterCreativeSessionsForReaderScope(rawSessions, liveProjection)
+                : rawSessions;
+            const sessionAllowed = permittedSessions.some(
+              (session) => session.id === sessionId
+            );
+            if (!sessionAllowed) {
+              setStatusNotification('That Creative Studio session is no longer available in the current scope.');
               return;
             }
             setActiveStudioSessionId(sessionId);
@@ -3291,6 +3341,13 @@ function App() {
           setShowUnifiedProposalModal(true);
         }}
         onOpenStudioSubView={(subView) => {
+          if (
+            readerPerspectiveRef.current.mode === 'reader' &&
+            (subView === 'compass' || subView === 'toolbelt' || subView === 'story-lab')
+          ) {
+            setStatusNotification('That Creative Studio tool is available in Author Perspective.');
+            return;
+          }
           navigateWithFlush(() => {
             setRequestedStudioSubView({ view: subView, seq: Date.now() });
             setWorkspaceMode('studio');
@@ -3303,7 +3360,16 @@ function App() {
             setWorkspaceMode('projects');
           });
         }}
-        onApplyWorkspacePreset={handleApplyWorkspacePreset}
+        onApplyWorkspacePreset={(presetId) => {
+          if (
+            readerPerspectiveRef.current.mode === 'reader' &&
+            (presetId === 'preset-lab-original' || presetId === 'preset-multiverse-compare')
+          ) {
+            setStatusNotification('That workspace preset is available in Author Perspective.');
+            return;
+          }
+          handleApplyWorkspacePreset(presetId);
+        }}
       />
     </div>
   );

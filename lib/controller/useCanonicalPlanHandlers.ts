@@ -53,9 +53,25 @@ export interface CanonicalPlanHandlersDeps {
   setFocusedStoryBibleField: React.Dispatch<
     React.SetStateAction<{ field: keyof StoryBibleFields; seq: number } | null>
   >;
+  canMutate?: () => boolean;
+  onMutationBlocked?: () => void;
 }
 
 export function createCanonicalPlanHandlers(deps: CanonicalPlanHandlersDeps) {
+  const checkCanMutate = (): boolean => {
+    if (deps.canMutate && !deps.canMutate()) {
+      if (deps.onMutationBlocked) {
+        deps.onMutationBlocked();
+      } else {
+        deps.setStatusNotification(
+          'Switch to Author Perspective before modifying canonical project state.'
+        );
+      }
+      return false;
+    }
+    return true;
+  };
+
   const commitTransaction = (
     nextSnapshot: ProjectSnapshot,
     label: string,
@@ -63,6 +79,7 @@ export function createCanonicalPlanHandlers(deps: CanonicalPlanHandlersDeps) {
     changeCount: number = 1,
     options?: { coalesceKey?: string; coalesceWindowMs?: number }
   ) => {
+    if (!checkCanMutate()) return;
     deps.markLocalEdits();
     const { project: nextProj, undoState: nextUndo } = commitSnapshotTransaction(
       deps.getActiveProject(),
@@ -375,6 +392,7 @@ export function createCanonicalPlanHandlers(deps: CanonicalPlanHandlersDeps) {
   };
 
   const handleUndo = () => {
+    if (!checkCanMutate()) return;
     const res = commitUndoTransaction(deps.getActiveProject(), deps.getUndoState());
     if (res.undoneLabel) {
       deps.markLocalEdits();
@@ -384,6 +402,7 @@ export function createCanonicalPlanHandlers(deps: CanonicalPlanHandlersDeps) {
   };
 
   const handleRedo = () => {
+    if (!checkCanMutate()) return;
     const res = commitRedoTransaction(deps.getActiveProject(), deps.getUndoState());
     if (res.redoneLabel) {
       deps.markLocalEdits();
@@ -393,6 +412,7 @@ export function createCanonicalPlanHandlers(deps: CanonicalPlanHandlersDeps) {
   };
 
   const handleRestoreRevision = (revisionId: string) => {
+    if (!checkCanMutate()) return;
     if (!deps.allowNavigation()) return;
     const res = restoreProjectRevision(deps.getActiveProject(), deps.getUndoState(), revisionId);
     if (!res) return;
@@ -470,6 +490,19 @@ function useStableRefDeps(deps: CanonicalPlanHandlersDeps): CanonicalPlanHandler
   const setFocusedStoryBibleField = useCallback<
     CanonicalPlanHandlersDeps['setFocusedStoryBibleField']
   >((updater) => depsRef.current.setFocusedStoryBibleField(updater), []);
+  const canMutate = useCallback(
+    () => (depsRef.current.canMutate ? depsRef.current.canMutate() : true),
+    []
+  );
+  const onMutationBlocked = useCallback(() => {
+    if (depsRef.current.onMutationBlocked) {
+      depsRef.current.onMutationBlocked();
+    } else {
+      depsRef.current.setStatusNotification(
+        'Switch to Author Perspective before modifying canonical project state.'
+      );
+    }
+  }, []);
 
   return useMemo(
     () => ({
@@ -487,6 +520,8 @@ function useStableRefDeps(deps: CanonicalPlanHandlersDeps): CanonicalPlanHandler
       setRightPanelTab,
       setMobileTab,
       setFocusedStoryBibleField,
+      canMutate,
+      onMutationBlocked,
     }),
     [
       getActiveProject,
@@ -503,6 +538,8 @@ function useStableRefDeps(deps: CanonicalPlanHandlersDeps): CanonicalPlanHandler
       setRightPanelTab,
       setMobileTab,
       setFocusedStoryBibleField,
+      canMutate,
+      onMutationBlocked,
     ]
   );
 }
@@ -512,19 +549,42 @@ export function useCanonicalPlanHandlers(deps: CanonicalPlanHandlersDeps) {
   return useMemo(() => createCanonicalPlanHandlers(stableDeps), [stableDeps]);
 }
 
-function isEditableKeyboardTarget(target: HTMLElement | null): boolean {
+function isEditableKeyboardTarget(target: {
+  tagName?: string;
+  isContentEditable?: boolean;
+} | null): boolean {
   if (!target) return false;
-  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable;
+  return (
+    target.tagName === 'INPUT' ||
+    target.tagName === 'TEXTAREA' ||
+    Boolean(target.isContentEditable)
+  );
+}
+
+export function resolveWorkspaceUndoRedoShortcut(params: {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  target: { tagName?: string; isContentEditable?: boolean } | null;
+  isDraftOrRestorePending: boolean;
+  canMutate: boolean;
+}): 'undo' | 'redo' | null {
+  if (params.isDraftOrRestorePending || !params.canMutate) return null;
+  if (isEditableKeyboardTarget(params.target)) return null;
+  if (!(params.metaKey || params.ctrlKey) || params.key.toLowerCase() !== 'z') return null;
+  return params.shiftKey ? 'redo' : 'undo';
 }
 
 export function useGlobalWorkspaceShortcuts(params: {
   getActiveProject: () => CreativeProject;
   getUndoState: () => UndoRedoState;
   isDraftOrRestorePending: () => boolean;
+  canMutate?: () => boolean;
   onUndo: () => void;
   onRedo: () => void;
 }) {
-  const { getActiveProject, isDraftOrRestorePending, onUndo, onRedo } = params;
+  const { getActiveProject, isDraftOrRestorePending, canMutate, onUndo, onRedo } = params;
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
@@ -540,14 +600,21 @@ export function useGlobalWorkspaceShortcuts(params: {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (isDraftOrRestorePending()) return;
-      if (isEditableKeyboardTarget(e.target as HTMLElement | null)) return;
-      if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 'z') return;
+      const action = resolveWorkspaceUndoRedoShortcut({
+        key: e.key,
+        metaKey: e.metaKey,
+        ctrlKey: e.ctrlKey,
+        shiftKey: e.shiftKey,
+        target: e.target as HTMLElement | null,
+        isDraftOrRestorePending: isDraftOrRestorePending(),
+        canMutate: canMutate ? canMutate() : true,
+      });
+      if (!action) return;
       e.preventDefault();
-      if (e.shiftKey) onRedo();
+      if (action === 'redo') onRedo();
       else onUndo();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isDraftOrRestorePending, onUndo, onRedo]);
+  }, [isDraftOrRestorePending, canMutate, onUndo, onRedo]);
 }

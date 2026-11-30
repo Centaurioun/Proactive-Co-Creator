@@ -143,6 +143,20 @@ export function buildEpistemicMatrixProjection(
     if (claim.approval !== 'confirmed' || claim.epistemicKind === 'belief' || claim.epistemicKind === 'reported') {
       continue;
     }
+    if (cutoffOrder !== null) {
+      const anchors = claim.anchors ?? [];
+      if (anchors.length === 0) continue;
+      const allAnchorsWithinCutoff = anchors.every((anchor) => {
+        const order = sectionOrderById.get(anchor.sourceId);
+        if (order === undefined || order > cutoffOrder) return false;
+        if (order === cutoffOrder && cutoffChar !== null) {
+          if (anchor.end > cutoffChar) return false;
+          if (anchor.start >= cutoffChar) return false;
+        }
+        return true;
+      });
+      if (!allAnchorsWithinCutoff) continue;
+    }
     canonClaimsById.set(claim.id, claim.authoredText ?? claim.rationale);
   }
 
