@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { manuscriptSections } from '../narrative/manuscriptModel';
-import { safeFilename } from '../narrative/recovery';
+import { manuscriptSections, manuscriptText } from '../narrative/manuscriptModel';
+import { registryReport, safeFilename, type ProjectBackup } from '../narrative/recovery';
 import type { ContentExportSelection } from '../narrative/recovery/contentExport';
 import {
   exportProjectToJson,
@@ -166,4 +166,113 @@ export function triggerRefinedPromptDownload(project: CreativeProject): void {
     project.snapshot.refinedPrompt,
     'text/plain;charset=utf-8'
   );
+}
+
+export interface ProjectExportHandlers {
+  exportManuscript: () => void;
+  exportManuscriptText: () => void;
+  exportManuscriptDocx: () => void;
+  exportContent: (id: string) => void;
+  exportContentBundle: (ids: string[]) => Promise<void>;
+  exportBackupJson: () => void;
+  exportBackupRecord: (backup: ProjectBackup) => void;
+  exportStoryBible: () => void;
+  exportPromptText: () => void;
+  exportEvidenceReport: (format: 'md' | 'json') => void;
+  exportIssuesAudit: () => void;
+  exportUnsavedDraft: (sections: Parameters<typeof manuscriptText>[0]) => void;
+  downloadArchive: (filename: string, bytes: Uint8Array) => void;
+}
+
+export function createProjectExportHandlers(
+  project: CreativeProject,
+  contentExports: ContentExportEntry[],
+  onError: (message: string) => void
+): ProjectExportHandlers {
+  return {
+    exportManuscript: () => {
+      void triggerManuscriptMarkdownDownload(project).catch((cause) =>
+        onError(cause instanceof Error ? cause.message : 'Manuscript export failed.')
+      );
+    },
+    exportManuscriptText: () => {
+      void triggerManuscriptTextDownload(project).catch((cause) =>
+        onError(cause instanceof Error ? cause.message : 'Manuscript export failed.')
+      );
+    },
+    exportManuscriptDocx: () => {
+      void triggerManuscriptDocxDownload(project).catch((cause) =>
+        onError(cause instanceof Error ? cause.message : 'DOCX export failed.')
+      );
+    },
+    exportContent: (id: string) => {
+      const entry = contentExports.find((item) => item.id === id);
+      if (!entry) return;
+      void import('../narrative/recovery/contentExport')
+        .then(({ projectContentExport }) => {
+          const file = projectContentExport(project, entry.selection);
+          downloadTextFile(file.name, file.text, file.mediaType);
+        })
+        .catch((cause) => {
+          onError(
+            cause instanceof Error ? cause.message : 'Selected content could not be exported.'
+          );
+        });
+    },
+    exportContentBundle: async (ids: string[]) => {
+      try {
+        const selections = ids
+          .map((id) => contentExports.find((item) => item.id === id))
+          .filter((entry): entry is ContentExportEntry => Boolean(entry))
+          .map((entry) => entry.selection);
+        const { projectContentBundle } = await import('../narrative/recovery/bundleExporter');
+        const bundle = await projectContentBundle(project, selections);
+        downloadBinaryFile(bundle.name, bundle.bytes, 'application/zip');
+      } catch (cause) {
+        onError(
+          cause instanceof Error ? cause.message : 'Selected content bundle could not be exported.'
+        );
+      }
+    },
+    exportBackupJson: () => {
+      triggerProjectBackupDownload(project, `r${project.revision}-backup`);
+    },
+    exportBackupRecord: (backup: ProjectBackup) => {
+      downloadTextFile(
+        safeFilename(project.name, `r${backup.revision}-${backup.id.slice(0, 8)}-backup`, 'json'),
+        JSON.stringify(backup, null, 2),
+        'application/json;charset=utf-8'
+      );
+    },
+    exportStoryBible: () => {
+      triggerStoryBibleMarkdownDownload(project);
+    },
+    exportPromptText: () => {
+      triggerRefinedPromptDownload(project);
+    },
+    exportEvidenceReport: (format: 'md' | 'json') => {
+      downloadTextFile(
+        safeFilename(project.name, 'evidence-audit', format),
+        registryReport(project, format),
+        format === 'json' ? 'application/json;charset=utf-8' : 'text/markdown;charset=utf-8'
+      );
+    },
+    exportIssuesAudit: () => {
+      downloadTextFile(
+        safeFilename(project.name, 'issues-audit', 'md'),
+        registryReport(project, 'md'),
+        'text/markdown;charset=utf-8'
+      );
+    },
+    exportUnsavedDraft: (sections) => {
+      downloadTextFile(
+        safeFilename(project.name, 'unsaved-draft', 'md'),
+        manuscriptText(sections),
+        'text/markdown;charset=utf-8'
+      );
+    },
+    downloadArchive: (filename, bytes) => {
+      downloadBinaryFile(filename, bytes, 'application/zip');
+    },
+  };
 }
