@@ -144,9 +144,6 @@ Immutable source pins, exact Git blob identities, and per-stage path inventory. 
 | app01-assignment | docs/implementation/codex-qualification/APP-TSX-IMPROVEMENT.md | a31ee5a58c5ccb01ac021346f0a0e46d836bfc5e | evidence/app01-assignment/docs/implementation/codex-qualification/APP-TSX-IMPROVEMENT.md |
 | handoff | docs/handoffs/CHATGPT-CONTINUATION-2026-11-30.md | e9dfd8fbc9f3ac76ba6547c434e42d6bd76aa6f1 | evidence/handoff/docs/handoffs/CHATGPT-CONTINUATION-2026-11-30.md |
 
-## Missing local-only material — NOT included
+## Supplementary FQ01 and INT sources — included
 
-- FQ01 accepted SHA `2603d8909838a2d09313e18a9bb430c299508851` (GitHub API 422 no commit found on 2026-11-30).
-- INT preparation SHA `b0d0dadd994bfb18522b4796ab69628c6cc95af7` (same API 422). The owner confirms no active Codex task; final INT execution is not established. Do not infer that it was completed or absent locally.
-- Original APP-02 full experimental patch not available in this package. Its selective seed and subsequent changes are present exactly. CompanionHost/WorkspaceModalHost from the original patch are not required.
-- Obtain FQ01/INT through the local-only intake protocol before implementation. No reconstruction from summaries.
+See [INTAKE-STATUS.md](INTAKE-STATUS.md) for the exact 21 supplementary source/evidence entries (20 FQ01 paths and one INT plan), verified FQ01 and INT source pins, current path overlaps and INT preparation-only status. Original APP-02 full experimental patch remains unavailable; selective seed and subsequent changes are present. The local publication blocker is resolved, not the integration qualification gate.

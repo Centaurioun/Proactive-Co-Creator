@@ -1,4 +1,7 @@
-# Local-only FQ01 and INT intake — hard precondition
+# Historical local FQ01 and INT intake protocol — COMPLETED
+
+**Superseded for execution:** See [INTAKE-STATUS.md](INTAKE-STATUS.md). Exact remote commits and source archive are now available. Do not repeat the publication task. INT actual integration has not started; GAIS owns the next implementation under the active assignment.
+
 
 On 2026-11-30 GitHub API returned 422 No commit found for both accepted local pins. The owner confirms Codex is not currently executing. We cannot read the owner's local filesystem from this ChatGPT session. No remote links to these missing commits are fabricated.
 
