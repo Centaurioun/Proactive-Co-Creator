@@ -323,7 +323,7 @@ export function reconcileRunFindingsLocally(
   for (const claim of project.narrative?.claims ?? []) {
     const statement = (claim.authoredText ?? claim.rationale ?? '').trim();
     if (!statement) continue;
-    const parsed = extractStructuredPropertyAndValue(statement, claim.kind);
+    const parsed = extractStructuredPropertyAndValue(statement);
     for (const anchor of claim.anchors ?? []) {
       const segIdx = anchor.sourceId ? segmentBySectionId.get(anchor.sourceId) : undefined;
       if (segIdx === undefined || !anchor.sourceId) continue;
@@ -346,18 +346,14 @@ export function reconcileRunFindingsLocally(
   }
 
   for (const assertion of project.narrative?.epistemicAssertions ?? []) {
-    const segIdx = assertion.introducedInSectionId
-      ? segmentBySectionId.get(assertion.introducedInSectionId)
-      : undefined;
-    if (segIdx === undefined || !assertion.introducedInSectionId) continue;
-    const targetId = assertion.targetEntityId || assertion.holderEntityId || assertion.id;
-    const parsed = extractStructuredPropertyAndValue(assertion.summary);
-    const epistemicKind =
-      assertion.kind === 'character-belief' || assertion.kind === 'deliberate-lie'
-        ? 'character-belief'
-        : 'canon-fact';
-    const holderKey = (assertion.holderEntityId || 'narrator-canon').toLowerCase();
-    const worldTime = worldTimeBySectionId.get(assertion.introducedInSectionId) ?? 'unspecified-time';
+    const sectionId = assertion.asOfSectionId ?? assertion.sectionId;
+    const segIdx = sectionId ? segmentBySectionId.get(sectionId) : undefined;
+    if (segIdx === undefined || !sectionId) continue;
+    const targetId = assertion.claimKey;
+    const parsed = extractStructuredPropertyAndValue(assertion.claimText, assertion.claimKey);
+    const epistemicKind = `character-state:${assertion.state}`;
+    const holderKey = assertion.holderId.toLowerCase();
+    const worldTime = worldTimeBySectionId.get(sectionId) ?? 'unspecified-time';
     const compositeKey = `${targetId}::${parsed.propertyKey}::${epistemicKind}::${holderKey}`;
     const list = structuredAssertionsByKey.get(compositeKey) ?? [];
     list.push({
@@ -366,10 +362,10 @@ export function reconcileRunFindingsLocally(
       epistemicKind,
       holderKey,
       worldTime,
-      statement: assertion.summary,
+      statement: assertion.claimText,
       normalizedValue: parsed.normalizedValue,
       segIdx,
-      sectionId: assertion.introducedInSectionId,
+      sectionId,
     });
     structuredAssertionsByKey.set(compositeKey, list);
   }
@@ -383,8 +379,9 @@ export function reconcileRunFindingsLocally(
         .map((e) => `seg #${e.segIdx + 1} (${e.worldTime})="${e.statement}"`)
         .slice(0, 3)
         .join(' vs ');
-      const kindLabel =
-        first.epistemicKind === 'character-belief'
+      const kindLabel = first.epistemicKind.startsWith('character-state:')
+        ? `${first.epistemicKind.slice('character-state:'.length)} (${first.holderKey})`
+        : first.epistemicKind === 'character-belief'
           ? `character-belief (${first.holderKey})`
           : 'canon-fact';
       crossSegmentLinks.push(
@@ -401,10 +398,7 @@ export function reconcileRunFindingsLocally(
       segIdx: segmentBySectionId.get(rec.sectionId)!,
       isoStart: rec.isoStart!,
       timeLabel: rec.displayLabel || rec.isoStart!,
-      isIntentionalFlashback:
-        /flashback|memory|recollection|earlier|prologue|retrospect/i.test(
-          `${rec.displayLabel ?? ''} ${rec.relativeOffsetNote ?? ''}`
-        ),
+      isIntentionalFlashback: rec.isFlashback,
     }));
 
   for (let i = 1; i < chronoRecords.length; i += 1) {

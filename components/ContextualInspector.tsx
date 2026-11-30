@@ -36,6 +36,7 @@ export type RightPanelTab =
 
 interface ContextualInspectorProps {
   activeTab: RightPanelTab;
+  readerMode?: boolean;
   onSelectTab: (tab: RightPanelTab) => void;
   project: CreativeProject;
   savedProjects: CreativeProject[];
@@ -174,7 +175,7 @@ const ContextualInspector: React.FC<ContextualInspectorProps> = (props) => {
     [snapshot.entities, props.allowedEntityIds]
   );
 
-  const tabs: ReadonlyArray<readonly [RightPanelTab, string]> = [
+  const allTabs: ReadonlyArray<readonly [RightPanelTab, string]> = [
     ['inspector', 'Inspector'],
     ['story-bible', 'Story Bible'],
     ['consistency', `Checks (${actualConsistencyIssues.length})`],
@@ -183,6 +184,7 @@ const ContextualInspector: React.FC<ContextualInspectorProps> = (props) => {
     ['opportunities', 'Ideas'],
     ['mind-map', 'Mind map'],
   ];
+  const tabs = allTabs.filter(([key]) => !(props.readerMode && key === 'history'));
 
   const handleTabKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const currentIdx = tabs.findIndex(([k]) => k === activeTab);

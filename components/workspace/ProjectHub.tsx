@@ -13,10 +13,8 @@ import { ProjectLibrarySection } from './hub/ProjectLibrarySection';
 import { ExportAndArchiveSection } from './hub/ExportAndArchiveSection';
 import { BrowserBackupsSection } from './hub/BrowserBackupsSection';
 import { RecoveryAssistantSection } from './hub/RecoveryAssistantSection';
-import {
-  EncryptedAndR2BackupSection,
-  type OperationReportPayload,
-} from './hub/EncryptedAndR2BackupSection';
+import { EncryptedAndR2BackupSection } from './hub/EncryptedAndR2BackupSection';
+import type { OperationReportPayload, ProjectActivityPayload } from '../../lib/controller/useOperationActivity';
 import type { HydrationWriteGate } from '../../lib/controller/projectListSync';
 import type { UnifiedProposal } from '../../shared/unifiedProposalTypes';
 import type { WorkspaceMode } from '../../lib/workspacePreference';
@@ -62,7 +60,7 @@ interface Props {
   ) => Promise<boolean>;
   onExploreSaltLedgerSample?: () => Promise<{ ok: boolean; error?: string; projectName?: string }>;
   onReportOperation?: (op: OperationReportPayload) => void;
-  onRecordActivity?: (summary: string) => void;
+  onRecordActivity?: (activity: ProjectActivityPayload) => void;
   historyContent?: ReactNode;
   hydrationGate?: HydrationWriteGate;
   hasStorageAlert?: boolean;
@@ -131,6 +129,7 @@ export default function ProjectHub({
   const [activeHubView, setActiveHubView] = useState<
     'projects' | 'multiverse' | 'recovery' | 'history'
   >(initialHubView);
+  const readerMode = readerPerspectiveState.mode === 'reader';
 
   const mountedRef = useRef(true);
   const activeProjectIdRef = useRef(project.id);
@@ -196,13 +195,13 @@ export default function ProjectHub({
   return (
     <main className="min-h-0 flex-1 overflow-auto bg-pcc-canvas p-4 text-pcc-ink dark:bg-pcc-dark-canvas dark:text-pcc-dark-ink sm:p-6 lg:p-8">
       <div className="mx-auto max-w-6xl space-y-6">
-        <nav aria-label="Project workspace sections" className="border-b border-pcc-line pb-3 dark:border-pcc-dark-line">
+        {!readerMode && <nav aria-label="Project workspace sections" className="border-b border-pcc-line pb-3 dark:border-pcc-dark-line">
           <div className={ATELIER_SEGMENT_GROUP}>
             {([
               ['projects', 'Projects'],
               ['multiverse', 'Story Multiverse & Transfer'],
               ['recovery', 'Backup & export'],
-              ['history', 'Revision history'],
+              ...(!readerMode ? [['history', 'Revision history'] as const] : []),
             ] as const).map(([id, label]) => (
               <button
                 key={id}
@@ -216,9 +215,15 @@ export default function ProjectHub({
               </button>
             ))}
           </div>
-        </nav>
+        </nav>}
 
-        {activeHubView === 'projects' && (
+        {readerMode && (
+          <section aria-label="Reader perspective" className="rounded-xl border border-pcc-line p-5 text-sm text-pcc-secondary dark:border-pcc-dark-line dark:text-pcc-dark-secondary">
+            Project details are available in Author Perspective.
+          </section>
+        )}
+
+        {!readerMode && activeHubView === 'projects' && (
           <ProjectLibrarySection
             project={project}
             savedProjects={savedProjects}
@@ -239,7 +244,7 @@ export default function ProjectHub({
           />
         )}
 
-        {activeHubView === 'multiverse' && (
+        {!readerMode && activeHubView === 'multiverse' && (
           <StoryMultiversePanel
             projects={savedProjects}
             activeProjectId={project.id}
@@ -259,7 +264,7 @@ export default function ProjectHub({
           />
         )}
 
-        {activeHubView === 'recovery' && (
+        {activeHubView === 'recovery' && !readerMode && (
           <>
             <RecoveryAssistantSection
               project={project}
@@ -271,7 +276,7 @@ export default function ProjectHub({
               onExportJsonBackup={onExportJsonBackup}
               onOpenReviewSync={onOpenReviewSync}
               onRestoreBackupPayload={restore}
-              onAfterBackupOrRestore={onRecordActivity}
+              onAfterBackupOrRestore={(summary) => onRecordActivity?.({ projectId: project.id, revision: project.revision, summary })}
             />
             <EncryptedAndR2BackupSection
               project={project}
@@ -327,7 +332,7 @@ export default function ProjectHub({
           </>
         )}
 
-        {activeHubView === 'history' && (
+        {activeHubView === 'history' && !readerMode && (
           <section aria-label="Revision history" className="min-w-0">
             {historyContent ?? (
               <div className="pcc-reference-surface rounded-xl border-dashed p-5 text-sm text-pcc-secondary dark:text-pcc-dark-secondary">

@@ -384,7 +384,7 @@ test('B6: D-13 creative-session & story-development origins + session locks comp
   // Verify D-10 in App.tsx: flushProjectDurably must be awaited and checked before publishCurrentProject
   const appSource = fs.readFileSync(path.join(ROOT, 'App.tsx'), 'utf8');
   const applyFnStart = appSource.indexOf('const handleApplyUnifiedProposal');
-  const applyFnSlice = appSource.slice(applyFnStart, applyFnStart + 1800);
+  const applyFnSlice = appSource.slice(applyFnStart, applyFnStart + 4000);
   const flushIdx = applyFnSlice.indexOf('await flushProjectDurably');
   const publishIdx = applyFnSlice.indexOf('publishCurrentProject(');
   assert.ok(flushIdx > 0, 'D-10: handleApplyUnifiedProposal must await flushProjectDurably');

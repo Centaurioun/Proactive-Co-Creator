@@ -19,6 +19,7 @@ import {
   createWholeStoryExpansionPlan,
   DEVELOPMENT_LENS_CATALOG,
   executeRemoteStoryDevelopment,
+  getWholeStorySessionStalenessReason,
   listManuscriptChapterGroups,
   resolveChapterConstituentSectionIds,
   resolveDevelopmentScopeSections,
@@ -156,6 +157,11 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
     () => savedSessions.find((s) => s.id === activeSessionId) ?? draftSession,
     [savedSessions, activeSessionId, draftSession]
   );
+  const wholeStorySessionStalenessReason = useMemo(
+    () => getWholeStorySessionStalenessReason(project, activeSession),
+    [project, activeSession]
+  );
+  const [wholeStoryStageMessage, setWholeStoryStageMessage] = useState<string | null>(null);
 
   const [selectedVersionId, setSelectedVersionId] = useState<string | null>(null);
   const [newConstraintInput, setNewConstraintInput] = useState('');
@@ -176,6 +182,20 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
       // Preserve all saved author development sessions without silent truncation
       onSaveDevelopmentSessions([withTime, ...others]);
     }
+  };
+
+  const updateActiveSegment = (
+    segmentIndex: number,
+    patch: Partial<Pick<WholeStoryExpansionSegmentPlan, 'title' | 'beatOutline' | 'targetWordCount' | 'sectionIds' | 'draftText' | 'status'>>
+  ) => {
+    persistSessionUpdate({
+      ...activeSession,
+      wholeStoryPlan: updateWholeStoryExpansionSegment(
+        activeSession.wholeStoryPlan,
+        segmentIndex,
+        patch
+      ),
+    });
   };
 
   const currentLensMeta = useMemo(
@@ -349,6 +369,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
 
   const handleCreateNewSession = () => {
     setAiError(null);
+    setWholeStoryStageMessage(null);
     const created = createDevelopmentSession(project, {
       lensFamily: activeSession.lensFamily,
       subAction: activeSession.subAction,
@@ -736,7 +757,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     ) : (
                       chapterGroups.map((ch) => (
                         <option key={ch.chapterId} value={ch.chapterId}>
-                          {ch.title} ({ch.sectionIds.length} scene{ch.sectionIds.length === 1 ? '' : 's'} · {ch.wordCount} words)
+                          {ch.title} ({ch.sectionIds.length} scene{ch.sectionIds.length === 1 ? '' : 's'} · {ch.totalWords} words)
                         </option>
                       ))
                     )}
@@ -978,7 +999,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                           />
                           <span className="truncate">
                             {checked ? `[#${orderIdx + 1}] ` : ''}
-                            {ch.title} ({ch.sectionIds.length} scenes · {ch.wordCount}w)
+                            {ch.title} ({ch.sectionIds.length} scenes · {ch.totalWords}w)
                           </span>
                         </label>
                         {checked && (
@@ -1098,11 +1119,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                             aria-label={`Segment ${seg.segmentIndex + 1} title`}
                             value={seg.title}
                             onChange={(e) =>
-                              persistSessionUpdate(
-                                updateWholeStoryExpansionSegment(activeSession, seg.segmentIndex, {
-                                  title: e.target.value,
-                                })
-                              )
+                              updateActiveSegment(seg.segmentIndex, { title: e.target.value })
                             }
                             className="flex-1 rounded border border-pcc-line bg-pcc-canvas px-2 py-1 text-xs font-semibold dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
                           />
@@ -1116,15 +1133,9 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                               aria-label={`Segment ${seg.segmentIndex + 1} target word count`}
                               value={seg.targetWordCount}
                               onChange={(e) =>
-                                persistSessionUpdate(
-                                  updateWholeStoryExpansionSegment(
-                                    activeSession,
-                                    seg.segmentIndex,
-                                    {
-                                      targetWordCount: Math.max(150, Number(e.target.value) || 500),
-                                    }
-                                  )
-                                )
+                                updateActiveSegment(seg.segmentIndex, {
+                                  targetWordCount: Math.max(150, Number(e.target.value) || 500),
+                                })
                               }
                               className="w-20 rounded border border-pcc-line bg-pcc-canvas px-1.5 py-0.5 font-mono tabular-nums dark:border-pcc-dark-line dark:bg-pcc-dark-canvas"
                             />
@@ -1145,14 +1156,31 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                           </button>
                           <button
                             type="button"
-                            disabled={!seg.draftText.trim()}
+                            disabled={
+                              !seg.draftText.trim() ||
+                              seg.sectionIds.length !== 1 ||
+                              Boolean(wholeStorySessionStalenessReason)
+                            }
+                            title={
+                              wholeStorySessionStalenessReason ?? (seg.sectionIds.length !== 1
+                                ? 'This segment spans multiple sections and cannot be staged as one safe edit.'
+                                : undefined)
+                            }
                             onClick={() => {
                               const proposal = buildUnifiedProposalFromWholeStorySegments(
                                 project,
                                 activeSession,
                                 [seg.segmentIndex]
                               );
-                              if (proposal) onReviewUnifiedProposal(proposal);
+                              if (proposal) {
+                                setWholeStoryStageMessage(null);
+                                onReviewUnifiedProposal(proposal);
+                              } else {
+                                setWholeStoryStageMessage(
+                                  wholeStorySessionStalenessReason ??
+                                    'This draft has a missing or ambiguous target. The saved text is retained; review its section mapping before staging.'
+                                );
+                              }
                             }}
                             className={ATELIER_BTN_SECONDARY}
                           >
@@ -1170,11 +1198,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                             rows={2}
                             value={seg.beatOutline}
                             onChange={(e) =>
-                              persistSessionUpdate(
-                                updateWholeStoryExpansionSegment(activeSession, seg.segmentIndex, {
-                                  beatOutline: e.target.value,
-                                })
-                              )
+                              updateActiveSegment(seg.segmentIndex, { beatOutline: e.target.value })
                             }
                             className={`${ATELIER_INPUT} mt-1 text-[11px]`}
                           />
@@ -1188,11 +1212,7 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                             placeholder="Drafted segment prose..."
                             value={seg.draftText}
                             onChange={(e) =>
-                              persistSessionUpdate(
-                                updateWholeStoryExpansionSegment(activeSession, seg.segmentIndex, {
-                                  draftText: e.target.value,
-                                })
-                              )
+                              updateActiveSegment(seg.segmentIndex, { draftText: e.target.value })
                             }
                             className={`${ATELIER_INPUT} mt-1 font-serif text-[11px]`}
                           />
@@ -1208,8 +1228,8 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     <div>
                       <span className="font-bold">Combined Expansion Preview</span>{' '}
                       <span className="font-mono text-[11px] text-pcc-muted">
-                        ({combinedExpansionPreview.draftedSegmentCount}/
-                        {combinedExpansionPreview.totalSegmentCount} segments drafted ·{' '}
+                        ({combinedExpansionPreview.draftedSegmentsCount}/
+                        {combinedExpansionPreview.totalSegmentsCount} segments drafted ·{' '}
                         {combinedExpansionPreview.totalActualWords} /{' '}
                         {combinedExpansionPreview.totalTargetWords} words)
                       </span>
@@ -1217,19 +1237,52 @@ export const StoryDevelopmentWorkspace: React.FC<StoryDevelopmentWorkspaceProps>
                     <button
                       type="button"
                       data-testid="whole-story-stage-all-btn"
-                      disabled={combinedExpansionPreview.draftedSegmentCount === 0}
+                      disabled={
+                        combinedExpansionPreview.draftedSegmentsCount === 0 ||
+                        Boolean(wholeStorySessionStalenessReason) ||
+                        activeSession.wholeStoryPlan.some(
+                          (segment) => segment.draftText.trim() && segment.sectionIds.length !== 1
+                        )
+                      }
+                      title={wholeStorySessionStalenessReason ?? undefined}
                       onClick={() => {
                         const proposal = buildUnifiedProposalFromWholeStorySegments(
                           project,
                           activeSession
                         );
-                        if (proposal) onReviewUnifiedProposal(proposal);
+                        if (proposal) {
+                          setWholeStoryStageMessage(null);
+                          onReviewUnifiedProposal(proposal);
+                        } else {
+                          setWholeStoryStageMessage(
+                            wholeStorySessionStalenessReason ??
+                              'One or more drafted segments have a missing, duplicate, out-of-scope, or unresolved target. Saved drafts are retained; review their mapping before staging.'
+                          );
+                        }
                       }}
                       className={ATELIER_BTN_PRIMARY}
                     >
-                      Stage All {combinedExpansionPreview.draftedSegmentCount} Drafted Segment(s) in E3 →
+                      Stage All {combinedExpansionPreview.draftedSegmentsCount} Drafted Segment(s) in E3 →
                     </button>
                   </div>
+                  {wholeStorySessionStalenessReason && combinedExpansionPreview.draftedSegmentsCount > 0 && (
+                    <p role="status" className="text-xs text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
+                      {wholeStorySessionStalenessReason}
+                    </p>
+                  )}
+                  {wholeStoryStageMessage && (
+                    <p role="status" className="text-xs text-pcc-stale-ink dark:text-pcc-dark-stale-ink">
+                      {wholeStoryStageMessage}
+                    </p>
+                  )}
+                  {activeSession.wholeStoryPlan.some(
+                    (segment) => segment.draftText.trim() && segment.sectionIds.length !== 1
+                  ) && (
+                    <p role="status" className="text-xs text-pcc-muted">
+                      A drafted segment spans multiple manuscript sections. Its prose remains saved,
+                      but cannot be staged as one edit until it can be reviewed as exact per-section changes.
+                    </p>
+                  )}
                   {combinedExpansionPreview.combinedProse ? (
                     <div className="max-h-44 overflow-y-auto whitespace-pre-wrap rounded border border-pcc-line bg-pcc-canvas p-2.5 font-serif text-xs dark:border-pcc-dark-line dark:bg-pcc-dark-canvas">
                       {combinedExpansionPreview.combinedProse}

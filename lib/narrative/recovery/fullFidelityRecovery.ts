@@ -65,7 +65,7 @@ export function computeBackupCollectionCounts(project: CreativeProject): BackupC
     qaHistory: n?.qaHistory?.length ?? 0,
     analysisRuns: n?.analysisRuns?.length ?? 0,
     developmentSessions: n?.developmentSessions?.length ?? 0,
-    transferReceipts: n?.transferReceipts?.length ?? 0,
+    transferReceipts: 0,
   };
 }
 
@@ -469,54 +469,6 @@ export function prepareFullFidelityRestoreCopy(
               ...entry,
               projectId: remapPid(entry.projectId),
             })),
-          }
-        : {}),
-      ...(remappedNarrative.connectionHypotheses
-        ? {
-            connectionHypotheses: remappedNarrative.connectionHypotheses.map((ch) => ({
-              ...ch,
-              projectId: remapPid(ch.projectId),
-            })),
-          }
-        : {}),
-      ...(remappedNarrative.storySeeds
-        ? {
-            storySeeds: remappedNarrative.storySeeds.map((ss) => ({
-              ...ss,
-              projectId: remapPid(ss.projectId),
-            })),
-          }
-        : {}),
-      ...(remappedNarrative.foreshadowingPlans
-        ? {
-            foreshadowingPlans: remappedNarrative.foreshadowingPlans.map((fp) => ({
-              ...fp,
-              projectId: remapPid(fp.projectId),
-            })),
-          }
-        : {}),
-      ...(remappedNarrative.mysteryBoard
-        ? {
-            mysteryBoard: remappedNarrative.mysteryBoard.map((mb) => ({
-              ...mb,
-              projectId: remapPid(mb.projectId),
-            })),
-          }
-        : {}),
-      ...(remappedNarrative.tensionAnnotations
-        ? {
-            tensionAnnotations: remappedNarrative.tensionAnnotations.map((ta) => ({
-              ...ta,
-              projectId: remapPid(ta.projectId),
-            })),
-          }
-        : {}),
-      ...(remappedNarrative.alternativeLineage
-        ? {
-            alternativeLineage: {
-              ...remappedNarrative.alternativeLineage,
-              projectId: remapPid(remappedNarrative.alternativeLineage.projectId),
-            },
           }
         : {}),
       audit: [

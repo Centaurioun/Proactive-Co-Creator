@@ -7,6 +7,166 @@ import { getDeletedProjectIds, type IndexedDbLoadStatus } from '../storageEngine
 import { areStableValuesEqual } from '../storage/casPolicy.ts';
 import { isSnapshotSemanticallyEqual } from '../historyEngine.ts';
 import type { CreativeProject } from '../../shared/types.ts';
+import type { AppliedProposalReceipt } from '../../shared/storyLabTypes.ts';
+import type { UnifiedProposal } from '../../shared/unifiedProposalTypes.ts';
+
+export const MAX_SAVED_PROPOSAL_DRAFTS = 20;
+export const MAX_APPLIED_PROPOSAL_RECEIPTS = 60;
+export const MAX_PINNED_STORY_ELEMENTS = 12;
+
+export function resolveProposalModalProject(
+  targetProjectId: string | null,
+  activeProject: CreativeProject,
+  savedProjects: readonly CreativeProject[]
+): CreativeProject | null {
+  if (!targetProjectId || targetProjectId === activeProject.id) return activeProject;
+  return savedProjects.find((project) => project.id === targetProjectId) ?? null;
+}
+
+export interface LateProposalCommitResolution {
+  shouldPublishActive: boolean;
+  shouldUpdateSavedList: boolean;
+  nextSavedProjects: CreativeProject[];
+  staleReason?: 'epoch-mismatch' | 'deleted' | 'project-switched' | 'active-advanced';
+}
+
+/**
+ * Evaluates whether an async E3 proposal commit that just completed durable persistence
+ * is still eligible to publish onto the active project and/or `savedProjects` (`INT-S01`).
+ */
+export function resolveLateProposalCommitPublication(params: {
+  originProject: CreativeProject;
+  committedProject: CreativeProject;
+  currentActiveProject: CreativeProject;
+  currentSavedProjects: CreativeProject[];
+  epochCurrent?: boolean;
+  isDeleted?: boolean;
+}): LateProposalCommitResolution {
+  const {
+    originProject,
+    committedProject,
+    currentActiveProject,
+    currentSavedProjects,
+    epochCurrent = true,
+  } = params;
+  const deletedIds = getDeletedProjectIds();
+  const deleted = params.isDeleted ?? deletedIds.has(committedProject.id);
+
+  if (deleted) {
+    return {
+      shouldPublishActive: false,
+      shouldUpdateSavedList: true,
+      nextSavedProjects: currentSavedProjects.filter((p) => p.id !== committedProject.id && !deletedIds.has(p.id)),
+      staleReason: 'deleted',
+    };
+  }
+
+  if (!epochCurrent) {
+    return {
+      shouldPublishActive: false,
+      shouldUpdateSavedList: false,
+      nextSavedProjects: currentSavedProjects,
+      staleReason: 'epoch-mismatch',
+    };
+  }
+
+  const nextSavedProjects = upsertProjectInSavedList(currentSavedProjects, committedProject);
+
+  if (currentActiveProject.id !== originProject.id) {
+    return {
+      shouldPublishActive: false,
+      shouldUpdateSavedList: true,
+      nextSavedProjects,
+      staleReason: 'project-switched',
+    };
+  }
+
+  if (!sameProjectVersion(currentActiveProject, originProject)) {
+    return {
+      shouldPublishActive: false,
+      shouldUpdateSavedList: true,
+      nextSavedProjects,
+      staleReason: 'active-advanced',
+    };
+  }
+
+  return {
+    shouldPublishActive: true,
+    shouldUpdateSavedList: true,
+    nextSavedProjects,
+  };
+}
+
+export interface ProposalReceiptCapacityEvaluation {
+  allowed: boolean;
+  isSelectiveRevert: boolean;
+  hasRevertedReceipts: boolean;
+  message?: string;
+}
+
+/**
+ * Evaluates receipt capacity without ever silently pruning receipts or locking out
+ * `selective-revert` at `N+1` (`INT-S03`).
+ */
+export function evaluateProposalReceiptCapacity(
+  existingReceipts: readonly AppliedProposalReceipt[],
+  proposal: Pick<UnifiedProposal, 'originOperation' | 'provenance'>,
+  maxReceipts = MAX_APPLIED_PROPOSAL_RECEIPTS
+): ProposalReceiptCapacityEvaluation {
+  const isSelectiveRevert =
+    proposal.originOperation === 'selective-revert' &&
+    Boolean(proposal.provenance?.revertedReceiptId);
+  const hasRevertedReceipts = existingReceipts.some(
+    (r) => Boolean(r.revertedByRevision) || r.originOperation === 'selective-revert'
+  );
+
+  if (isSelectiveRevert) {
+    return {
+      allowed: true,
+      isSelectiveRevert: true,
+      hasRevertedReceipts,
+    };
+  }
+
+  if (existingReceipts.length >= maxReceipts) {
+    return {
+      allowed: false,
+      isSelectiveRevert: false,
+      hasRevertedReceipts,
+      message: hasRevertedReceipts
+        ? `The ${maxReceipts} saved proposal receipts are full. Clear reverted receipts in E3 or export a backup before applying another proposal.`
+        : `The ${maxReceipts} saved proposal receipts are full. Revert an applied receipt in E3 or export a backup before applying another proposal.`,
+    };
+  }
+
+  return {
+    allowed: true,
+    isSelectiveRevert: false,
+    hasRevertedReceipts,
+  };
+}
+
+/**
+ * Explicit user-initiated cleanup of already-reverted receipts and their selective-revert
+ * companion receipts (`INT-S03`). Never invoked automatically; only runs on explicit user action.
+ */
+export function filterClearedRevertedReceipts(
+  existingReceipts: readonly AppliedProposalReceipt[]
+): AppliedProposalReceipt[] {
+  return existingReceipts.filter(
+    (r) => !r.revertedByRevision && r.originOperation !== 'selective-revert'
+  );
+}
+
+/**
+ * Explicit user-initiated removal of a saved proposal draft by ID (`INT-S03`).
+ */
+export function removeSavedProposalDraftById(
+  existingDrafts: readonly UnifiedProposal[],
+  draftId: string
+): UnifiedProposal[] {
+  return existingDrafts.filter((draft) => draft.id !== draftId);
+}
 
 /**
  * Merges a project version into `savedProjects` without ever regressing a newer

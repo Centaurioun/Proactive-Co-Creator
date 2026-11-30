@@ -114,9 +114,11 @@ export type EpistemicIdeaStatus = z.infer<typeof epistemicIdeaStatusSchema>;
 
 export const creativeIdeaSourceRefSchema = z.strictObject({
   sourceId: z.string().min(1),
-  sourceKind: z.enum(['manuscript-section', 'entity', 'relationship', 'memory-chunk', 'session-answer']),
+  sourceKind: z.enum(['manuscript-section', 'immutable-source', 'entity', 'relationship', 'memory-chunk', 'session-answer']),
   label: z.string().min(1),
   excerpt: z.string().default(''),
+  startOffset: z.number().int().min(0).optional(),
+  endOffset: z.number().int().min(0).optional(),
   sectionDigest: z.string().optional(),
 });
 export type CreativeIdeaSourceRef = z.infer<typeof creativeIdeaSourceRefSchema>;

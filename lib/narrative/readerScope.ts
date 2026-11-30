@@ -2,6 +2,7 @@ import { buildEntityMentionRegex } from '../consistencyChecker.ts';
 import type { CreativeProject, Entity, Relationship, StoryBible } from '../../shared/types.ts';
 import type { ManuscriptSection, QaHistoryEntry } from '../../shared/narrativeTypes.ts';
 import type { CreativeSession } from '../../shared/creativeSessionTypes.ts';
+import type { PinnedStoryElement } from '../../shared/storyLabTypes.ts';
 import { isTextBoundary } from './evidenceRegistry.ts';
 import { manuscriptSections } from './manuscriptModel.ts';
 import { buildDualTrackChronology } from './intelligence/chronologyEngine.ts';
@@ -26,6 +27,28 @@ export interface ReaderPerspectiveState {
   worldTimeFilter: 'all' | 'sync-to-reader' | string;
 }
 
+export function filterPinnedStoryElementsForReaderScope(
+  pins: readonly PinnedStoryElement[],
+  permittedSectionIds: ReadonlySet<string>,
+  permittedEntityIds: ReadonlySet<string>
+): PinnedStoryElement[] {
+  return pins.filter((pin) => {
+    if (pin.kind === 'section') return permittedSectionIds.has(pin.targetId);
+    if (pin.kind === 'entity') return permittedEntityIds.has(pin.targetId);
+    return false;
+  });
+}
+
+export function getPinnedStoryElementDisplayLabel(
+  pin: PinnedStoryElement,
+  readerScoped: boolean
+): string {
+  if (!readerScoped) return pin.label;
+  if (pin.kind === 'section') return 'Pinned section';
+  if (pin.kind === 'entity') return 'Pinned entity';
+  return 'Pinned item';
+}
+
 export const DEFAULT_READER_PERSPECTIVE_STATE: ReaderPerspectiveState = {
   mode: 'author',
   readerCutoffSectionId: null,
@@ -33,6 +56,22 @@ export const DEFAULT_READER_PERSPECTIVE_STATE: ReaderPerspectiveState = {
   readerCutoffCharOffset: null,
   worldTimeFilter: 'all',
 };
+
+/** Start a switched project at its first passage; never reuse another project's offsets. */
+export function resetReaderBoundaryForProject(
+  project: CreativeProject,
+  current: ReaderPerspectiveState
+): ReaderPerspectiveState {
+  if (current.mode !== 'reader') return DEFAULT_READER_PERSPECTIVE_STATE;
+  const firstSection = manuscriptSections(project)[0];
+  return {
+    mode: 'reader',
+    readerCutoffSectionId: firstSection?.id ?? null,
+    readerCutoffOrder: 1,
+    readerCutoffCharOffset: 0,
+    worldTimeFilter: 'all',
+  };
+}
 
 export interface ReaderScopedProjection {
   state: ReaderPerspectiveState;
@@ -122,10 +161,12 @@ export function buildReaderScopedProjection(
 
   // 2. Optional independent Story-World-Time axis filter
   let finalPermittedSections = readerPermittedSections;
+  const partialReaderCutoff =
+    isReaderScoped && state.readerCutoffCharOffset !== null;
   const isWorldTimeFiltered =
     state.worldTimeFilter !== 'all' &&
     state.worldTimeFilter !== '' &&
-    !(state.worldTimeFilter === 'sync-to-reader' && !isReaderScoped);
+    !(state.worldTimeFilter === 'sync-to-reader' && (!isReaderScoped || partialReaderCutoff));
 
   if (isWorldTimeFiltered) {
     const chrono = buildDualTrackChronology(project, {
@@ -331,7 +372,7 @@ export function buildReaderScopedProjection(
     permittedStoryBible,
     withheldStoryBibleNotice:
       withheldCount > 0
-        ? `${withheldCount} global Story Bible field(s) (conflict, themes, setting, continuity) withheld under Reader Boundary to prevent later-plot spoilers.`
+        ? 'Author-only Story Bible details are hidden in Reader Perspective.'
         : null,
     activeWorldTimeMatchesCount: finalPermittedSections.length,
     unsupportedPathNotice: isReaderScoped
@@ -412,6 +453,7 @@ export function filterCreativeSessionsForReaderScope(
  */
 export function guardActionUnderReaderScope(
   actionKind:
+    | 'author-workspace-write'
     | 'full-story-develop'
     | 'full-project-diagnostics'
     | 'project-export'
@@ -427,6 +469,12 @@ export function guardActionUnderReaderScope(
   state: ReaderPerspectiveState
 ): { allowed: boolean; reason?: string } {
   if (state.mode !== 'reader') return { allowed: true };
+  if (actionKind === 'author-workspace-write') {
+    return {
+      allowed: false,
+      reason: 'Switch to Author Perspective before saving author workspace changes.',
+    };
+  }
   if (actionKind === 'full-story-develop') {
     return {
       allowed: false,
@@ -467,6 +515,12 @@ export function guardActionUnderReaderScope(
     return {
       allowed: false,
       reason: 'Full Project Overview summarizes all chapters, locks, threads, and alternatives across the entire manuscript. Exit Reader Mode to Author Mode to inspect full project metrics.',
+    };
+  }
+  if (actionKind === 'project-export') {
+    return {
+      allowed: false,
+      reason: 'Project exports include material outside the current Reader boundary. Switch to Author Perspective before exporting.',
     };
   }
   if (actionKind === 'recovery-assistant') {
@@ -520,13 +574,22 @@ export function buildReaderScopedProjectView(
       if (startOffset !== undefined && startOffset >= cutoffChar) {
         return false;
       }
-      if (
-        quote &&
-        quote.trim().length >= 3 &&
-        cutoffSection &&
-        !textAppearsIn(quote.slice(0, 32), cutoffSection.text)
-      ) {
-        return false;
+      if (startOffset === undefined || endOffset === undefined) {
+        const excerpt = quote?.trim();
+        if (!excerpt || excerpt.length < 3 || !cutoffSection) return false;
+        const excerptStart = cutoffSection.text.indexOf(excerpt);
+        if (
+          excerptStart < 0 ||
+          excerptStart + excerpt.length > cutoffChar ||
+          cutoffSection.text.indexOf(excerpt, excerptStart + 1) >= 0 ||
+          (startOffset !== undefined && startOffset !== excerptStart) ||
+          (endOffset !== undefined && endOffset !== excerptStart + excerpt.length)
+        ) {
+          return false;
+        }
+      } else if (quote?.trim()) {
+        const rangeText = cutoffSection?.text.slice(startOffset, endOffset) ?? '';
+        if (!rangeText.includes(quote.trim())) return false;
       }
     }
     return true;
@@ -557,6 +620,9 @@ export function buildReaderScopedProjectView(
   const scopedSnapshot = {
     ...project.snapshot,
     storyBible: scopedStoryBible,
+    ...(projection.isReaderScoped
+      ? { originalIdea: '', refinedPrompt: '', freeformNotes: '', decisions: [] }
+      : {}),
     entities: [...projection.permittedEntities, ...permittedSceneEntities],
     relationships: projection.permittedRelationships,
     extractions: [],
@@ -572,7 +638,7 @@ export function buildReaderScopedProjectView(
       ...project,
       artifacts: [],
       revisions: [],
-      undoHistory: [],
+      undoHistory: { past: [], future: [] },
       snapshot: scopedSnapshot,
     };
   }
@@ -604,9 +670,7 @@ export function buildReaderScopedProjectView(
       if (
         ver.patchBlueprint?.targetSectionId &&
         !isAnchorWithinReaderCutoff(
-          ver.patchBlueprint.targetSectionId,
-          ver.patchBlueprint.endOffset,
-          ver.patchBlueprint.startOffset
+          ver.patchBlueprint.targetSectionId
         )
       ) {
         return false;
@@ -635,8 +699,18 @@ export function buildReaderScopedProjectView(
     isAnchorWithinReaderCutoff(note.sectionId, note.endOffset, note.startOffset)
   );
 
-  const scopedChronology = (narrative.chronologyRecords ?? []).filter((rec) =>
-    permittedSectionIds.has(rec.sectionId)
+  const partialCutoffSectionId =
+    projection.isReaderScoped && projection.state.readerCutoffCharOffset !== null
+      ? projection.state.readerCutoffSectionId
+      : null;
+  const scopedChronology = (narrative.chronologyRecords ?? []).filter(
+    (rec) => permittedSectionIds.has(rec.sectionId) && rec.sectionId !== partialCutoffSectionId
+  );
+  const scopedChronologyRecordIds = new Set(scopedChronology.map((record) => record.id));
+  const scopedRelativeTemporalEdges = (narrative.relativeTemporalEdges ?? []).filter(
+    (edge) =>
+      scopedChronologyRecordIds.has(edge.sourceRecordId) &&
+      scopedChronologyRecordIds.has(edge.targetRecordId)
   );
 
   const scopedEpistemic = (narrative.epistemicAssertions ?? []).filter((assertion) => {
@@ -657,9 +731,9 @@ export function buildReaderScopedProjectView(
       cutoffChar !== null &&
       cutoffSectionId &&
       assertion.sectionId === cutoffSectionId &&
-      assertion.evidenceExcerpt &&
+      assertion.evidenceQuote &&
       cutoffSection &&
-      !textAppearsIn(assertion.evidenceExcerpt.slice(0, 32), cutoffSection.text)
+      !textAppearsIn(assertion.evidenceQuote.slice(0, 32), cutoffSection.text)
     ) {
       return false;
     }
@@ -701,7 +775,7 @@ export function buildReaderScopedProjectView(
     const anchors = claim.anchors ?? [];
     if (anchors.length === 0) return false;
     return anchors.every((a) =>
-      isAnchorWithinReaderCutoff(a.sourceId, a.endOffset, a.startOffset, a.quote)
+      isAnchorWithinReaderCutoff(a.sourceId, a.end, a.start, a.excerpt)
     );
   });
 
@@ -709,7 +783,7 @@ export function buildReaderScopedProjectView(
     const anchors = issue.anchors ?? [];
     if (anchors.length === 0) return false;
     return anchors.every((a) =>
-      isAnchorWithinReaderCutoff(a.sourceId, a.endOffset, a.startOffset, a.quote)
+      isAnchorWithinReaderCutoff(a.sourceId, a.end, a.start, a.excerpt)
     );
   });
 
@@ -739,15 +813,17 @@ export function buildReaderScopedProjectView(
     return sectionsOk && chapterOk && entityOk;
   });
 
-  const scopedPinnedElements = (narrative.pinnedElements ?? []).filter(
-    (pin) => permittedSectionIds.has(pin.targetId) || permittedEntityIds.has(pin.targetId)
+  const scopedPinnedElements = filterPinnedStoryElementsForReaderScope(
+    narrative.pinnedElements ?? [],
+    permittedSectionIds,
+    permittedEntityIds
   );
 
   return {
     ...project,
     artifacts: [],
     revisions: [],
-    undoHistory: [],
+    undoHistory: { past: [], future: [] },
     snapshot: scopedSnapshot,
     narrative: {
       ...narrative,
@@ -759,6 +835,7 @@ export function buildReaderScopedProjectView(
       creativeIdeas: scopedIdeas,
       readingMarginNotes: scopedMarginNotes,
       chronologyRecords: scopedChronology,
+      relativeTemporalEdges: scopedRelativeTemporalEdges,
       epistemicAssertions: scopedEpistemic,
       narrativeThreads: scopedThreads,
       qaHistory: scopedQaHistory,
@@ -774,7 +851,6 @@ export function buildReaderScopedProjectView(
       mysteryBoard: undefined,
       tensionAnnotations: [],
       alternativeLineage: undefined,
-      transferReceipts: [],
       storyLabSandboxes: [],
     },
   };

@@ -440,8 +440,6 @@ export interface CombinedWholeStoryPreview {
   combinedProse: string;
   draftedSegmentsCount: number;
   totalSegmentsCount: number;
-  draftedSegmentCount: number;
-  totalSegmentCount: number;
   totalTargetWords: number;
   totalActualWords: number;
   segmentPreviews: Array<{
@@ -458,32 +456,13 @@ export interface CombinedWholeStoryPreview {
 
 /**
  * Builds a coherent combined preview across all segments in a Whole-Story / Multi-Chapter expansion plan (`K1`).
- * Accepts either:
- * - `(session: StoryDevelopmentSession, sections?: readonly ManuscriptSection[])`
- * - `(sections: readonly ManuscriptSection[], plan?: readonly WholeStoryExpansionSegmentPlan[])`
  */
 export function buildCombinedWholeStoryPreview(
-  sessionOrSections: StoryDevelopmentSession | readonly ManuscriptSection[],
-  planOrSections?: readonly WholeStoryExpansionSegmentPlan[] | readonly ManuscriptSection[]
+  sections: readonly ManuscriptSection[],
+  plan: readonly WholeStoryExpansionSegmentPlan[]
 ): CombinedWholeStoryPreview {
-  let sections: readonly ManuscriptSection[] = [];
-  let plan: readonly WholeStoryExpansionSegmentPlan[] = [];
-
-  if (Array.isArray(sessionOrSections)) {
-    sections = sessionOrSections;
-    if (Array.isArray(planOrSections)) {
-      plan = planOrSections as readonly WholeStoryExpansionSegmentPlan[];
-    }
-  } else if (sessionOrSections && typeof sessionOrSections === 'object') {
-    const session = sessionOrSections as StoryDevelopmentSession;
-    plan = Array.isArray(session.wholeStoryPlan) ? session.wholeStoryPlan : [];
-    if (Array.isArray(planOrSections)) {
-      sections = planOrSections as readonly ManuscriptSection[];
-    }
-  }
-
-  const safeSections = Array.isArray(sections) ? sections : [];
-  const safePlan = Array.isArray(plan) ? plan : [];
+  const safeSections: readonly ManuscriptSection[] = Array.isArray(sections) ? sections : [];
+  const safePlan: readonly WholeStoryExpansionSegmentPlan[] = Array.isArray(plan) ? plan : [];
   const sectionById = new Map(safeSections.map((s) => [s.id, s]));
   let totalTargetWords = 0;
   let totalActualWords = 0;
@@ -493,7 +472,7 @@ export function buildCombinedWholeStoryPreview(
     const isDrafted = Boolean(seg.draftText.trim());
     if (isDrafted) draftedSegmentsCount += 1;
     const fallbackOriginal = seg.sectionIds
-      .map((id) => sectionById.get(id)?.text ?? '')
+      .map((id: string) => sectionById.get(id)?.text ?? '')
       .filter(Boolean)
       .join('\n\n');
     const text = isDrafted ? seg.draftText.trim() : fallbackOriginal;
@@ -523,8 +502,6 @@ export function buildCombinedWholeStoryPreview(
     combinedProse,
     draftedSegmentsCount,
     totalSegmentsCount: safePlan.length,
-    draftedSegmentCount: draftedSegmentsCount,
-    totalSegmentCount: safePlan.length,
     totalTargetWords,
     totalActualWords,
     segmentPreviews,
@@ -534,27 +511,79 @@ export function buildCombinedWholeStoryPreview(
 /**
  * Stages one or all drafted segments from a Whole-Story / Multi-Chapter expansion plan into an E3 UnifiedProposal (`K1`).
  */
+export function getWholeStorySessionStalenessReason(
+  project: CreativeProject,
+  session: StoryDevelopmentSession
+): string | null {
+  if (session.projectId !== project.id) return 'This development session belongs to a different project.';
+  if (session.baseRevision !== (project.revision ?? 1)) {
+    return 'This saved draft is based on an earlier project revision. Your draft is retained; review the current manuscript, then create a new development session to revalidate before staging.';
+  }
+
+  if (session.sectionDigest !== undefined) {
+    const anchorId = session.sectionIds[0];
+    const anchor = anchorId ? manuscriptSections(project).find((section) => section.id === anchorId) : undefined;
+    if (!anchor || computeDeterministicDigest(anchor.text) !== session.sectionDigest) {
+      return 'The source section for this session changed. Your draft is retained; review the current manuscript, then create a new development session to revalidate before staging.';
+    }
+  }
+
+  return null;
+}
+
 export function buildUnifiedProposalFromWholeStorySegments(
   project: CreativeProject,
   session: StoryDevelopmentSession,
   segmentIndices?: readonly number[]
 ): UnifiedProposal | null {
+  if (getWholeStorySessionStalenessReason(project, session)) return null;
+
   const sections = manuscriptSections(project);
   const sectionById = new Map(sections.map((s) => [s.id, s]));
-  const indexAllow = segmentIndices ? new Set(segmentIndices) : null;
 
-  const targetSegments = session.wholeStoryPlan.filter(
-    (seg) =>
-      (!indexAllow || indexAllow.has(seg.segmentIndex)) &&
-      Boolean(seg.draftText.trim())
-  );
+  const segmentByIndex = new Map<number, WholeStoryExpansionSegmentPlan>();
+  for (const segment of session.wholeStoryPlan) {
+    if (!Number.isInteger(segment.segmentIndex) || segment.segmentIndex < 0 || segmentByIndex.has(segment.segmentIndex)) {
+      return null;
+    }
+    segmentByIndex.set(segment.segmentIndex, segment);
+  }
+
+  let targetSegments: WholeStoryExpansionSegmentPlan[];
+  if (segmentIndices !== undefined) {
+    const selectedIndices = new Set(segmentIndices);
+    if (
+      segmentIndices.length === 0 ||
+      selectedIndices.size !== segmentIndices.length ||
+      segmentIndices.some((index) => !Number.isInteger(index) || index < 0 || !segmentByIndex.has(index))
+    ) {
+      return null;
+    }
+    targetSegments = segmentIndices.map((index) => segmentByIndex.get(index)!);
+    if (targetSegments.some((segment) => !segment.draftText.trim())) return null;
+  } else {
+    targetSegments = session.wholeStoryPlan.filter((segment) => Boolean(segment.draftText.trim()));
+  }
   if (targetSegments.length === 0) return null;
+
+  // A segment draft is one undivided prose block. Until the author can review
+  // an exact per-section split, never apply that block to only its first section.
+  if (targetSegments.some((segment) => segment.sectionIds.length !== 1)) return null;
+  const scopedSectionIds = new Set(session.sectionIds);
+  const targetSectionIds = new Set<string>();
+  for (const segment of targetSegments) {
+    const sectionId = segment.sectionIds[0];
+    if (!sectionId || !scopedSectionIds.has(sectionId) || targetSectionIds.has(sectionId) || !sectionById.has(sectionId)) {
+      return null;
+    }
+    targetSectionIds.add(sectionId);
+  }
 
   const manuscriptHunks: UnifiedManuscriptHunk[] = [];
   for (const seg of targetSegments) {
-    const primarySectionId = seg.sectionIds[0] ?? sections[0]?.id;
+    const primarySectionId = seg.sectionIds[0];
     const sec = primarySectionId ? sectionById.get(primarySectionId) : undefined;
-    if (!sec) continue;
+    if (!sec) return null;
 
     // Replace the primary section text (or insert if empty) with the segment's drafted expansion prose
     manuscriptHunks.push({
@@ -1379,7 +1408,7 @@ export async function executeRemoteStoryDevelopment(params: {
   transitionContextInspectorReportStage(
     sentReport,
     'completed',
-    response.usage?.inputTokens
+    response.usage?.providerInputTokens ?? response.usage?.actualPromptTokens
   );
 
   // Scope validation uses the active segment or batch sections

@@ -66,14 +66,14 @@ interface CreativeStudioWorkspaceProps {
   onSelectSessionId?: (sessionId: string | null) => void;
   onSaveCreativeData: (
     updates: Parameters<typeof applyCreativeWorkspaceMetadataToProject>[1]
-  ) => void;
+  ) => boolean | void;
   onReviewUnifiedProposal: (proposal: UnifiedProposal) => void;
   onOpenContextInspector?: () => void;
   onNavigateToWorldOutput?: () => void;
   onJumpToSection?: (sectionId: string) => void;
   readerPerspectiveState?: ReaderPerspectiveState;
   onExitReaderMode?: () => void;
-  onSaveLocks?: (locks: CreativeLock[]) => void;
+  onSaveLocks?: (locks: CreativeLock[]) => boolean | void;
   onSaveAsAlternativeProject?: (
     proposal: UnifiedProposal,
     newName: string,
@@ -374,9 +374,10 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
         entityIds: entities[0]?.id ? [entities[0].id] : [],
       },
     });
-    onSaveCreativeData({
+    const saved = onSaveCreativeData({
       creativeSessions: [created, ...sessions],
     });
+    if (saved === false) return;
     onSelectSessionId?.(created.id);
     setSelectedCardIds(new Set());
     setStatusNotice(`Created persistent session "${created.title}".`);
@@ -1250,11 +1251,13 @@ export const CreativeStudioWorkspace: React.FC<CreativeStudioWorkspaceProps> = (
             <CreativePreferencesPanel
               project={project}
               onSaveCompass={(nextCompass) => {
-                onSaveCreativeData({ creativeCompass: nextCompass });
+                const saved = onSaveCreativeData({ creativeCompass: nextCompass });
+                if (saved === false) return;
                 setStatusNotice('Saved Creative Compass, Intensity & Creative DNA preferences.');
               }}
               onSaveLocks={(nextLocks) => {
-                onSaveLocks?.(nextLocks);
+                const saved = onSaveLocks?.(nextLocks);
+                if (saved === false) return;
                 setStatusNotice('Updated Hard Structural Locks.');
               }}
             />

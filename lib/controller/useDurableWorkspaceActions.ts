@@ -800,10 +800,23 @@ export function useDurableWorkspaceActions(deps: UseDurableWorkspaceActionsDeps)
     };
   };
 
+  const getProjectSaveEpoch = useCallback(
+    (projectId: string) => saveEpochsRef.current.getEpoch(projectId),
+    []
+  );
+
+  const isProjectSaveEpochCurrent = useCallback(
+    (projectId: string, capturedEpoch: number) =>
+      saveEpochsRef.current.isCurrent(projectId, capturedEpoch),
+    []
+  );
+
   return {
     saveQueueRef,
     canWriteWorkspace,
     resetProjectSaveState,
+    getProjectSaveEpoch,
+    isProjectSaveEpochCurrent,
     selectProject,
     flushProjectDurably,
     handleReloadLatestFromStorage,

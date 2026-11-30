@@ -46,8 +46,10 @@ interface UnifiedProposalReviewModalProps {
   lastUndoProposal?: UnifiedProposal | null;
   targetProjectLabel?: string;
   onApplyProposal: (proposal: UnifiedProposal) => Promise<{ ok: boolean; message?: string }>;
-  onSaveProposalDraft?: (proposal: UnifiedProposal) => void;
-  onSaveLocks?: (locks: CreativeLock[]) => void;
+  onSaveProposalDraft?: (proposal: UnifiedProposal) => boolean | void;
+  onDeleteProposalDraft?: (proposalId: string) => boolean | void;
+  onClearRevertedReceipts?: () => boolean | void;
+  onSaveLocks?: (locks: CreativeLock[]) => boolean | void;
   onSaveAsAlternativeProject?: (
     proposal: UnifiedProposal,
     newName: string
@@ -109,6 +111,8 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
   targetProjectLabel,
   onApplyProposal,
   onSaveProposalDraft,
+  onDeleteProposalDraft,
+  onClearRevertedReceipts,
   onSaveLocks,
   onSaveAsAlternativeProject,
   onOpenAlternativeProject,
@@ -345,7 +349,14 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
         `Protect ${newLockTargetLabel.trim() || 'target'} (${newLockHardness})`,
     });
     const nextLocks = [...activeLocks, created];
-    onSaveLocks?.(nextLocks);
+    const saved = onSaveLocks?.(nextLocks);
+    if (saved === false) {
+      setFeedback({
+        type: 'err',
+        text: 'Could not save Creative Lock while workspace writes are blocked.',
+      });
+      return;
+    }
     setNewLockTargetLabel('');
     setNewLockAttributeKey('');
     setNewLockExpectedValue('');
@@ -1173,14 +1184,88 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
           {/* TAB 4: APPLIED PROPOSAL RECEIPTS & SAFE SELECTIVE REVERT (`CE-04.5`, `D5`) */}
           {activeTab === 'receipts' && (
             <div className="space-y-3" data-testid="e3-applied-receipts-panel">
-              <div>
-                <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
-                  Applied Proposal History &amp; Safe Selective Revert
-                </h3>
-                <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
-                  Revert an earlier applied proposal without undoing unrelated later edits. If a later edit overwrote the same span or attribute, Selective Revert refuses safely with diagnostics instead of clobbering your work.
-                </p>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                    Applied Proposal History &amp; Safe Selective Revert
+                  </h3>
+                  <p className="text-xs text-pcc-secondary dark:text-pcc-dark-secondary">
+                    Revert an earlier applied proposal without undoing unrelated later edits. If a later edit overwrote the same span or attribute, Selective Revert refuses safely with diagnostics instead of clobbering your work.
+                  </p>
+                </div>
+                {onClearRevertedReceipts &&
+                  appliedReceipts.some(
+                    (r) => Boolean(r.revertedByRevision) || r.originOperation === 'selective-revert'
+                  ) && (
+                    <button
+                      type="button"
+                      data-testid="e3-clear-reverted-receipts-btn"
+                      onClick={() => {
+                        const cleared = onClearRevertedReceipts();
+                        if (cleared === false) {
+                          setFeedback({
+                            type: 'err',
+                            text: 'Could not clear reverted proposal receipts while workspace writes are blocked.',
+                          });
+                          return;
+                        }
+                        setFeedback({
+                          type: 'ok',
+                          text: 'Cleared reverted proposal receipts to free receipt slots.',
+                        });
+                      }}
+                      className={ATELIER_BTN_SECONDARY}
+                    >
+                      Clear Reverted Receipts
+                    </button>
+                  )}
               </div>
+              {onDeleteProposalDraft && (project.narrative?.unifiedProposals?.length ?? 0) > 0 && (
+                <div
+                  data-testid="e3-saved-proposal-drafts-list"
+                  className="rounded-xl border border-pcc-line bg-pcc-mat/40 p-3 text-xs space-y-2 dark:border-pcc-dark-line dark:bg-pcc-dark-mat/40"
+                >
+                  <div className="font-semibold text-pcc-ink dark:text-pcc-dark-ink">
+                    Saved Proposal Drafts ({project.narrative?.unifiedProposals?.length ?? 0} / 20)
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {(project.narrative?.unifiedProposals ?? []).map((draft) => (
+                      <div
+                        key={draft.id}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-pcc-line bg-pcc-surface px-2.5 py-1 dark:border-pcc-dark-line dark:bg-pcc-dark-surface"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setWorkingProposal(draft);
+                            setActiveTab('diff');
+                          }}
+                          className="font-medium text-pcc-ink hover:text-pcc-action dark:text-pcc-dark-ink dark:hover:text-pcc-dark-action"
+                        >
+                          {draft.title}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`remove-proposal-draft-${draft.id}`}
+                          aria-label={`Remove saved proposal draft ${draft.title}`}
+                          onClick={() => {
+                            const removed = onDeleteProposalDraft(draft.id);
+                            if (removed !== false) {
+                              setFeedback({
+                                type: 'ok',
+                                text: `Removed saved proposal draft "${draft.title}".`,
+                              });
+                            }
+                          }}
+                          className="text-pcc-muted hover:text-pcc-danger-ink dark:text-pcc-dark-muted dark:hover:text-pcc-dark-danger-ink"
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {appliedReceipts.length === 0 ? (
                 <div className="pcc-reference-surface rounded-xl p-6 text-center text-xs text-pcc-muted dark:text-pcc-dark-muted">
                   No applied Unified Proposals recorded on this project yet.
@@ -1484,7 +1569,14 @@ export const UnifiedProposalReviewModal: React.FC<UnifiedProposalReviewModalProp
                     type="button"
                     data-testid="e3-save-draft-btn"
                     onClick={() => {
-                      onSaveProposalDraft(workingProposal);
+                      const saved = onSaveProposalDraft(workingProposal);
+                      if (saved === false) {
+                        setFeedback({
+                          type: 'err',
+                          text: `Could not save "${workingProposal.title}" as a proposal draft. Check the workspace banner or remove an existing draft first.`,
+                        });
+                        return;
+                      }
                       setFeedback({
                         type: 'ok',
                         text: `Saved "${workingProposal.title}" as a non-canonical proposal draft.`,

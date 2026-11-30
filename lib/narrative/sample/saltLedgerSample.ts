@@ -617,6 +617,7 @@ export async function createSaltLedgerSampleProject(
           subAction: 'pacing-check',
           scopeKind: 'scene',
           sectionIds: [ch2Id],
+          chapterIds: [],
           baseRevision: proj.revision,
           customInstruction:
             'Seeded sample note: check transition clarity between 1968 dawn scene and 14 Ağustos 1954 Turkish dialogue.',
@@ -647,6 +648,7 @@ export async function createSaltLedgerSampleProject(
           projectId,
           title: 'Sample What-If: What if the Fresnel lens survived 1961?',
           workflowKind: 'what-if',
+          targetEntityIds: [],
           status: 'active',
           baseRevision: proj.revision,
           baseSnapshotDigest: baseDigest,

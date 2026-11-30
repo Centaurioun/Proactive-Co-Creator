@@ -63,6 +63,7 @@ interface Props {
   canUndo: boolean;
   canRedo: boolean;
   enabled: boolean;
+  canExportDraft?: boolean;
   initialArtifactId?: string;
   onDismissAdoption?: () => void;
   focusedSectionId?: string;
@@ -137,6 +138,7 @@ export default function ManuscriptEditor({
   canUndo,
   canRedo,
   enabled,
+  canExportDraft = true,
   initialArtifactId,
   onDismissAdoption,
   focusedSectionId,
@@ -316,6 +318,7 @@ export default function ManuscriptEditor({
             words={words}
             focus={focus}
             enabled={enabled}
+            canExportDraft={canExportDraft}
             saving={saving}
             adopting={adopting}
             isComposing={isComposing}

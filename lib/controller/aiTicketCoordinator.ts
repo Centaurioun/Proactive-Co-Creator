@@ -875,6 +875,17 @@ export interface AiTicketAuthority {
   invalidateAll: () => void;
 }
 
+export function cancelOperationTicket(
+  authority: AiTicketAuthority,
+  operationId: string,
+  activeProjectId: string
+): boolean {
+  const ticket = authority.getTickets()[operationId];
+  if (!ticket || ticket.projectId !== activeProjectId) return false;
+  authority.cancelIfCurrent(ticket);
+  return true;
+}
+
 export function createAiTicketAuthority(
   onChange?: (tickets: InFlightTicketsMap) => void
 ): AiTicketAuthority {
